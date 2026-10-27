@@ -21,6 +21,10 @@ export const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
 export const onPanel = (hex: string, s: string) =>
 	bg(hex, s.replaceAll(BG_RESET, bgOn(hex)));
 
+// The selected control on a panel line: `ink` on `fill`, then back to the panel colour.
+export const lit = (fill: string, ink: string, panel: string, s: string) =>
+	`${bgOn(fill)}${fg(ink, bold(s))}${bgOn(panel)}`;
+
 export const pad = (s: string, width: number) =>
 	s + " ".repeat(Math.max(0, width - visibleWidth(s)));
 
