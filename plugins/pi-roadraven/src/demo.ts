@@ -1,6 +1,6 @@
 // Phase 1 stub data: the demo roadmap read from disk instead of the Event API, plus agents made up
 // to stand in for what the Claude Code HUD learns from `agent.spawn`. Phase 5 replaces this file.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -12,9 +12,18 @@ import { AMBER, type ThemeFile, toPalette } from "@roadraven/hud-core/theme";
 import type { HudAgent, HudError, HudPalette } from "@roadraven/hud-core/types";
 import type { PaneData } from "./pane";
 
+// The build copies themes/ and fixtures/ beside dist/index.js; run from source (pi -e src/index.ts)
+// they are read from the repo.
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = join(here, "../fixtures/hud-demo.roadmap.json");
-const THEMES = join(here, "../../roadraven-hud/themes");
+const bundled = existsSync(join(here, "themes"));
+const FIXTURE = join(
+	here,
+	bundled ? "fixtures" : "../fixtures",
+	"hud-demo.roadmap.json",
+);
+const THEMES = bundled
+	? join(here, "themes")
+	: join(here, "../../roadraven-hud/themes");
 
 export const THEME_NAMES = [
 	"amber",

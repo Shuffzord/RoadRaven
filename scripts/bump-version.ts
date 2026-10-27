@@ -29,7 +29,13 @@ const pkgTargets = [
 	"packages/desktop/package.json",
 	"packages/core/package.json",
 	"plugins/claude-code/package.json",
+	"plugins/pi-roadraven/package.json",
+	// Private, but bundled into @roadraven/pi and the Claude Code mod, so it
+	// carries the same version.
+	"packages/hud-core/package.json",
 ];
+
+const PI_README = "plugins/pi-roadraven/README.md";
 
 // Files that embed the version as a string literal rather than a top-level
 // package.json `version` field (some are JSON, matched by regex rather than
@@ -91,12 +97,43 @@ const textTargets = [
 		replacement: `@roadraven/mcp@${newVersion}`,
 		label: "@roadraven/mcp@... (plugin README)",
 	},
+	{
+		// The Pi package's app version and MCP pin constants.
+		path: "plugins/pi-roadraven/src/version.ts",
+		regex: /(APP_VERSION = ")[^"]+"/,
+		replacement: `$1${newVersion}"`,
+		label: 'APP_VERSION = "..."',
+	},
+	{
+		path: "plugins/pi-roadraven/src/version.ts",
+		regex: /(MCP_PIN = "@roadraven\/mcp@)[^"]+"/,
+		replacement: `$1${newVersion}"`,
+		label: 'MCP_PIN = "@roadraven/mcp@..."',
+	},
+	// The Pi package's README, once it exists, pins the MCP server like the
+	// Claude Code plugin's README does.
+	...(existsSync(PI_README)
+		? [
+				{
+					path: PI_README,
+					regex: /@roadraven\/mcp@\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?/g,
+					replacement: `@roadraven/mcp@${newVersion}`,
+					label: "@roadraven/mcp@... (Pi README)",
+				},
+			]
+		: []),
 	// bun.lock records each workspace package's version, and `bun install
 	// --lockfile-only` does not rewrite it (0.9.1 and 0.9.2 shipped hand
 	// fixes), so it is a text target like the rest. Only in a real checkout:
 	// the tests run this script in a temp copy that may have no bun.lock.
 	...(existsSync("bun.lock")
-		? ["packages/core", "packages/desktop", "plugins/claude-code"].map((ws) => ({
+		? [
+				"packages/core",
+				"packages/desktop",
+				"plugins/claude-code",
+				"packages/hud-core",
+				"plugins/pi-roadraven",
+			].map((ws) => ({
 				path: "bun.lock",
 				regex: new RegExp(`("${ws}": \\{\\s*"name": "[^"]+",\\s*"version": ")[^"]+"`),
 				replacement: `$1${newVersion}"`,
