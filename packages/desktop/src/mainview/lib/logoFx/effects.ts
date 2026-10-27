@@ -335,13 +335,25 @@ function drawBits(ctx: CanvasRenderingContext2D, bits: Bit[], t: number): void {
 	}
 }
 
-/** A requestAnimationFrame loop shaped like a WAAPI animation. */
+/**
+ * A requestAnimationFrame loop shaped like a WAAPI animation. A wall-clock
+ * deadline ends it on time even when the window delivers no frames.
+ */
 function frameLoop(duration: number, draw: (t: number) => void): Anim {
 	let raf = 0;
-	let settle = (): void => undefined;
+	let deadline: ReturnType<typeof setTimeout> | undefined;
+	let resolveFinished = (): void => undefined;
 	const finished = new Promise<void>((resolve) => {
-		settle = resolve;
+		resolveFinished = resolve;
 	});
+	let done = false;
+	const settle = (): void => {
+		if (done) return;
+		done = true;
+		cancelAnimationFrame(raf);
+		clearTimeout(deadline);
+		resolveFinished();
+	};
 	const t0 = performance.now();
 	const step = (now: number): void => {
 		const t = now - t0;
@@ -350,14 +362,11 @@ function frameLoop(duration: number, draw: (t: number) => void): Anim {
 		else settle();
 	};
 	raf = requestAnimationFrame(step);
-	return {
-		finished,
-		cancel: () => {
-			cancelAnimationFrame(raf);
-			settle();
-		},
-	};
+	deadline = setTimeout(settle, duration);
+	return { finished, cancel: settle };
 }
+
+export const BIT_DRIFT_MS = 3400;
 
 function bitDrift(stage: HTMLElement): LogoFxHandle {
 	const cv = document.createElement("canvas");
@@ -376,7 +385,7 @@ function bitDrift(stage: HTMLElement): LogoFxHandle {
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.fillStyle = token(stage, "--rv-text-primary");
 	const bits = spawnBits(spawnPoints(ctx), 70);
-	return handle([cv], [frameLoop(3400, (t) => drawBits(ctx, bits, t))]);
+	return handle([cv], [frameLoop(BIT_DRIFT_MS, (t) => drawBits(ctx, bits, t))]);
 }
 
 /** Without WAAPI (jsdom) an effect adds nothing and is already finished. */
