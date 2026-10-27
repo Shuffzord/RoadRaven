@@ -6,11 +6,13 @@ import {
 	mock,
 	test,
 } from "claude-code/testing";
-import { barKey, EASE_MS } from "./bar";
+import { barKey } from "./bar";
+import { EASE_MS } from "./core/bar";
+import { MARK_CYCLE_MS, MARK_MODE, MARK_TICK_MS } from "./core/mark";
+import { CHOICE } from "./core/plan";
+import { SPINNER, SPINNER_VERBS, TITLE_MAX } from "./core/spinner";
 import { MARK_MIN_COLUMNS } from "./draw";
-import { CHOICE } from "./plan";
-import { MARK_CYCLE_MS, MARK_KEY, MARK_MODE, MARK_TICK_MS } from "./raven-mark";
-import { SPINNER, SPINNER_VERBS, TITLE_MAX } from "./spinner";
+import { MARK_KEY } from "./raven-mark";
 
 const STORE_KEY = "attribution:/work/plan.roadraven.json";
 // Attribution a previous session left behind: the agent that worked n1.

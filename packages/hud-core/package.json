@@ -1,0 +1,19 @@
+{
+	"name": "@roadraven/hud-core",
+	"version": "0.9.2",
+	"private": true,
+	"type": "module",
+	"description": "The RoadRaven HUD's pure logic, shared by the Claude Code mod (as a generated copy) and the Pi pane.",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"typescript": "^5",
+		"vitest": "^4.1.4"
+	},
+	"license": "FSL-1.1-MIT"
+}

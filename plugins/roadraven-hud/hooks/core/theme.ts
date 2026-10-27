@@ -1,4 +1,5 @@
-import type { HudPalette } from "../types";
+// GENERATED from packages/hud-core/src/theme.ts by scripts/sync-hud-core.ts — do not edit.
+import type { HudPalette } from "./types";
 
 export type ThemeFile = {
 	meta?: { name?: string; mode?: string };

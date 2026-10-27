@@ -1,11 +1,9 @@
 // A node's progress bar: a surface module (Client) that eases the fill from the old done count to
-// the new one on the surface's frame clock. The glyph maths and the easing are pure and exported.
+// the new one on the surface's frame clock. The glyph maths and the easing are pure, in core/bar.
 import type { ClientElements, ClientModule } from "claude-code";
+import { barGlyphs, barLabel, EASE_MS, eased } from "./core/bar";
 
-export const BAR_CELLS = 12;
-export const EASE_MS = 400;
 const TICK_MS = 50;
-const EIGHTHS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
 
 export const barKey = (nodeId: string) => `bar-${nodeId}`;
 
@@ -19,33 +17,6 @@ export type BarProps = {
 	label: string;
 };
 
-// Ease-out cubic from `from` to `to` at `t` (0 to 1, clamped): exact at both ends.
-export function eased(from: number, to: number, t: number) {
-	if (t <= 0) return from;
-	if (t >= 1) return to;
-	return from + (to - from) * (1 - (1 - t) ** 3);
-}
-
-// The bar's cells for a fraction, to the nearest eighth of a cell.
-export function barGlyphs(fraction: number, cells = BAR_CELLS) {
-	const eighths = Math.round(Math.min(1, Math.max(0, fraction)) * cells * 8);
-	const full = Math.floor(eighths / 8);
-	const part = EIGHTHS[eighths % 8] ?? "";
-	return {
-		filled: "█".repeat(full) + part,
-		empty: "░".repeat(cells - full - (part ? 1 : 0)),
-	};
-}
-
-const label = (done: number, total: number) =>
-	`${String(Math.round((done / total) * 100)).padStart(3)}%  ${done}/${total}`;
-
-// `███████▋░░░░  64%  7/11`: the bar at `fraction` (eased), the numbers at the count itself.
-export const progressText = (fraction: number, done: number, total: number) => {
-	const { filled, empty } = barGlyphs(fraction);
-	return `${filled}${empty} ${label(done, total)}`;
-};
-
 // The bar as drawn, by a surface module here or by the pane where a surface has no Client.
 export function barLine(
 	Text: ClientElements["Text"],
@@ -57,7 +28,7 @@ export function barLine(
 		<Text wrap="truncate-end">
 			<Text color={p.fill}>{filled}</Text>
 			<Text color={p.rest}>{empty}</Text>
-			<Text color={p.label}> {label(p.done, p.total)}</Text>
+			<Text color={p.label}> {barLabel(p.done, p.total)}</Text>
 		</Text>
 	);
 }

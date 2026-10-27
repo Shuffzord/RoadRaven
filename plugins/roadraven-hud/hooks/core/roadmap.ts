@@ -1,4 +1,5 @@
-import type { HudConnKind, HudNode } from "../types";
+// GENERATED from packages/hud-core/src/roadmap.ts by scripts/sync-hud-core.ts — do not edit.
+import type { HudConnKind, HudNode } from "./types";
 
 export type RawNode = {
 	id: string;

@@ -1,9 +1,16 @@
 // The pane's pure helpers: what to write, what to say, with no `$` and no state.
-import type { TurnUsage } from "claude-code";
-import type { HudAgent, HudNode } from "../types";
 import { CONN, clean, codeOf, connKind, isReadyUat } from "./roadmap";
+import type { HudAgent, HudNode } from "./types";
 
 const AGENTS_KEPT = 50;
+
+// A turn's token usage, as Claude Code reports it (its own `TurnUsage` has these fields).
+export type TurnUsage = {
+	input_tokens: number;
+	output_tokens: number;
+	cache_read_input_tokens: number;
+	cache_creation_input_tokens: number;
+};
 
 export type Decision = "pass" | "fail";
 

@@ -1,22 +1,18 @@
 // The pane's drawing that needs no `$`: everything here takes what to draw and returns a tree.
 // Drawing with a button stays in register.tsx, since `$` is never passed across an import.
 import type { Elements } from "claude-code";
+import { type BarProps, barKey, barLine } from "./bar";
+import { MARK_MODE, type MarkMode } from "./core/mark";
+import type { Decision } from "./core/plan";
+import { kTokens, lastFailure, shortModel, since } from "./core/roadmap";
 import type {
 	HudAgent,
 	HudNode,
 	HudPalette,
+	HudPaneData,
 	HudSent,
-	HudSnapshot,
-} from "../types";
-import { type BarProps, barKey, barLine } from "./bar";
-import type { Decision } from "./plan";
-import {
-	MARK_KEY,
-	MARK_MODE,
-	type MarkMode,
-	type MarkProps,
-} from "./raven-mark";
-import { kTokens, lastFailure, shortModel, since } from "./roadmap";
+} from "./core/types";
+import { MARK_KEY, type MarkProps } from "./raven-mark";
 
 const NOTES_LONG = 80;
 // Below this many body columns the header drops the raven mark rather than wrap around it.
@@ -31,23 +27,7 @@ export type View = {
 	themeChoice: string;
 	columns: number;
 };
-export type Data = {
-	snap: HudSnapshot;
-	who: Record<string, HudAgent>;
-	owner: Record<string, string>;
-	act: Record<string, string>;
-	decided: Record<string, Decision>;
-	noteText: string;
-	itemText: Record<string, string>;
-	backlogOpen: boolean;
-	notesOpen: Record<string, true>;
-	lastSent: HudSent | null;
-	sending: boolean;
-	confirmId: string;
-	confirmNotes: string;
-	starts: Record<string, true>;
-	still: boolean;
-};
+export type Data = HudPaneData & { confirmNotes: string; still: boolean };
 
 export function pill({ els, P }: View, label: string, count: number) {
 	const { Box, Text } = els;

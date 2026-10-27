@@ -29,6 +29,7 @@
     "scripts/check-core-deps.ts",
     "scripts/bump-version.ts",
     "scripts/sync-hud-themes.ts",
+    "scripts/sync-hud-core.ts",
     "scripts/release-smoke.ts",
     "scripts/release-verify.ts",
     "scripts/normalize-uuids.mjs",
@@ -42,8 +43,7 @@
     "plugins/roadraven-hud/hooks/register.tsx",
     "plugins/roadraven-hud/hooks/raven-mark.tsx",
     "plugins/roadraven-hud/hooks/bar.tsx",
-    "plugins/roadraven-hud/hooks/register.test.ts",
-    "plugins/roadraven-hud/hooks/helpers.test.ts"
+    "plugins/roadraven-hud/hooks/register.test.ts"
   ],
 
   // `claude-code` is the module Claude Code provides to a mod at run time
@@ -69,8 +69,22 @@
   // @roadraven/core is a workspace package whose exports are consumed
   // indirectly (shared schema, plugin surface). Treat as a public library
   // so its exports aren't flagged unused when no sibling imports them yet.
+  // @roadraven/hud-core is the HUD's shared logic: the Pi pane imports part of it, the Claude Code
+  // mod imports a generated copy (plugins/roadraven-hud/hooks/core), so no single consumer reads
+  // every export.
   "publicPackages": [
-    "@roadraven/core"
+    "@roadraven/core",
+    "@roadraven/hud-core"
+  ],
+
+  // plugins/roadraven-hud/hooks/core/*.ts are generated copies of packages/hud-core/src/*.ts
+  // (scripts/sync-hud-core.ts; tests/release/hud-core-sync.test.ts guards the drift).
+  // The mod uses part of that copy; the rest of each module stays, so the copy is the whole source.
+  "duplicates": {
+    "ignore": ["plugins/roadraven-hud/hooks/core/**"]
+  },
+  "ignoreExports": [
+    { "file": "plugins/roadraven-hud/hooks/core/**", "exports": ["*"] }
   ],
 
   // Per-rule severity overrides.

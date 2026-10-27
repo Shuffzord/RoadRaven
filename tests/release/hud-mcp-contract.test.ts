@@ -9,7 +9,7 @@ import {
 	codeOf,
 	connKind,
 	parseReply,
-} from "../../plugins/roadraven-hud/hooks/roadmap";
+} from "../../plugins/roadraven-hud/hooks/core/roadmap";
 
 // The text the HUD sees for a call answered with `reply`, or rejected with `error`.
 async function textFor(reply: { ok: unknown } | { error: unknown }) {

@@ -16,7 +16,9 @@ export default defineConfig({
 	test: {
 		projects: [
 			"packages/desktop/vitest.config.ts",
+			"packages/hud-core/vitest.config.ts",
 			"plugins/claude-code/vitest.config.ts",
+			"plugins/pi-roadraven/vitest.config.ts",
 			"tests/release/vitest.config.ts",
 		],
 	},

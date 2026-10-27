@@ -1,0 +1,119 @@
+{
+	"version": "1.0",
+	"title": "Pi HUD demo",
+	"nodes": [
+		{
+			"id": "pi-hud",
+			"title": "RoadRaven v0.9.3 — Pi HUD",
+			"status": "in-progress",
+			"children": [
+				{
+					"id": "pi-stub",
+					"title": "1 · Pi pane stub on fixture data",
+					"status": "in-progress",
+					"children": [
+						{
+							"id": "pi-stub-a",
+							"title": "Fixture roadmap",
+							"status": "completed"
+						},
+						{
+							"id": "pi-stub-b",
+							"title": "Pane renderer",
+							"status": "completed"
+						},
+						{
+							"id": "pi-stub-c",
+							"title": "Keyboard interaction",
+							"status": "in-progress"
+						},
+						{
+							"id": "pi-stub-d",
+							"title": "Theme flag",
+							"status": "not-started"
+						}
+					]
+				},
+				{
+					"id": "pi-core",
+					"title": "2 · Extract packages/hud-core",
+					"status": "in-progress",
+					"children": [
+						{
+							"id": "pi-core-a",
+							"title": "Move pure modules",
+							"status": "completed"
+						},
+						{
+							"id": "pi-core-uat-1",
+							"title": "HUD tests stay green after the move",
+							"status": "in-progress",
+							"type": "uat",
+							"notes": "Ready to test: run the HUD in Claude Code and check the pane draws as before."
+						},
+						{
+							"id": "pi-core-uat-2",
+							"title": "Themes sync byte-for-byte into the HUD",
+							"status": "in-progress",
+							"type": "uat",
+							"notes": "Ready. Run `bun scripts/sync-hud-themes.ts`, then `git status` should show nothing.\nThe drift test in tests/release fails when the copies differ, so a forgotten sync is caught by `bun run verify`."
+						}
+					]
+				},
+				{
+					"id": "pi-ws",
+					"title": "3 · WebSocket client for the Event API",
+					"status": "in-progress"
+				},
+				{
+					"id": "pi-uat",
+					"title": "4 · UAT round for the Pi pane",
+					"status": "in-progress",
+					"children": [
+						{
+							"id": "pi-uat-1",
+							"title": "The pane stays visible while typing a prompt",
+							"status": "in-progress",
+							"type": "uat",
+							"notes": "Ready. Open pi with the extension, type a long prompt and check the pane keeps drawing on the right."
+						},
+						{
+							"id": "pi-uat-2",
+							"title": "The pane fits an 80-column terminal",
+							"status": "blocked",
+							"type": "uat",
+							"notes": "Checked at 80 columns.\n**UAT failed** (2026-10-26): Pane overlaps the editor at 80 columns; it should hide below 100."
+						},
+						{
+							"id": "pi-uat-3",
+							"title": "Pass and Fail write the roadmap",
+							"status": "not-started",
+							"type": "uat"
+						}
+					]
+				},
+				{
+					"id": "pi-run",
+					"title": "5 · Run spawns a pi sub-process on a node",
+					"status": "not-started",
+					"metadata": { "priority": "next" }
+				},
+				{
+					"id": "pi-bump",
+					"title": "6 · bump-version covers the Pi package",
+					"status": "not-started"
+				},
+				{
+					"id": "pi-docs",
+					"title": "7 · Docs, changelog and release runbook",
+					"status": "not-started"
+				},
+				{
+					"id": "pi-research",
+					"title": "Research Pi's extension API",
+					"status": "completed"
+				}
+			]
+		}
+	]
+}

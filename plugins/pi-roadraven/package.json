@@ -1,0 +1,29 @@
+{
+	"name": "@roadraven/pi",
+	"version": "0.9.2",
+	"private": true,
+	"type": "module",
+	"description": "RoadRaven pane for the Pi coding agent: live agents on roadmap nodes, batched UAT sign-off and a backlog you can start or prioritise.",
+	"keywords": [
+		"pi-package",
+		"roadraven",
+		"roadmap",
+		"hud",
+		"uat"
+	],
+	"dependencies": {
+		"@roadraven/hud-core": "workspace:*"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "1.4.0",
+		"@earendil-works/pi-tui": "1.4.0",
+		"@types/node": "^24",
+		"typescript": "^5",
+		"vitest": "^4.1.4"
+	},
+	"license": "FSL-1.1-MIT"
+}

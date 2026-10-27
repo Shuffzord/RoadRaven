@@ -1,31 +1,7 @@
+/// <reference path="../types/index.d.ts" />
 import type { EngineInterface, Register, ToolCallInput } from "claude-code";
 import { atom, read, update } from "claude-code";
 
-import type {
-	HudAgent,
-	HudError,
-	HudMotion,
-	HudNode,
-	HudPalette,
-} from "../types";
-import {
-	type Data,
-	drawAgent,
-	drawFixing,
-	drawFullNotes,
-	drawHeader,
-	drawProgress,
-	drawSaved,
-	drawSent,
-	drawUatTitle,
-	drawUnowned,
-	hasMoreNotes,
-	isBusy,
-	notReady,
-	pill,
-	quiet,
-	type View,
-} from "./draw";
 import {
 	brief,
 	CHOICE,
@@ -57,7 +33,7 @@ import {
 	type Update,
 	uatNoteLine,
 	uatToast,
-} from "./plan";
+} from "./core/plan";
 import {
 	CONN,
 	cleanNotes,
@@ -76,9 +52,34 @@ import {
 	uatQueries,
 	withNotes,
 	workCounts,
-} from "./roadmap";
-import { ravenSuffix, ravenWord, SPINNER } from "./spinner";
-import { AMBER, toPalette } from "./theme";
+} from "./core/roadmap";
+import { ravenSuffix, ravenWord, SPINNER } from "./core/spinner";
+import { AMBER, toPalette } from "./core/theme";
+import type {
+	HudAgent,
+	HudError,
+	HudMotion,
+	HudNode,
+	HudPalette,
+} from "./core/types";
+import {
+	type Data,
+	drawAgent,
+	drawFixing,
+	drawFullNotes,
+	drawHeader,
+	drawProgress,
+	drawSaved,
+	drawSent,
+	drawUatTitle,
+	drawUnowned,
+	hasMoreNotes,
+	isBusy,
+	notReady,
+	pill,
+	quiet,
+	type View,
+} from "./draw";
 
 const PANE = "roadraven";
 const POLL_MS = 4000;

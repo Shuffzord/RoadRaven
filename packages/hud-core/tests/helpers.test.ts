@@ -1,6 +1,6 @@
-import { expect, test } from "claude-code/testing";
+import { expect, test } from "vitest";
 
-import { BAR_CELLS, barGlyphs, eased, progressText } from "./bar";
+import { BAR_CELLS, barGlyphs, eased, progressText } from "../src/bar";
 import {
 	type Frame,
 	frameAt,
@@ -9,7 +9,7 @@ import {
 	MARK_TICK_MS,
 	type MarkMode,
 	STILL_FRAME,
-} from "./raven-mark";
+} from "../src/mark";
 import {
 	awaitingUat,
 	clean,
@@ -27,9 +27,14 @@ import {
 	shortModel,
 	shownKind,
 	since,
-} from "./roadmap";
-import { ravenSuffix, ravenWord, SPINNER_VERBS, TITLE_MAX } from "./spinner";
-import { AMBER, luminance, rgbOf, solid, toPalette } from "./theme";
+} from "../src/roadmap";
+import {
+	ravenSuffix,
+	ravenWord,
+	SPINNER_VERBS,
+	TITLE_MAX,
+} from "../src/spinner";
+import { AMBER, luminance, rgbOf, solid, toPalette } from "../src/theme";
 
 test("rgbOf and solid flatten rgba over the background", () => {
 	expect(rgbOf("#ff8000")).toEqual([255, 128, 0, 1]);
