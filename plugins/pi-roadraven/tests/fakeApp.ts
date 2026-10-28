@@ -108,6 +108,31 @@ export async function startFakeApp(): Promise<FakeApp> {
 	return app;
 }
 
+// What the fake app answers a request with: a result, or an error with the app's code.
+export type Reply =
+	| { result: unknown }
+	| { error: { code: string; message: string } };
+
+// Answers every request frame with `handle`'s reply.
+export function answer(
+	app: FakeApp,
+	handle: (method: string, params: Record<string, unknown>) => Reply,
+) {
+	app.onFrame = (f) => {
+		if (f.type !== "request") return;
+		const params = (f.params ?? {}) as Record<string, unknown>;
+		app.send({
+			type: "response",
+			id: f.id,
+			...handle(String(f.method), params),
+		});
+	};
+}
+
+// The request frames the client sent, of one method.
+export const requests = (app: FakeApp, method: string) =>
+	app.frames.filter((f) => f.type === "request" && f.method === method);
+
 export function writeSentinel(path: string, port: number, pid: number) {
 	writeFileSync(
 		path,

@@ -22,7 +22,7 @@ import type {
 	HudUatNotes,
 } from "@roadraven/hud-core/types";
 import { connKindOf, type Roadmap, type RoadRavenClient } from "./client";
-import { type PaneData, statusText } from "./pane";
+import { MAIN, type PaneData, statusText } from "./pane";
 
 export const POLL_MS = 4000;
 export const SLOW_POLL_MS = 30_000;
@@ -30,8 +30,6 @@ export const BACKOFF_AFTER_MS = 60_000;
 export const STARTING_MS = 15_000;
 
 const RR_TOOL = /^mcp__roadraven__/;
-// The session's own work, as the pane names an owner that is no sub-agent.
-const MAIN = "main";
 // Answers that don't change while the app comes up: shown as they are even in the grace period.
 const STEADY: ReadonlySet<HudConnKind> = new Set(["noFile", "tooLarge"]);
 
@@ -58,6 +56,8 @@ export type Live = {
 	retry(): Promise<void>;
 	toolStart(toolName: string, args: unknown): void;
 	toolEnd(toolName: string): Promise<void>;
+	// The agent's run ended: the main session has no current action any more.
+	agentEnd(): void;
 	// Stops the timer and closes the client; safe to call twice.
 	stop(): Promise<void>;
 };
@@ -272,6 +272,11 @@ export function createLive(opts: LiveOptions): Live {
 		},
 		async toolEnd(toolName) {
 			if (RR_TOOL.test(toolName)) await refresh();
+		},
+		agentEnd() {
+			host.apply((d) => {
+				delete d.act[MAIN];
+			});
 		},
 		async stop() {
 			if (isStopped) return;

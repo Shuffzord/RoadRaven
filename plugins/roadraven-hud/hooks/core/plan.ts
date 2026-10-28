@@ -152,8 +152,45 @@ export function sendPlan(
 	};
 }
 
+// Each written item's note, by node id (undefined: nothing to append).
+export const notesFor = (items: HudNode[], texts: Record<string, string>) =>
+	Object.fromEntries(items.map((n) => [n.id, itemNote(texts, n.id)]));
+
+// The marks a Send settled once its statuses are written: the skipped, and those without a note.
+export const settledIds = (
+	plan: SendPlan,
+	why: Record<string, string | undefined>,
+) =>
+	[...plan.skipped, ...plan.items.filter((n) => !why[n.id])].map((n) => n.id);
+
+// The prompt's lines: one per written decision, then one per skipped item.
+export const sendLines = (
+	plan: SendPlan,
+	chosen: Record<string, Decision>,
+	why: Record<string, string | undefined>,
+) =>
+	plan.items
+		.map((n) => decisionLine(n, chosen[n.id] ?? "pass", why[n.id]))
+		.concat(plan.skipped.map(skippedLine));
+
 export const reviewedText = (count: number, lines: string[]) =>
 	`The user reviewed ${count} UAT item(s); statuses are already written to the roadmap (pass → completed, fail → blocked).\n${lines.join("\n")}`;
+
+// Send's prompt: the decisions, then the user's note for the batch, if any.
+export const sentText = (count: number, lines: string[], note: string) =>
+	`${reviewedText(count, lines)}${note ? `\nUser note: ${note}` : ""}`;
+
+// Statuses written but some item notes not appended: the session hears which, and why.
+export const partialText = (
+	count: number,
+	lines: string[],
+	missing: HudNode[],
+	err: unknown,
+) =>
+	`${reviewedText(count, lines)}\nThe UAT note(s) of ${missing.map((n) => q(n.title)).join(", ")} could not be appended (${errText(err)}); the user may send them again.`;
+
+export const nextText = (n: HudNode) =>
+	`The user asks to prioritise node ${q(n.title)} (${n.id}) next. Its metadata now has priority: "next"; pick it up before other not-started work.`;
 
 export const skippedToast = (plan: SendPlan) =>
 	plan.skipped.length

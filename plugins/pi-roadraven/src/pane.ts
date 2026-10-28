@@ -53,6 +53,8 @@ const BACKLOG_MAX = 12;
 const NOTES_LONG = 80;
 // Below this many body columns the header drops the raven mark, as the HUD does.
 export const MARK_MIN_COLUMNS = 48;
+// The session's own work, as the pane names an owner that is no sub-agent.
+export const MAIN = "main";
 
 export type PaneData = HudPaneData & { error: HudError | null };
 
@@ -62,6 +64,8 @@ export type PaneActions = {
 	editNote(): void;
 	send(): void;
 	start(id: string): void;
+	// Next on a backlog row; without it the pane marks the node next on its own data (toggleNext).
+	next?(id: string): void;
 	goTo(id: string): void;
 	retry(): void;
 	unfocus(): void;
@@ -127,6 +131,15 @@ export function sections(d: PaneData) {
 		backlog: nodes.filter((n) => n.status === "not-started" && !isUat(n)),
 		loose: Object.values(d.who).filter((a) => !a.isDone && !linked.has(a.id)),
 	};
+}
+
+// Next drawn without writing anything: a second press takes it off again.
+export function toggleNext(d: PaneData, id: string) {
+	d.snap.nodes = d.snap.nodes.map((n) =>
+		n.id === id
+			? { ...n, priority: n.priority === "next" ? undefined : "next" }
+			: n,
+	);
 }
 
 export const statusText = (d: PaneData) => {
@@ -354,7 +367,7 @@ export class RoadRavenPane implements Component {
 			w - 1,
 		);
 		const lines = [head, ...this.progress(n)];
-		lines.push(...(a ? this.agentLines(a) : [this.unowned(n, ownerId)]));
+		lines.push(...(a ? this.agentLines(a) : this.unowned(n, ownerId)));
 		return lines.map((text) => ({ text, target }));
 	}
 
@@ -384,14 +397,15 @@ export class RoadRavenPane implements Component {
 			: [head, fg(P.tertiary, `    ↳ ${doing}`)];
 	}
 
-	private unowned(n: HudNode, ownerId: string | undefined): string {
+	// The main session is no agent in `who`: its current action, while it runs, is `act.main`.
+	private unowned(n: HudNode, ownerId: string | undefined): string[] {
 		const P = this.palette;
 		if (n.awaitingUat)
-			return fg(P.accent, `    ◆ awaiting UAT · ${n.awaitingUat} check(s)`);
-		return fg(
-			P.tertiary,
-			`    ${ownerId === "main" ? "main session" : "no agent"}`,
-		);
+			return [fg(P.accent, `    ◆ awaiting UAT · ${n.awaitingUat} check(s)`)];
+		if (ownerId !== MAIN) return [fg(P.tertiary, "    no agent")];
+		const doing = this.data.act[MAIN];
+		const head = fg(P.tertiary, "    main session");
+		return doing ? [head, fg(P.tertiary, `    ↳ ${doing}`)] : [head];
 	}
 
 	private uatLines(
@@ -739,12 +753,7 @@ export class RoadRavenPane implements Component {
 	}
 
 	private prioritise(id: string) {
-		this.update((d) => {
-			d.snap.nodes = d.snap.nodes.map((n) =>
-				n.id === id
-					? { ...n, priority: n.priority === "next" ? undefined : "next" }
-					: n,
-			);
-		});
+		if (this.actions.next) return this.actions.next(id);
+		this.update((d) => toggleNext(d, id));
 	}
 }

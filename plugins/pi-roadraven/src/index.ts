@@ -3,8 +3,10 @@
  *
  * Draws the Claude Code HUD's pane on the roadmap open in the RoadRaven app and follows it live
  * (src/live.ts); it opens by itself the first time the app answers with a roadmap. The demo
- * roadmap in fixtures/ stays one command away. Nothing is written to RoadRaven yet: Send, Run,
- * Next and "Show in app" act on local state and say what they would do.
+ * roadmap in fixtures/ stays one command away. Send, Next and "Show in app" write to RoadRaven and
+ * hand off to the agent as the HUD does (src/actions.ts); on the demo roadmap they only say what
+ * they would do. Run is still a stub. The agent gets RoadRaven's tools through the `roadraven`
+ * MCP server registered here, exposed directly so their tool events reach the pane.
  *
  *   pi -e plugins/pi-roadraven/src/index.ts [--rr-pane overlay|widget] [--rr-theme follow-app]
  *        [--rr-spinner raven] [--rr-still] [--rr-demo]
@@ -23,6 +25,7 @@ import { CHOICE, type Decision } from "@roadraven/hud-core/plan";
 import { ravenWord } from "@roadraven/hud-core/spinner";
 import { AMBER } from "@roadraven/hud-core/theme";
 import type { HudPalette } from "@roadraven/hud-core/types";
+import { type Actions, createActions } from "./actions";
 import { createThemeReader, FOLLOW_APP } from "./appTheme";
 import { createRoadRavenClient } from "./client";
 import { DEMO_STATES, type DemoState, demoData, THEME_NAMES } from "./demo";
@@ -33,7 +36,9 @@ import {
 	type PaneData,
 	RoadRavenPane,
 	sections,
+	toggleNext,
 } from "./pane";
+import { MCP_PIN } from "./version";
 
 const KEY = "roadraven";
 const SIDE_MIN_COLUMNS = 100;
@@ -43,7 +48,29 @@ const THEME_CHOICES = [FOLLOW_APP, ...THEME_NAMES];
 const rows = (share: number) =>
 	Math.max(8, Math.floor((process.stdout.rows || 40) * share));
 
+// RoadRaven's MCP server, pinned like the Claude Code plugin's .mcp.json. `direct` declares its
+// tools to the model as mcp__roadraven__*, which the pane's attribution reads (codemode hides them).
+// A `roadraven` server in the user's mcp.json takes precedence over this registration.
+export const MCP_SERVER = {
+	command: "npx",
+	args: ["-y", MCP_PIN],
+	env: { ROADRAVEN_MCP_INSTALL: "npm" },
+	exposure: "direct" as const,
+};
+
+// Not saved by Pi: registered on every load. A Pi without the API, or one that refuses the name
+// (another extension holds it), still gets the pane; the agent then lacks RoadRaven's tools.
+function registerMcp(pi: ExtensionAPI) {
+	if (typeof pi.registerMcpServer !== "function") return;
+	try {
+		pi.registerMcpServer("roadraven", MCP_SERVER);
+	} catch {
+		// the pane works without it
+	}
+}
+
 export default function (pi: ExtensionAPI) {
+	registerMcp(pi);
 	pi.registerFlag("rr-pane", {
 		description:
 			"RoadRaven pane container: overlay (right side) or widget (above the editor)",
@@ -77,6 +104,8 @@ export default function (pi: ExtensionAPI) {
 	let palette: HudPalette = AMBER;
 	let readTheme = createThemeReader(String(pi.getFlag("rr-theme")));
 	let live: Live | undefined;
+	// The writes: there while live, none on the demo roadmap.
+	let acts: Actions | undefined;
 	let pane: RoadRavenPane | undefined;
 	let handle: OverlayHandle | undefined;
 	let closeOverlay: (() => void) | undefined;
@@ -123,20 +152,24 @@ export default function (pi: ExtensionAPI) {
 						s.noteText = text;
 					});
 			},
-			send: () => send(ctx),
+			send: () => (acts ? void acts.send() : send(ctx)),
 			start: (id) => start(ctx, id),
+			next: (id) =>
+				acts ? void acts.next(id) : apply(ctx, (d) => toggleNext(d, id)),
 			goTo: (id) =>
-				ctx.ui.notify(
-					`RoadRaven stub · would show "${findTitle(id)}" in the app`,
-					"info",
-				),
+				acts
+					? void acts.goTo(id)
+					: ctx.ui.notify(
+							`RoadRaven stub · would show "${findTitle(id)}" in the app`,
+							"info",
+						),
 			retry: () => (live ? void live.retry() : setDemo(ctx, "normal")),
 			unfocus: () => unfocus(),
 			changed: () => refreshStatus(ctx),
 		};
 	}
 
-	// Stub of the HUD's Send: the decided items leave the UAT list as if written, and nothing is sent.
+	// The demo roadmap's Send: the decided items leave the UAT list as if written, and nothing is sent.
 	function send(ctx: ExtensionContext) {
 		const ids = Object.keys(data.decided);
 		if (ids.length === 0)
@@ -310,8 +343,9 @@ export default function (pi: ExtensionAPI) {
 	// The client lives from here to stopLive: nothing is opened at import time.
 	function startLive(ctx: ExtensionContext) {
 		setData(ctx, liveData());
-		live = createLive({
-			client: createRoadRavenClient({ source: "pi-roadraven" }),
+		const client = createRoadRavenClient({ source: "pi-roadraven" });
+		const started = createLive({
+			client,
 			host: {
 				apply: (fn) => apply(ctx, fn),
 				notify: (text) => ctx.ui.notify(text, "info"),
@@ -321,12 +355,23 @@ export default function (pi: ExtensionAPI) {
 			},
 			syncTheme,
 		});
-		void live.start();
+		live = started;
+		acts = createActions({
+			client,
+			pi,
+			isIdle: () => ctx.isIdle(),
+			data: () => data,
+			apply: (fn) => apply(ctx, fn),
+			notify: (text, level) => ctx.ui.notify(text, level),
+			refresh: () => started.refresh(),
+		});
+		void started.start();
 	}
 
 	async function stopLive() {
 		const was = live;
 		live = undefined;
+		acts = undefined;
 		await was?.stop();
 	}
 
@@ -368,6 +413,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_execution_end", async (e) => {
 		await live?.toolEnd(e.toolName);
 	});
+	pi.on("agent_end", async () => live?.agentEnd());
 
 	pi.registerShortcut("alt+r", {
 		description: "Focus the RoadRaven pane",
