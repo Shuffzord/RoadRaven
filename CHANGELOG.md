@@ -3,6 +3,44 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.3] - Unreleased
+
+### Added
+
+- **The RoadRaven pane for Pi** (`@roadraven/pi`, `plugins/pi-roadraven`). A
+  Pi package that draws the Claude Code HUD's pane in Pi's terminal UI, on the
+  roadmap open in the app, and opens by itself once the app answers:
+  - on the right as an overlay that never takes the keyboard until you press
+    `alt+r`, or above the editor with `--rr-pane widget`; keys to move, pass,
+    fail, note, run and prioritise, and clicks in Pi's fullscreen mode;
+  - **Send** writes the UAT statuses and notes and prompts the agent once;
+    **Next** marks a backlog node `priority: "next"`; **↗** shows the node in
+    the app;
+  - **Run** starts a one-off `pi` sub-agent on a backlog node, with the
+    session's model and thinking level, and shows its current tool call and
+    tokens in the pane;
+  - registers the RoadRaven MCP server in the session (a `roadraven` entry in
+    Pi's `mcp.json` takes precedence);
+  - follows the app's theme, puts `RR … active · … UAT` in the status line,
+    and has `--rr-spinner raven`, `--rr-still`, `--rr-demo`, `/roadraven`,
+    `/roadraven-theme` and `/roadraven-demo`.
+
+  Install with `pi install npm:@roadraven/pi`. What it reads, writes and
+  starts is listed in [its README](plugins/pi-roadraven/README.md).
+
+### Changed
+
+- The Claude Code HUD and the Pi pane share their roadmap, prompt and theme
+  logic in a private `packages/hud-core`, copied into the HUD by
+  `bun scripts/sync-hud-core.ts`. The logic was moved there, not rewritten.
+
+### Fixed
+
+- **The background logo no longer gets stuck after bits drift off it.** When
+  the window stopped drawing frames without being hidden (for example covered
+  by another window), the bit-drift effect never finished and later effects
+  did not play. It now ends on time either way.
+
 ## [0.9.2] - 2026-10-26
 
 ### Added

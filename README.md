@@ -115,7 +115,7 @@ project. Safe to re-run; it updates its own block and touches nothing else:
 npx -y @roadraven/mcp@0.9.2 init
 ```
 
-Cursor, Codex, Copilot, Gemini, OpenCode, version-mismatch handling, and a
+Cursor, Codex, Copilot, Gemini, OpenCode, Pi, version-mismatch handling, and a
 build-from-source path: [MCP install guide](docs/mcp-install.md).
 
 Writing your own producer (a CI job, a script, a bot)? The Event API contract
@@ -146,6 +146,20 @@ A **mod** for Claude Code: a brand-new kind of extension that changes Claude Cod
 ![UAT section with Pass and Fail buttons](screenshots/hud-uat.png)
 
 Ships with the plugin: `/plugin install roadraven@roadraven`. [Details →](plugins/roadraven-hud/README.md)
+
+## Pi pane
+
+The same pane for the [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+coding agent, on the right of Pi's terminal UI (`alt+r` to focus it). It reads
+the roadmap open in the app, lets you pass or fail UAT items and Run or Next a
+backlog node (Run starts a `pi` sub-agent on it), and registers the RoadRaven
+MCP server in the session.
+
+```bash
+pi install npm:@roadraven/pi
+```
+
+[Details →](plugins/pi-roadraven/README.md)
 
 ## Install
 

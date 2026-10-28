@@ -81,6 +81,29 @@ array (not a `command` / `args` split). Add this to
 }
 ```
 
+## Pi
+
+**Package (recommended).** `@roadraven/pi` registers the server for you and
+adds the RoadRaven pane to Pi's terminal UI:
+
+```bash
+pi install npm:@roadraven/pi
+```
+
+See [`plugins/pi-roadraven/README.md`](https://github.com/Shuffzord/RoadRaven/tree/master/plugins/pi-roadraven)
+for what it does and how it registers the server.
+
+**CLI one-liner (server only).** Writes to `~/.pi/agent/mcp.json` (`-l` for the
+current project's `.pi/mcp.json`). `direct` exposure gives the model the tools
+as `mcp__roadraven__*` without a tool search:
+
+```bash
+pi mcp add roadraven --exposure direct -- npx -y @roadraven/mcp@0.9.2
+```
+
+Run `/reload` in a running session afterwards. A `roadraven` entry in
+`mcp.json` takes precedence over the one the package registers.
+
 ## Any other MCP host (Cursor, Codex, Copilot, Gemini, ...)
 
 Any host that speaks the standard MCP stdio transport can run the same

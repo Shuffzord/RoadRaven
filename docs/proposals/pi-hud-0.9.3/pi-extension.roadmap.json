@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "revision": 98,
+  "revision": 99,
   "title": "Untitled Roadmap",
   "statusConfig": [
     {
@@ -324,18 +324,25 @@
               "title": "Main session hears when a Run agent finishes",
               "status": "completed",
               "createdAt": "2026-10-28T07:55:16.066Z",
-              "updatedAt": "2026-10-28T07:55:16.066Z",
-              "notes": "**Noticed in Phase 8 (2026-10-28):** the run note reused from the HUD says \"check its result when it reports back\", but in Pi nothing reports back to the main session — the result is only in the node's status/notes. Options: on sub-process exit, `tell` the main session (no turn) \"agent on <title> finished (exit N); node is now <status>\", or reword `runText` for Pi. Also: switching to `/roadraven-demo` stops live mode and kills running sub-agents — confirm that is wanted."
+              "updatedAt": "2026-10-28T08:06:28.524Z",
+              "notes": "**Noticed in Phase 8 (2026-10-28):** the run note reused from the HUD says \"check its result when it reports back\", but in Pi nothing reports back to the main session — the result is only in the node's status/notes. Options: on sub-process exit, `tell` the main session (no turn) \"agent on <title> finished (exit N); node is now <status>\", or reword `runText` for Pi. Also: switching to `/roadraven-demo` stops live mode and kills running sub-agents — confirm that is wanted.",
+              "metadata": {
+                "commit": "88b9c65"
+              }
             }
           ]
         },
         {
           "id": "pi-p9",
           "title": "Phase 9 — Docs, release runbook, bump to 0.9.3",
-          "status": "not-started",
+          "status": "in-progress",
           "createdAt": "2026-10-27T13:45:27.986Z",
-          "updatedAt": "2026-10-28T07:57:06.456Z",
+          "updatedAt": "2026-10-28T08:06:28.524Z",
           "notes": "**Scope (files):** `plugins/pi-roadraven/README.md` (what it does on your machine, same structure as the HUD README), `docs/plugin-authoring.md` / `docs/mcp-install.md` Pi section, root `README.md`, `docs/releasing.md` (npm publish of `@roadraven/pi`, `release:verify` check), `CHANGELOG.md` `## [0.9.3]`.\n\n**Bump deferred to release (orchestrator, 2026-10-28):** `bun scripts/bump-version.ts 0.9.3` + `chore(release): bump version to 0.9.3` happens only after the owner's UAT on the other machine. Bumping earlier would make the Pi package pin `@roadraven/mcp@0.9.3` (not on npm yet, so npx fails) and say hello as 0.9.3 to an installed 0.9.2 app (version-mismatch toast).\n\n**Check:** `bun run verify`, `bun run test:build`, biome lint, `fallow audit --changed-since=HEAD`.",
+          "metadata": {
+            "bump": "deferred until owner UAT on the Pi machine",
+            "docs": "done"
+          },
           "children": [
             {
               "id": "pi-p9-uat",

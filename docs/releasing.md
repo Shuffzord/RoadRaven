@@ -15,9 +15,15 @@ layout: default
 ## Steps
 
 1. Merge the feature PRs.
-2. Release branch and bump:
+2. Release branch, generated copies, bump. The Claude Code HUD carries copies
+   of `packages/hud-core/src` and of the app's themes (the Pi package bundles
+   the same themes); both sync scripts must leave `git status` clean, and
+   `tests/release/hud-core-sync.test.ts` / `hud-themes.test.ts` fail if they
+   would not:
    ```bash
    git switch -c chore/release-X.Y.Z
+   bun scripts/sync-hud-core.ts
+   bun scripts/sync-hud-themes.ts
    bun scripts/bump-version.ts X.Y.Z               # also refreshes bun.lock
    grep -rn "<previous version>" README.md docs/   # fix prose pins by hand
    ```
@@ -35,6 +41,22 @@ layout: default
    ```bash
    npm stage approve <stage-id>     # 2FA; or approve on npmjs.com
    ```
+   Then publish `@roadraven/pi` by hand: the Release workflow does not
+   publish it yet. Do it after `@roadraven/mcp@X.Y.Z` is approved, since the
+   Pi package registers that exact version. From the tag:
+   ```bash
+   bun install
+   cd plugins/pi-roadraven
+   bun run build                      # tsup: dist/index.js + dist/themes + dist/fixtures
+   npm pack --dry-run                 # check the file list and the version
+   npm publish --access public        # 2FA; prepublishOnly builds again
+   ```
+   `npm publish` is the same CLAUDE.md exception as in the workflow. The
+   package's `publishConfig` asks for provenance, which npm can only generate
+   in a supported CI; on a local machine add `--provenance=false`. For later
+   releases, configure a trusted publisher for `@roadraven/pi` on npmjs.com
+   (the settings page exists once the first version is published) and add a
+   staged job like `publish-npm-mcp`.
 9. Publish to the MCP Registry:
    ```bash
    cd plugins/claude-code
@@ -47,6 +69,7 @@ layout: default
 11. Verify, then announce:
     ```bash
     bun scripts/release-verify.ts
+    npm view @roadraven/pi version    # release-verify does not check the Pi package yet
     ```
 
 ## Pitfalls

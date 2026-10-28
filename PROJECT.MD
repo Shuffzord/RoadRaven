@@ -116,13 +116,17 @@ bun scripts/bump-version.ts X.Y.Z   # from the repo root; validate-then-write,
                                      # aborts without touching anything on a mismatch
 ```
 
-It rewrites the three publishable package.json files (desktop, core,
-plugins/claude-code) and the literal pins in
+It rewrites the publishable package.json files (desktop, core,
+plugins/claude-code, plugins/pi-roadraven), the private
+`packages/hud-core/package.json` (bundled into the Pi package and the HUD),
+`APP_VERSION` and `MCP_PIN` in `plugins/pi-roadraven/src/version.ts`, and the
+literal pins in
 `plugins/claude-code/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`
 and `plugins/claude-code/.mcp.json` (`@roadraven/mcp@X.Y.Z`), plus both
 version fields in `plugins/claude-code/server.json` (MCP Registry metadata)
-and every `@roadraven/mcp@X.Y.Z` pin in `plugins/claude-code/README.md`,
-and the three workspace `version` fields in `bun.lock`.
+and every `@roadraven/mcp@X.Y.Z` pin in `plugins/claude-code/README.md`
+and `plugins/pi-roadraven/README.md`, the roadraven-hud plugin manifest and
+its marketplace entry, and the five workspace `version` fields in `bun.lock`.
 
 It does NOT touch prose: grep `README.md` and `docs/` for the previous
 version (`vX.Y.Z`, `@roadraven/mcp@X.Y.Z`) and update those pins by hand,
