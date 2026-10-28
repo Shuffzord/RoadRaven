@@ -56,7 +56,11 @@ export const MARK_MIN_COLUMNS = 48;
 // The session's own work, as the pane names an owner that is no sub-agent.
 export const MAIN = "main";
 
-export type PaneData = HudPaneData & { error: HudError | null };
+// `runNotes`: the confirm row's node notes, fetched when Run is pressed (the live tree has none).
+export type PaneData = HudPaneData & {
+	error: HudError | null;
+	runNotes?: string;
+};
 
 // What the pane asks of its host: text entry, writes and focus live outside the component.
 export type PaneActions = {
@@ -64,6 +68,8 @@ export type PaneActions = {
 	editNote(): void;
 	send(): void;
 	start(id: string): void;
+	// Run on a backlog row, after the confirm row opens: fetches what it shows.
+	run?(id: string): void;
 	// Next on a backlog row; without it the pane marks the node next on its own data (toggleNext).
 	next?(id: string): void;
 	goTo(id: string): void;
@@ -570,7 +576,7 @@ export class RoadRavenPane implements Component {
 		const d = this.data;
 		const target = this.target({ kind: "row", id: n.id });
 		if (d.confirmId === n.id && !isBusy(d, n.id)) {
-			const notes = n.notes?.split("\n")[0];
+			const notes = (d.runNotes || n.notes)?.split("\n")[0];
 			return [
 				`  ${fg(P.accent, "Start an agent on ")}${fg(P.primary, n.title)}`,
 				...(notes ? [fg(P.tertiary, `  ${notes}`)] : []),
@@ -662,10 +668,12 @@ export class RoadRavenPane implements Component {
 			this.update((d) => {
 				d.backlogOpen = !d.backlogOpen;
 			}),
-		run: (id) =>
+		run: (id) => {
 			this.update((d) => {
 				d.confirmId = id;
-			}),
+			});
+			this.actions.run?.(id);
+		},
 		next: (id) => this.prioritise(id),
 		start: (id) => this.actions.start(id),
 		cancel: () =>

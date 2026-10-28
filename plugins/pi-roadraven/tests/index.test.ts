@@ -1,9 +1,13 @@
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { describeAction } from "@roadraven/hud-core/roadmap";
+import { brief } from "@roadraven/hud-core/plan";
+import { describeAction, flatten } from "@roadraven/hud-core/roadmap";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createRoadRavenClient } from "../src/client";
 import { demoData, loadPalette } from "../src/demo";
@@ -11,6 +15,23 @@ import extension, { MCP_SERVER } from "../src/index";
 import { createLive } from "../src/live";
 import { MAIN, type PaneActions, RoadRavenPane } from "../src/pane";
 import { MCP_PIN } from "../src/version";
+import { answer, type FakeApp, startFakeApp } from "./fakeApp";
+
+// Every process the extension starts is a silent fake that never exits on its own.
+vi.mock("node:child_process", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:child_process")>();
+	return {
+		...real,
+		spawn: vi.fn(() =>
+			Object.assign(new EventEmitter(), {
+				pid: 4242,
+				stdout: new PassThrough(),
+				stderr: new PassThrough(),
+			}),
+		),
+		spawnSync: vi.fn(),
+	};
+});
 
 vi.mock("../src/client", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../src/client")>();
@@ -75,8 +96,13 @@ let shutdown: (() => Promise<unknown>) | undefined;
 afterEach(async () => {
 	await shutdown?.();
 	shutdown = undefined;
-	vi.mocked(createRoadRavenClient).mockClear();
+	vi.mocked(createRoadRavenClient).mockReset();
+	vi.mocked(spawn).mockClear();
+	await app?.stop();
+	app = undefined;
 });
+
+let app: FakeApp | undefined;
 
 async function load(flags: Record<string, unknown>) {
 	const pi = fakePi(flags);
@@ -138,15 +164,69 @@ describe("demo roadmap", () => {
 		actions.send();
 		actions.next?.("pi-docs");
 		actions.goTo("pi-docs");
+		actions.start("pi-docs");
+		expect(spawn).not.toHaveBeenCalled();
 		expect(createRoadRavenClient).not.toHaveBeenCalled();
 		expect(pi.sendUserMessage).not.toHaveBeenCalled();
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		const said = ui.notify.mock.calls.map(([text]) => String(text));
-		expect(said).toHaveLength(2);
+		expect(said).toHaveLength(3);
 		expect(said.every((t) => t.startsWith("RoadRaven stub · "))).toBe(true);
 		expect(pane.data.snap.nodes.find((n) => n.id === "pi-docs")?.priority).toBe(
 			"next",
 		);
+	});
+});
+
+describe("live roadmap", () => {
+	const TREE = [
+		{
+			id: "root",
+			title: "Pi plan",
+			status: "in-progress",
+			children: [{ id: "b", title: "Later", status: "not-started" }],
+		},
+	];
+
+	test("Start agent spawns one pi on the node and the pane owns it", async () => {
+		const real =
+			await vi.importActual<typeof import("../src/client")>("../src/client");
+		const fake = await startFakeApp();
+		app = fake;
+		answer(fake, (method) =>
+			method === "getRoadmap"
+				? {
+						result: {
+							schema: { title: "Doc", nodes: TREE },
+							filePath: "/r.json",
+							revision: 1,
+						},
+					}
+				: { result: { nodes: [] } },
+		);
+		vi.mocked(createRoadRavenClient).mockImplementation((o) =>
+			real.createRoadRavenClient({ ...o, sentinelPath: fake.sentinelPath }),
+		);
+		const { pi, shown } = await load({});
+		await vi.waitFor(() => expect(shown.pane?.data.snap.nodes).toHaveLength(2));
+		const pane = shown.pane;
+		if (!pane) throw new Error("no pane");
+		const { actions } = pane as unknown as { actions: PaneActions };
+		actions.start("b");
+		actions.start("b");
+		await vi.waitFor(() => expect(pane.data.owner.b).toBeTruthy());
+		expect(spawn).toHaveBeenCalledTimes(1);
+		const args = vi.mocked(spawn).mock.calls[0]?.[1] as string[];
+		expect(args.slice(-5)).toEqual([
+			"--mode",
+			"json",
+			"-p",
+			"--no-session",
+			brief(flatten(TREE).find((n) => n.id === "b") ?? ({} as never)),
+		]);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		const agentId = pane.data.owner.b ?? "";
+		expect(pane.data.who[agentId]?.isDone).toBe(false);
 	});
 });
 

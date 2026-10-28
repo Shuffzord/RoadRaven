@@ -1,0 +1,400 @@
+{
+  "version": "1.0",
+  "revision": 94,
+  "title": "Untitled Roadmap",
+  "statusConfig": [
+    {
+      "id": "not-started",
+      "label": "Not Started"
+    },
+    {
+      "id": "in-progress",
+      "label": "In Progress"
+    },
+    {
+      "id": "completed",
+      "label": "Completed"
+    },
+    {
+      "id": "blocked",
+      "label": "Blocked"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "0344ce45-e34b-4386-84a4-cb9150fa1d4d",
+      "title": "PI-Extension",
+      "status": "not-started",
+      "createdAt": "2026-10-27T13:00:28.970Z",
+      "updatedAt": "2026-10-27T13:00:34.532Z",
+      "children": [
+        {
+          "id": "pi-p1",
+          "title": "Phase 1 — UI stub on fixture data",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.434Z",
+          "updatedAt": "2026-10-27T14:18:51.021Z",
+          "notes": "**Done (uncommitted, branch feat/pi-hud).** `plugins/pi-roadraven/`: `src/pane.ts` (pi-tui component, HUD layout as lines + keyboard cursor), `src/index.ts` (right-side non-capturing overlay or widget, alt+r focus, /roadraven, /roadraven-demo, /roadraven-theme, flags), `src/demo.ts` (fixture + made-up agents), `src/paint.ts`, `src/glyphs.ts` (TEMP copy of bar/raven maths), `fixtures/hud-demo.roadmap.json`, `tests/pane.test.ts`.\n\nRun: `pi -e plugins/pi-roadraven/src/index.ts [--rr-pane widget] [--rr-theme moss] [--rr-spinner raven] [--rr-still]`.\n\n**Checks:** vitest 17/17, `tsc --noEmit` clean, biome lint clean, Pi loads the extension.\n**Not committable yet:** fallow gate flags glyphs.ts duplicating bar.tsx/raven-mark.tsx and `handleInput` complexity; both go in Phase 3.",
+          "metadata": {
+            "commit": "9aaceb2",
+            "tests": 17
+          },
+          "children": [
+            {
+              "id": "pi-p1-uat",
+              "title": "Pi pane looks like the Claude Code HUD",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:04.775Z",
+              "updatedAt": "2026-10-27T13:46:04.775Z",
+              "notes": "**Steps**\n1. Open `plugins/pi-roadraven/fixtures/hud-demo.roadmap.json` in RoadRaven; look at the HUD in Claude Code.\n2. In a terminal ≥ 100 columns: `pi -e plugins/pi-roadraven/src/index.ts`.\n3. Compare sections, colours, raven mark, status line; try `/roadraven-theme moss` and `/roadraven-demo offline`.\n\n**Expected**\n- Same sections and order: Active work (bars, agents), Agents without a node, UAT (Pass/Fail, failed item, not-ready count, Send), Backlog (Run/Next, ↑ next).\n- Pane stays on the right while typing.\n- Status line reads `RR 5 active · 1 awaiting · 3 UAT`.\n\nReviewed once (screenshot pi-sample.png): looks close; Pass/Fail chips not clickable → Phase 2 task."
+            }
+          ]
+        },
+        {
+          "id": "pi-p2",
+          "title": "Phase 2 — Visual review fixes and input",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.489Z",
+          "updatedAt": "2026-10-27T14:35:03.527Z",
+          "notes": "**Goal:** close the gap between the Pi pane and the Claude Code HUD after side-by-side review.\n\n**Scope (files):** `plugins/pi-roadraven/src/{pane,index,paint}.ts`, `tests/pane.test.ts`.\n- Overlay right margin 0 (done: stray glyphs peeked past the edge).\n- Confirm keyboard path end-to-end (alt+r → ↑↓ p/f e m ⏎ r n g esc) in a real terminal.\n- Mouse: Pi delivers clicks only in fullscreen mode — add `handleMouse` hit-testing on rows/buttons for fullscreen, keyboard stays the primary path.\n- Progress bars ease (port of bar.tsx easing on the pane clock).\n- Split `handleInput` into a key table (fallow complexity).\n- Any layout fixes from the review list.\n\n**Expected test changes:** pane.test.ts gains mouse + easing cases; nothing else.\n**Failing test first:** a click on `[ ✓ Pass ]` row in fullscreen sets the decision.\n\n**Sub-agent 2026-10-27:** controls (keys + fullscreen mouse) and bar easing landed — see `pi-p2-chips`. Status left for the orchestrator; `pi-p2-uat` not touched.",
+          "metadata": {
+            "apcLeaks": 0,
+            "commit": "755bd2f",
+            "fallow": "no issues",
+            "piTests": 30
+          },
+          "children": [
+            {
+              "id": "pi-p2-chips",
+              "title": "Pass/Fail chips act like buttons",
+              "status": "completed",
+              "createdAt": "2026-10-27T13:46:04.598Z",
+              "updatedAt": "2026-10-27T14:30:50.921Z",
+              "notes": "**Reported in review (2026-10-27):** arrows and keys work, but the `[ ✓ Pass ] [ ✗ Fail ]` elements themselves do nothing. Today only `p`/`f` on the item line mark a decision.\n\n**Want:** the chips are selectable controls. ←/→ moves between Pass and Fail on the focused UAT item (the selected chip drawn highlighted), ⏎ or space toggles it; `p`/`f` stay as shortcuts. Same pattern for `[ Run ] [ Next ]` on backlog rows, `[ Send … ]`, `[ Retry ]`, `[show]/[hide]`. In Pi fullscreen mode a mouse click on a chip does the same (handleMouse hit-test by line and column).\n\n**Failing test first:** focus a UAT item, press → then ⏎ → decision is \"fail\".\n\n## Checkpoints\n- 15:22 failing test red: `→ then ⏎ on a UAT item picks Fail` — expected undefined to be 'fail' (17 old pass). Plan: controls registered while drawing with zero-width APC markers, scanned out of the final rows for column spans + highlight; bar tweens on the pane clock.\n\n- 15:28 implemented: new `src/controls.ts` (markers, lift, labels/actions/shortcuts), `src/tween.ts` (BarTweens), `lit` in paint.ts, pane.ts controls + handleMouse + wheel. pi tests 30/30 green. Note: a `biome check --write` over the folder also touched the parallel agent's demo.ts/package.json/version.ts (format only) — to report. Next: full checks.\n\n- 15:31 all checks green (bun run test, tsc, biome, fallow audit, pi load smoke). Not verifiable here: real terminal look and fullscreen mouse delivery to a non-capturing overlay — left to `pi-p2-uat` (untouched). Report delivered to the orchestrator.",
+              "metadata": {
+                "fallow": "0 dead/0 complexity/0 dup",
+                "newFiles": "src/controls.ts, src/tween.ts",
+                "piTests": "30/30 (was 17)",
+                "repoTests": "desktop 1973 pass/3 skip, mcp 124, hud-core 20, pi 30"
+              }
+            },
+            {
+              "id": "pi-p2-d1",
+              "title": "D-1 Container: right-side non-capturing overlay",
+              "status": "completed",
+              "createdAt": "2026-10-27T13:46:04.683Z",
+              "updatedAt": "2026-10-27T13:46:04.683Z",
+              "notes": "**Chosen:** `ctx.ui.custom({ overlay, overlayOptions: { anchor: \"right-center\", width: \"40%\", nonCapturing: true, visible: w >= 100 } })`, focus via `alt+r` → `handle.focus()`, `esc` → `handle.unfocus()`. Confirmed in review: stays visible while typing.\n\n**Rejected as default:** widget above the editor (`--rr-pane widget` keeps it as a fallback) — takes vertical space from the transcript and gets no keyboard, so focusing needs a second overlay.\n**Open:** below 100 columns the pane hides; the status line still shows counts."
+            },
+            {
+              "id": "pi-p2-uat",
+              "title": "Every pane control works from keys and clicks",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:04.851Z",
+              "updatedAt": "2026-10-27T13:46:04.851Z",
+              "notes": "**Steps**\n1. `pi -e plugins/pi-roadraven/src/index.ts`, press `alt+r`.\n2. On a UAT item: ←/→ to Fail, ⏎; add a note with `e`; Send.\n3. On a backlog row: → to Run, ⏎, then Start agent; Next on another row.\n4. Repeat 2–3 with the mouse in Pi's fullscreen mode.\n\n**Expected**\n- Selected control is visibly highlighted; ⏎/space and click act on it.\n- `p`/`f`/`r`/`n` shortcuts still work; `esc` returns the keyboard to the editor."
+            }
+          ]
+        },
+        {
+          "id": "pi-p3",
+          "title": "Phase 3 — Extract packages/hud-core",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.571Z",
+          "updatedAt": "2026-10-27T14:18:51.157Z",
+          "notes": "**Goal:** one source for the HUD's pure logic, shared by the Claude Code mod and the Pi pane.\n\n**Scope (files):**\n- New private workspace `packages/hud-core/` (package.json, tsconfig, vitest config, `src/{roadmap,theme,spinner,plan,bar,mark}.ts`, `themes/*.json` source of truth stays the app's — keep sync-hud-themes as is).\n- Pure maths out of `bar.tsx` / `raven-mark.tsx` into `bar.ts` / `mark.ts` (Pi's loader cannot parse .tsx).\n- `plan.ts`: replace `TurnUsage` import from \"claude-code\" with a local type.\n- `scripts/sync-hud-core.ts`: copy `packages/hud-core/src/*.ts` into `plugins/roadraven-hud/hooks/core/` with a generated header (precedent: `scripts/sync-hud-themes.ts`).\n- `tests/release/hud-core-sync.test.ts`: fails when the copy drifts.\n- HUD: imports `./core/...`; `bar.tsx`, `raven-mark.tsx`, `draw.tsx`, `register.tsx` keep only the Claude Code parts.\n- Pi: import `@roadraven/hud-core` (workspace dep); delete `glyphs.ts` and `claude-code-shim.d.ts`.\n- `.fallowrc.json`, root `vitest.config.ts` project list.\n\n**Expected test changes:** `helpers.test.ts` (HUD, runs under Claude Code's runner) moves to hud-core as vitest; `register.test.ts` unchanged and must stay green in Claude Code. Watch fallow's cognitive_crap→cognitive quirk — split commits per PROJECT.MD if it trips.\n**Failing test first:** drift test against a deliberately edited copy.\n\n**Orchestrator verification (2026-10-27):** `bun run verify` exit 0 (hud-core 20, mcp 124, pi 17, desktop 1973/3 skipped; typecheck, build, lint clean); release tests hud-core-sync, hud-mcp-contract, hud-themes, bump-version 12/12; `tsc` on hud-core and pi-roadraven clean; Pi load smoke OK; fallow audit no issues. Accepted deviations: `tests/release/hud-mcp-contract.test.ts` import now points at the HUD's shipped `hooks/core/roadmap`; shared `HudPaneData` type; triple-slash reference in register.tsx (redundant with plugin.json `types`, harmless). Committed with Phase 1 as 9aaceb2.\n\n**Noticed, left for later:** root `postinstall` (`electrobun prepare`) hung while `electrobun dev` was running; `installer-artifacts.test.ts` fails locally with only canary artifacts; biome `noNonNullAssertion` warning carried into hud-core/tests/helpers.test.ts:90.",
+          "metadata": {
+            "commit": "9aaceb2",
+            "desktopTests": "1973 passed / 3 skipped",
+            "fallow": "no issues, 43 files",
+            "hudCoreTests": 20,
+            "mcpTests": 124,
+            "piTests": 17
+          },
+          "children": [
+            {
+              "id": "pi-p3-d1",
+              "title": "D-1 Shared code: private hud-core + generated HUD copy",
+              "status": "completed",
+              "createdAt": "2026-10-27T13:46:04.956Z",
+              "updatedAt": "2026-10-27T13:46:04.956Z",
+              "notes": "**Owner decision (2026-10-27):** new private `packages/hud-core`.\n\n**Why a generated copy:** an installed Claude Code plugin is only its own folder (`~/.claude/plugins/cache/roadraven/roadraven-hud/<ver>/`, no node_modules), so the mod cannot import a workspace package. Sync script + drift test, as `sync-hud-themes.ts` already does for themes.\n**Rejected:** putting it in published `@roadraven/core` (types + Zod schema package; would ship HUD logic to every consumer); cross-plugin relative imports (break once installed)."
+            },
+            {
+              "id": "pi-p3-uat",
+              "title": "Claude Code HUD unchanged after the move",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.085Z",
+              "updatedAt": "2026-10-27T13:46:05.085Z",
+              "notes": "**Steps**\n1. Reinstall the HUD from this branch (`claude plugin install roadraven-hud@roadraven` from a local marketplace checkout) and open Claude Code with a roadmap loaded.\n2. Run its tests in Claude Code's runner.\n\n**Expected**\n- Pane draws exactly as before: raven animates, bars ease, UAT Pass/Fail and Send work.\n- HUD tests pass."
+            },
+            {
+              "id": "c35f6175-1f5e-4fef-af50-d497ba5e25f6",
+              "title": "Implement hud-core extraction",
+              "status": "completed",
+              "createdAt": "2026-10-27T13:50:33.345Z",
+              "updatedAt": "2026-10-27T14:13:53.696Z",
+              "notes": "Extract HUD pure logic into private packages/hud-core; HUD consumes a generated copy (hooks/core), Pi pane consumes the workspace package.\nDrift test first, then move code, then checks.\n\n## Checkpoints\n\n- Drift test `tests/release/hud-core-sync.test.ts` written; red before the package existed (ENOENT scandir packages/hud-core/src).\n- packages/hud-core created (roadmap, theme, spinner, plan w/ local TurnUsage, bar, mark, types) + vitest tests moved from HUD helpers.test.ts. sync script written and run (7 modules).\n- HUD rewired to ./core/*; pure hooks files + helpers.test.ts deleted. Surprise: tests/release/hud-mcp-contract.test.ts imported hooks/roadmap (not in the brief's file list) - repointed its one import to hooks/core/roadmap; flagged for report.\n- Next: Pi side, handleInput dispatch, fallow config, checks.\n\n- Pi side moved to @roadraven/hud-core/* (workspace dep), glyphs.ts + shim deleted, handleInput -> navKeys/targetKeys tables. fallowrc: publicPackages + duplicates.ignore hooks/core, sync-hud-core entry, helpers.test entry dropped. invalidate suppressed with fallow-ignore-next-line unused-class-member.\n- tsc hud-core: exit 0; tsc pi: exit 0; Pi smoke: \"No API key found\", 0 \"failed to load\". bun install still in postinstall (hutch).\n\n- fallow first flagged progressText unused in hooks/core and a PaneData/Data clone (pane.ts vs draw.tsx): fixed with ignoreExports for hooks/core and a shared HudPaneData type in hud-core/types. Audit now clean.\n- All checks green except: bun install postinstall (electrobun prepare) hung behind the user's running `electrobun dev` - stopped it; deps/link/lockfile done (frozen install: no changes). Release installer-artifacts tests fail on missing stable artifacts (pre-existing, unrelated).\n- Done. Report delivered to orchestrator as final message. UAT pi-p3-uat left for the human.",
+              "metadata": {
+                "fallow_audit": "0 dead / 0 complexity / 0 duplication",
+                "tests_desktop": "1973 passed / 3 skipped",
+                "tests_hud_core": 20,
+                "tests_mcp": 124,
+                "tests_pi": 17
+              }
+            }
+          ]
+        },
+        {
+          "id": "pi-p4",
+          "title": "Phase 4 — Pi package and versioning",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.630Z",
+          "updatedAt": "2026-10-27T14:35:03.527Z",
+          "notes": "**Goal:** `@roadraven/pi` is a real Pi package whose version always equals the app's.\n\n**Scope (files):** `plugins/pi-roadraven/package.json` (pi manifest per Pi `docs/packages.md`, `pi-package` keyword, publishConfig, files), tsup config bundling hud-core with `@earendil-works/*` external, `src/version.ts` (single `@roadraven/mcp@X.Y.Z` pin constant + app version for the hello frame), `scripts/bump-version.ts` (package.json, the pin constant, Pi README pins, bun.lock workspace entry; hud-core package.json too), `tests/release/bump-version.test.ts`.\n\n**Expected test changes:** bump-version.test.ts gains the new targets.\n**Check:** `bun scripts/bump-version.ts 0.9.2` is a no-op consistency check; `pi install ./plugins/pi-roadraven` loads the bundle.\n\n**Pi packages doc** (owner link: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md; same file in the local install `~/.pi/agent/install/releases/1.4.0/node_modules/@earendil-works/pi-coding-agent/docs/packages.md`):\n- Manifest: `\"keywords\": [\"pi-package\"]`, `\"pi\": { \"extensions\": [\"./…\"] }` (optional `pi.image` / `pi.video` for the gallery at pi.dev/packages).\n- Host-provided packages (`@earendil-works/pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-agent-core`, `typebox`) go in `peerDependencies` with `\"*\"` and must not be bundled; Pi does not auto-install peers.\n- Install sources: `npm:@roadraven/pi@X.Y.Z`, `git:`, or a local path (local packages are used as-is — their deps are the author's responsibility, so the bundle must be self-contained apart from the peers).\n- `pi -e npm:@roadraven/pi` works for a one-off run.",
+          "metadata": {
+            "bumpNoop": true,
+            "bundleKB": 40.6,
+            "commit": "ab68d10",
+            "releaseTests": "14/14"
+          },
+          "children": [
+            {
+              "id": "pi-p4-uat",
+              "title": "Pi installs the package from a local path",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.222Z",
+              "updatedAt": "2026-10-27T14:30:36.733Z",
+              "notes": "**Steps**\n1. `bun run --cwd plugins/pi-roadraven build`.\n2. `pi install ./plugins/pi-roadraven`, start `pi` with no `-e`.\n\n**Expected**\n- Pane appears without the `-e` flag.\n- `pi list` shows the package under User packages (a local-path install is listed by its path; the `@roadraven/pi@<version>` name only shows for `npm:` installs).\n- `plugins/pi-roadraven/package.json` version equals the app's (`packages/desktop/package.json`)."
+            },
+            {
+              "id": "8bf77087-fb90-4af9-882c-3fb21ab28fde",
+              "title": "Build and version @roadraven/pi package",
+              "status": "completed",
+              "createdAt": "2026-10-27T14:19:54.728Z",
+              "updatedAt": "2026-10-27T14:29:55.819Z",
+              "notes": "Make plugins/pi-roadraven a publishable, self-contained Pi package (bundle hud-core, assets in dist).\nbump-version.ts manages its version, hud-core's, and the @roadraven/mcp pin in src/version.ts.\n\n## Checkpoints\n\n- bump-version: 3 new tests (Pi pkg + hud-core + version.ts, Pi README pins, abort on missing MCP_PIN) and bun.lock test extended to hud-core/pi-roadraven; 4 red before script change, 7/7 green after. src/version.ts added (APP_VERSION, MCP_PIN). Next: package.json manifest + tsup build + demo.ts asset paths.\n\n- package.json: public, pi.extensions ./dist/index.js, files dist, peers pi-coding-agent/pi-tui \"*\", hud-core moved to devDeps (bundled). tsup bundles hud-core, copies themes+fixture into dist. demo.ts looks beside the module first, repo fallback.\n- Smokes green: pi -e dist (repo + temp copy), pi -e src; temp copy without assets fails with ENOENT (negative control). pi install into temp PI_CODING_AGENT_DIR loads the bundle without -e (negative control too).\n- bun install postinstall (electrobun prepare) hung, killed at 300s; --frozen-lockfile --ignore-scripts clean.\n\n- Checks green: bun run test (mcp 124, hud-core 20, pi 24, desktop 1973+3 skipped), release 8/8, bump 0.9.2 no-op (md5 identical), tsc 0, biome clean, fallow 0 issues after adding src/version.ts as an entry in .fallowrc.json. Completed; full report handed back to the orchestrator."
+            }
+          ]
+        },
+        {
+          "id": "pi-p5",
+          "title": "Phase 5 — Event API client",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.705Z",
+          "updatedAt": "2026-10-27T14:44:02.405Z",
+          "notes": "**Goal:** the pane talks to the running app directly over its local WebSocket (Pi commands and timers cannot call MCP tools).\n\n**Scope (files):** `plugins/pi-roadraven/src/client.ts` + `tests/client.test.ts`. Port the patterns of `plugins/claude-code/src/{wsClient,sentinel,userData}.ts`: sentinel path per platform, pid liveness check, hello `{type,source:\"pi-roadraven\",version:<app version>,install:\"npm\"}` (a different version triggers the app's version_mismatch toast), request/response by id with cleared timers, reconnect backoff, error code mapping to HudConnKind (`app_not_running`, `no_file_loaded`, …), client-side trimming of `getRoadmap` (no omitNotes/hideCompleted over the raw socket).\n\n**Expected test changes:** new tests only, against a fake WebSocket server.\n**Failing test first:** stale sentinel (dead pid) reports offline without dialing.",
+          "metadata": {
+            "commit": "da5b581",
+            "liveProbe": "getOpenFile + readRoadmap OK, 28 nodes, rev 65",
+            "piTests": 42
+          },
+          "children": [
+            {
+              "id": "b99e5cf8-b44e-4295-857b-47931bf851f0",
+              "title": "Event API client (client.ts + tests)",
+              "status": "completed",
+              "createdAt": "2026-10-27T14:35:14.876Z",
+              "updatedAt": "2026-10-27T14:40:59.933Z",
+              "notes": "Build plugins/pi-roadraven/src/client.ts: sentinel + pid check, hello, request/response, backoff, HudConnKind mapping, readRoadmap trim.\nTests against a fake WS server; failing test first (stale sentinel => offline, no dial).\n\n## Checkpoints\n\n- Red first: client.test.ts failed (module missing); 30 pi tests still passed.\n- client.ts + tests/fakeApp.ts (node:http upgrade + RFC6455 framing, no ws dep) landed; pi 42/42 green. Mutation (drop pid check) turns stale-sentinel + backoff tests red.\n- .fallowrc.json version.ts entry removed. tsc + biome clean. Next: full suite, fallow, build, pi smoke, live probe.\n\n- All checks green: bun run test (hud-core 20, mcp 124, pi 42, desktop 1973+3 skipped), tsc, biome, fallow audit (0/0/0), build, pi smoke prints only the API-key notice.\n- Live probe (read-only, bun): getOpenFile ok (28 nodes), readRoadmap 28 nodes rev 65, state null. Script deleted.\n- Report delivered to orchestrator as the final message.",
+              "metadata": {
+                "baseCommit": "ab68d10",
+                "newTests": 12,
+                "piTests": 42
+              }
+            }
+          ]
+        },
+        {
+          "id": "pi-p6",
+          "title": "Phase 6 — Live data in the pane",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.772Z",
+          "updatedAt": "2026-10-28T07:26:00.944Z",
+          "notes": "**Goal:** the pane shows the open roadmap and follows it, as the HUD does.\n\n**Scope (files):** `plugins/pi-roadraven/src/{index,live}.ts` (new `live.ts` replaces demo data at runtime; `demo.ts` stays for tests and `/roadraven-demo`), tests.\n- Poll every 4 s, 30 s while unreachable; skip work when `filePath@revision` unchanged; fetch UAT notes via `findNodes` like `uatQueries`.\n- Connection states from real errors; \"connecting\" grace period at start.\n- Theme follow-app: read RoadRaven `settings.json` + `themes/*.json` like the HUD's `loadPalette`.\n- Agent attribution from Pi events: main session owner, `turn_end` usage for tokens, `tool_execution_start` for \"current action\".\n- Status line + raven working message from live data; auto-open once a roadmap answers.\n\n**Expected test changes:** new live.test.ts; pane tests untouched.\n\n**Orchestrator (2026-10-28):** verified bun run test (pi 58, hud-core 20, mcp 124, desktop 1973/3), tsc, biome, build 55 KB, Pi load, fallow clean; committed a171383. First commit attempt failed in the pre-commit hook's full desktop vitest run with one 5 s test timeout under load; rerun green, retry passed — the hook is sensitive to machine load (same UI tests as before: EventLogDrawer/ThemeEditor).\n\n**Carried to Phase 7:** `act.main` is set but pane.ts draws `act` only for agents in `who`, so \"main session\" lacks its current action; attribution matches only `mcp__roadraven__*` tool names, which Pi only emits if the RoadRaven MCP tools are exposed `direct` (not via codemode); no per-file persistence of owners/seen UAT (HUD keeps them in its store).",
+          "metadata": {
+            "bundleKB": 55,
+            "commit": "a171383",
+            "liveProbe": "28 nodes, 4 UAT, theme Amber",
+            "piTests": 58
+          },
+          "children": [
+            {
+              "id": "pi-p6-uat",
+              "title": "Pane follows the open roadmap live",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.328Z",
+              "updatedAt": "2026-10-27T13:46:05.328Z",
+              "notes": "**Steps**\n1. RoadRaven open with a roadmap; start pi with the extension.\n2. In the app, set a node in progress, add a UAT node in progress, switch theme.\n3. Close the app, wait, reopen it.\n\n**Expected**\n- Pane updates within ~4 s; colours follow the app theme.\n- Closing the app shows the offline message; reopening reconnects without restarting pi; no version-mismatch toast in the app."
+            },
+            {
+              "id": "28764b12-edfe-4816-a377-96ab59423c05",
+              "title": "Live loop: poll, theme follow-app, attribution, auto-open",
+              "status": "completed",
+              "createdAt": "2026-10-27T14:44:13.315Z",
+              "updatedAt": "2026-10-28T07:21:09.513Z",
+              "notes": "New live.ts drives the Pi pane from the open roadmap (4s/30s poll, connecting grace, UAT notes, auto-open, status line, follow-app theme, main-session attribution).\nDemo stays behind --rr-demo / /roadraven-demo.\n\n## Checkpoints\n\n- Failing first: tests/live.test.ts red on missing ../src/appTheme (module not found). live.ts + appTheme.ts written; pi suite 58/58 green (42 -> 58). Next: wire index.ts (live default, --rr-demo, follow-app theme, attribution events).\n\n- Resumed after the session cut. index.ts wired: live default, --rr-demo, /roadraven-demo live, follow-app theme (default), toolStart/toolEnd attribution, shutdown stops live. Fixed CRLF from a scripted edit (biome). All checks green: bun run test (pi 58, desktop 1973+3 skipped, mcp 124, hud-core 20), tsc, biome, fallow 0 issues, build, pi -p smoke x2. Read-only live probe: 28 nodes, \"PI-Extension\", RR 1 active · 0 awaiting · 4 UAT, 4 UAT notes. Report delivered to orchestrator; pi-p6-uat left to the human.",
+              "metadata": {
+                "piTests": 58,
+                "piTestsBefore": 42,
+                "probeNodes": 28
+              }
+            }
+          ]
+        },
+        {
+          "id": "pi-p7",
+          "title": "Phase 7 — Writes and agent hand-off",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.847Z",
+          "updatedAt": "2026-10-28T07:42:29.131Z",
+          "notes": "**Goal:** the pane's actions write to RoadRaven and tell the Pi agent, matching the HUD's README contract.\n\n**Scope (files):** `plugins/pi-roadraven/src/{actions,index}.ts`, tests.\n- Send: hud-core `plan.ts` send plan → `updateNodes` (pass→completed, fail→blocked) + `updateNodeNotes` append (`**UAT passed/failed** (date): note`) + one `pi.sendUserMessage` with the HUD's prompt text (quoted titles as data); partial-failure reporting.\n- Next: `metadata.priority = \"next\"` via updateNodes; Show in app: `revealNode`.\n- `pi.registerMcpServer(\"roadraven\", npx @roadraven/mcp@<pin>, env ROADRAVEN_MCP_INSTALL)`; decide tool exposure (direct vs codemode) so agents call RoadRaven tools reliably; refresh the pane after any `mcp__roadraven__*` tool.\n\n**Expected test changes:** new actions tests with a fake client.\n**Failing test first:** Send with one Fail + note issues exactly one updateNodes, one updateNodeNotes, one prompt.",
+          "metadata": {
+            "bundleKB": 64.2,
+            "commit": "1ea3188",
+            "piTests": 76
+          },
+          "children": [
+            {
+              "id": "pi-p7-uat",
+              "title": "Pass/Fail and Next write the roadmap and tell the agent",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.430Z",
+              "updatedAt": "2026-10-27T13:46:05.430Z",
+              "notes": "**Steps**\n1. With two ready UAT items: Pass one, Fail the other with a note, add a batch note, Send.\n2. Press Next on a backlog node; press g on a node.\n\n**Expected**\n- Statuses become completed / blocked; the failed item's notes gain `**UAT failed** (date): <note>`.\n- Pi's agent receives one `[RoadRaven pane]` message listing both decisions.\n- Next shows `↑ next` in the app and pane; g reveals the node in the app.\n- The agent can call RoadRaven tools (`mcp__roadraven__*`) in the same session."
+            },
+            {
+              "id": "f83c5376-31d1-43a9-b532-f1409f5d6422",
+              "title": "Pane actions write RoadRaven and hand off to Pi agent",
+              "status": "completed",
+              "createdAt": "2026-10-28T07:26:45.691Z",
+              "updatedAt": "2026-10-28T07:40:26.267Z",
+              "notes": "Send/Next/Show-in-app write via the Event API client and prompt the Pi agent with hud-core's exact text; RoadRaven MCP registered with direct exposure.\nMain owner draws its current action in the pane.\n\n## Checkpoints\n\n- Read HUD contract (register.tsx batch/tell/wake/sendDecisions/markNext/goToApp) and Pi API. Plan: new actions.ts (createActions: send/next/goTo against client + pi.sendUserMessage/sendMessage), hud-core gains sentText/partialText/nextText (HUD inline copies stay, register.tsx out of lane), pane gets optional `next` action + main-session ↳ line, index registers MCP direct. Pi tell = sendMessage(triggerTurn:false) (appended at turn end while streaming, no turn when idle). HUD Next has no toggle-off: matching it.\n\n- Failing first: actions.test.ts Send test red (skeleton send: 0 updateNodes, expected 1). Implemented actions.ts + index wiring (MCP direct, live/demo routing, agent_end clears act.main) + pane main-session ↳ line + optional next action (demo keeps local toggle). pi suite 74/74 green (58 -> 74); tsc both clean; biome clean on my files. Next: full checks, fallow, build, pi smoke.\n\n- All checks green: bun run test (pi 74, hud-core 20, mcp 124, desktop 1973+3 skipped), release tests 14/14, tsc pi + hud-core, biome (only the old helpers.test.ts:90 warning), fallow 0 issues (two clones with register.tsx removed by moving notesFor/settledIds/sendLines into hud-core), build 64.13 KB, pi -p smoke prints only \"No API key found…\". No debug left (grep). Report delivered to the orchestrator; pi-p7-uat untouched as instructed.\n\n- Review follow-ups: busy (followUp) send now records isAwake true like idle; MCP registration guarded (missing API or throw keeps the extension loading; 2 new tests, red first with TypeError / refused-name throw). pi 76 tests, all checks green, fallow 0 issues, build 64.23 KB, pi -p smoke clean.",
+              "metadata": {
+                "bundleKB": 64.23,
+                "fallow": "0 issues",
+                "piTests": 76,
+                "piTestsBefore": 58
+              }
+            },
+            {
+              "id": "pi-p7-hud-helpers",
+              "title": "HUD's register.tsx uses the new hud-core send helpers",
+              "status": "not-started",
+              "createdAt": "2026-10-28T07:39:16.875Z",
+              "updatedAt": "2026-10-28T07:39:16.875Z",
+              "notes": "**Noticed in Phase 7 (2026-10-28):** Phase 7 added `notesFor`, `settledIds`, `sendLines`, `sentText`, `partialText`, `nextText` to `packages/hud-core/src/plan.ts` (synced to the HUD copy). The Claude Code HUD's `plugins/roadraven-hud/hooks/register.tsx` still has its own inline versions of the same logic, so the send contract lives in two places. Switch register.tsx to the helpers; needs the HUD tests in Claude Code's runner (not available in this environment) — do it together with `pi-p3-uat`'s HUD check."
+            }
+          ]
+        },
+        {
+          "id": "pi-p8",
+          "title": "Phase 8 — Run starts a pi sub-agent",
+          "status": "completed",
+          "createdAt": "2026-10-27T13:45:27.907Z",
+          "updatedAt": "2026-10-28T07:55:15.960Z",
+          "notes": "**Goal:** backlog Run starts a one-off agent on the node, like the HUD's `$.agent.spawn`.\n\n**Scope (files):** `plugins/pi-roadraven/src/run.ts`, `index.ts`, tests. Spawn a separate `pi` process in print/json mode (pattern: Pi `examples/extensions/subagent/`) with the HUD's task text (work-node instructions, title/notes quoted as data), same model as the session; track pid, elapsed, tokens from its JSON events into the pane's agents; `session.append`-equivalent note to the main session (`pi.sendMessage`); cancel on session shutdown.\n\n**Open question for the owner:** permission model of the sub-process (Pi has no permission prompts by default).\n**Failing test first:** Run on a node twice starts one process.\n\n**Owner (2026-10-27):** sub-agent may run with Pi defaults. This machine has no Pi login or models, so here Run is built and unit-tested against a fake `pi` process only; real behaviour gets tested later on another machine. The UAT below is for that machine.\n\n**Work (sub-agent, 2026-10-28):** implement Run → Start agent in the Pi pane as a one-off `pi --mode json -p --no-session` sub-process, tracked in Active work; tested against a fake `pi` only.\n\n## Checkpoints\n- Started; reading HUD register.tsx, hud-core plan.ts, Pi subagent example and the pi-roadraven sources.\n\n- Design read: Pi docs say extensions load in json/print mode (docs/extensions.md \"Extensions load in interactive, RPC, JSON, and print modes\"), so an *installed* @roadraven/pi registers the roadraven MCP in the child; a parent loaded only via `-e path` does not pass it on. On Windows `pi` is a .cmd/sh shim (no pi.exe), so spawn must use the example's getPiInvocation (process.execPath + argv[1]); bare `pi` only as fallback. Kill: example uses proc.kill (no tree); plan taskkill /T /F on win32, process-group SIGTERM elsewhere. Writing failing tests next.\n\n- Failing first (08:47): index.test \"Start agent spawns one pi on the node and the pane owns it\" → `expected \"vi.fn()\" to be called 1 times, but got 0 times` (stub sets a fake owner, never spawns); run.test.ts fails on missing `../src/run`. Added hud-core `runText` (HUD's run note) + synced copy. Implementing run.ts.\n\n- run.ts landed + wired in index (live only; demo keeps stub); pane gets optional `run` action + `runNotes`; actions.ts exports `tell`. pi tests 91/91 green. Running the full check list next.\n\n- Done (uncommitted, on 1ea3188): all checks green (bun run test, hud-core sync, tsc pi + hud-core, biome 0 errors (1 pre-existing warning in hud-core tests/helpers.test.ts:90), fallow 0 issues, build ok, built extension `pi -p x` prints only \"No API key found…\"). Fake pi script kept inline (`node -e … --`) because a tests/*.mjs file is \"unused\" to fallow. Verified inside real pi that argv[1] = dist/bundle/cli.js (exists) so spawn uses node.exe + cli.js on Windows. Not verified: a real authenticated run (no Pi login here) — that is pi-p8-uat on the other machine. Full report delivered to the orchestrator.",
+          "metadata": {
+            "base": "1ea3188",
+            "bundleKB": 72.2,
+            "commit": "pending",
+            "desktopTests": 1973,
+            "fallow": "0 issues",
+            "piTests": 91,
+            "piTestsBaseline": 76
+          },
+          "children": [
+            {
+              "id": "pi-p8-uat",
+              "title": "Run starts an agent that works the node",
+              "status": "in-progress",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.549Z",
+              "updatedAt": "2026-10-28T07:55:15.960Z",
+              "notes": "**Setup (other machine, Pi logged in)**\n1. Pull `feat/pi-hud`, `bun install`, `bun run --cwd plugins/pi-roadraven build`.\n2. Install the package so sub-agents get RoadRaven tools too: `pi install ./plugins/pi-roadraven` (a parent started only with `pi -e …` does not pass the extension or its MCP server to the `pi` sub-process).\n3. Open `docs/proposals/pi-hud-0.9.3/pi-extension.roadmap.json` in RoadRaven, start `pi`.\n\n**Steps**\n1. Backlog row → Run → Start agent.\n2. Watch the pane and the app; let it finish.\n3. Start one more, then quit pi while it runs.\n\n**Expected**\n- Row shows `running`; once the sub-agent sets the node in progress, Active work lists it with model, elapsed time, `↳` current action, then tokens and `✓ done`.\n- Node goes in-progress then completed (or blocked with a reason) in the app.\n- The main session gets one note that the agent started (no turn started).\n- Quitting pi ends the running sub-agent and its MCP server (no leftover `node`/`pi` processes in Task Manager)."
+            },
+            {
+              "id": "pi-p8-report-back",
+              "title": "Main session hears when a Run agent finishes",
+              "status": "not-started",
+              "createdAt": "2026-10-28T07:55:16.066Z",
+              "updatedAt": "2026-10-28T07:55:16.066Z",
+              "notes": "**Noticed in Phase 8 (2026-10-28):** the run note reused from the HUD says \"check its result when it reports back\", but in Pi nothing reports back to the main session — the result is only in the node's status/notes. Options: on sub-process exit, `tell` the main session (no turn) \"agent on <title> finished (exit N); node is now <status>\", or reword `runText` for Pi. Also: switching to `/roadraven-demo` stops live mode and kills running sub-agents — confirm that is wanted."
+            }
+          ]
+        },
+        {
+          "id": "pi-p9",
+          "title": "Phase 9 — Docs, release runbook, bump to 0.9.3",
+          "status": "not-started",
+          "createdAt": "2026-10-27T13:45:27.986Z",
+          "updatedAt": "2026-10-27T13:45:27.986Z",
+          "notes": "**Scope (files):** `plugins/pi-roadraven/README.md` (what it does on your machine, same structure as the HUD README), `docs/plugin-authoring.md` / `docs/mcp-install.md` Pi section, root `README.md`, `docs/releasing.md` (npm publish of `@roadraven/pi`, `release:verify` check), `CHANGELOG.md` `## [0.9.3]`, then `bun scripts/bump-version.ts 0.9.3` and `chore(release): bump version to 0.9.3`.\n\n**Check:** `bun run verify`, `bun run test:build`, biome lint, `fallow audit --changed-since=HEAD`.",
+          "children": [
+            {
+              "id": "pi-p9-uat",
+              "title": "Fresh install from the docs works",
+              "status": "not-started",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:46:05.620Z",
+              "updatedAt": "2026-10-27T13:46:05.620Z",
+              "notes": "**Steps**\n1. Follow `plugins/pi-roadraven/README.md` on a clean Pi config (`PI_CODING_AGENT_DIR` pointing at a temp folder).\n\n**Expected**\n- The pane appears with RoadRaven 0.9.3 open; versions match everywhere; CHANGELOG has the 0.9.3 entry."
+            }
+          ]
+        },
+        {
+          "id": "pi-wm",
+          "title": "Phase W — Canvas watermark stays visible",
+          "status": "blocked",
+          "createdAt": "2026-10-27T13:48:22.710Z",
+          "updatedAt": "2026-10-27T14:18:51.283Z",
+          "notes": "**Owner request (2026-10-27), ships in 0.9.3:** the background raven must never look gone after a logo effect.\n\n**Finding so far:** nothing hides the base watermark. It rests at a hard-coded `opacity-[0.04]` of `--rv-text-primary` (`packages/desktop/src/mainview/components/Canvas.tsx:485`). Effects (`lib/logoFx/effects.ts`) add brighter masked layers (peak 0.14) that fade to 0 and are removed, so the logo appears during an effect and then seems to vanish back to near-invisible. The base itself is only nudged sideways by Glitch (no fill), never faded.\n\n**Fix direction:** raise the resting opacity so the mark is visibly there on every theme, measured against each theme's canvas background, and keep effects returning to that rest state.\n**Scope (files):** `Canvas.tsx`, `index.css`, `lib/logoFx/*` only if an effect needs to end at the rest level, tests under `packages/desktop/tests/unit`.\n\n**Update (2026-10-27, owner):** after reopening RoadRaven the watermark at 0.04 is clearly visible — the resting level is NOT the cause; it disappears at some point during a session (repro steps pending from the owner). History: 0.04 since the initial commit, unchanged by the v0.9.1 effects commit (0be767b). Phase redirected to: find what hides/covers the base over time (effect cleanup on cancel/hidden window, React re-render of the stage vs appended effect nodes, glitch's `stage.firstElementChild`, opaque leftovers, remounts). No opacity change.\n\n**Status (2026-10-27):** blocked on owner repro steps. Code reading + 18 regression tests (committed a7021e7) found no path that hides the base. Bit-drift stall fixed separately (a7021e7). Next suspects need the running app: CEF drop after glitch, node cards covering the centre, low-contrast theme, mask SVG load failure (see task node notes).",
+          "metadata": {
+            "regressionTests": "a7021e7"
+          },
+          "children": [
+            {
+              "id": "pi-wm-uat",
+              "title": "Raven watermark visible at rest on every theme",
+              "status": "not-started",
+              "type": "uat",
+              "createdAt": "2026-10-27T13:48:22.778Z",
+              "updatedAt": "2026-10-27T13:48:22.778Z",
+              "notes": "**Steps**\n1. Run the app from this branch (`bun run dev:hmr`), open any roadmap.\n2. Look at the canvas background on Amber, Dark, Light, Paper, Contrast.\n3. Trigger effects: complete a node, open a file, wait idle ~60 s.\n\n**Expected**\n- The raven is faintly but clearly visible at rest on each theme, never competing with nodes.\n- After every effect it returns to that same level — never fades to nothing."
+            },
+            {
+              "id": "470f68e5-ba81-4a14-b9c5-6f56cb068a6c",
+              "title": "Raise resting watermark opacity (measured per theme)",
+              "status": "blocked",
+              "createdAt": "2026-10-27T13:50:33.304Z",
+              "updatedAt": "2026-10-27T13:58:11.758Z",
+              "notes": "Measure text-primary@0.04 contrast over canvas bg per theme, pick a resting opacity in a visible-but-subtle band, pin with a theme-wide unit test.\nEffects must leave base at the rest level.\n\n## Checkpoints\n\n**Checkpoint 1 — measured (cause confirmed).** Contrast ratio (WCAG) of text-primary at alpha over bg-canvas (every theme sets bg-canvas explicitly):\n\n| theme | mode | text/bg | 0.04 | 0.08 | 0.09 | **0.10** | 0.12 |\n|---|---|---|---|---|---|---|---|\n| amber | dark | 13.77 | 1.067 | 1.158 | 1.185 | **1.216** | 1.277 |\n| contrast | dark | 12.96 | 1.057 | 1.138 | 1.162 | **1.188** | 1.244 |\n| dark | dark | 14.07 | 1.079 | 1.182 | 1.212 | **1.260** | 1.330 |\n| high-contrast | dark | 21.00 | 1.061 | 1.140 | 1.171 | **1.207** | 1.274 |\n| light | light | 16.67 | 1.082 | 1.174 | 1.196 | **1.218** | 1.277 |\n| moss | dark | 7.21 | 1.102 | 1.211 | 1.248 | **1.273** | 1.334 |\n| paper | light | 14.10 | 1.074 | 1.165 | 1.188 | **1.211** | 1.258 |\n| slate | dark | 13.09 | 1.101 | 1.230 | 1.264 | **1.301** | 1.379 |\n\nAt 0.04 every theme sits at 1.06–1.10:1 (near-invisible). Effects never change base opacity: all add layers then remove them; glitch animates only base transform with no fill. Failing test `tests/unit/logoFx/watermark.test.ts` red on all 8 themes at 0.04 (band 1.15–1.40). Picking single 0.10 → 1.19–1.30:1.\n\n**Checkpoint 2 — brief changed; resting-opacity hypothesis RULED OUT.** Human sees the 0.04 watermark clearly on a fresh start, so the table above is recorded as *ruled out* as the cause (1.06–1.10:1 is enough on a real screen). All opacity/constant/test edits reverted; `git status packages/desktop` clean. New goal: find code paths that leave the base watermark hidden/covered over a session (effect cleanup, player state, React reconciling the stage, opaque layers, remounts/overlays).\n\n**Checkpoint 3 — new goal: no hide/cover path reproduces from code.** Added `tests/unit/logoFx/watermarkRest.test.ts` (18 tests, all green on unchanged code): every variant finished / cancelled mid-play + late finish / double cancel leaves the stage markup byte-identical to the base alone; glitch's only base animation is transform-only with no `fill`; glitch pre-empting each other variant through the real player ends with `current()===null` and the base alone. Ruled out: effect-layer leaks, base restyled, player stuck after pre-emption, React remounting the stage (single static child, no key, Canvas never remounts in App.tsx). No fix made.\n\nRanked suspects needing the live app (with instrumentation to confirm):\n1. Chromium/CEF compositor drops the masked base after glitch's transform animation on a mask-image element (node blocked / save failed). Confirm: log `getComputedStyle(base).opacity/maskImage` + `getAnimations()` after each effect; check if it vanishes right after a glitch.\n2. Node cards (opaque, positioned, painted after the stage) covering the canvas centre after pan/zoom or a big tree. Confirm: `document.elementsFromPoint` at the stage centre when it looks gone.\n3. Theme switch to a lower-contrast theme (table above: contrast 1.057 vs moss 1.102 at 0.04) or a user/editor theme whose text-primary ≈ bg-canvas. Confirm: note the theme id when it vanishes.\n4. bit-drift `frameLoop` whose rAF stops with no visibilitychange (occluded CEF window): canvas layer + player stuck (blocks later effects, does not hide base). Confirm: log `player.current()` over time.\n5. Mask URL failing to load on a (dev:hmr) remount → mask treated as transparent, base invisible. Confirm: Network/console for raven-logo*.svg failures.\n\nStatus → blocked (cause not reproducible from code; needs repro steps / instrumentation in the running app).",
+              "metadata": {
+                "causeReproduced": false,
+                "desktopTests": "1969 passed / 3 skipped",
+                "newTests": 18
+              }
+            },
+            {
+              "id": "pi-wm-bitdrift",
+              "title": "Bit drift never ends while the window draws no frames",
+              "status": "completed",
+              "createdAt": "2026-10-27T14:06:20.727Z",
+              "updatedAt": "2026-10-27T14:18:51.021Z",
+              "notes": "**Found by Phase W (2026-10-27):** `packages/desktop/src/mainview/lib/logoFx/effects.ts:322-345` — `frameLoop`'s `finished` settles only from inside requestAnimationFrame. If rAF stops without `document.hidden` (e.g. an occluded CEF window), the effect never finishes: its canvas layer stays on the stage and the player stays on `bit-drift`, blocking later priority-1 effects (idle and action). Does not hide the base watermark.\n\n**Fix:** the effect ends on time even without frames (wall-clock deadline), and cleanup runs exactly once.\n\nDone: frameLoop now has a setTimeout deadline; settle is once-only and clears both. New test bitDriftDeadline.test.ts (2 red before fix, green after). Report delivered to orchestrator.",
+              "metadata": {
+                "commit": "a7021e7"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -52,6 +52,14 @@ export const detailOf = (err: unknown) => {
 
 const plain = (err: unknown) => plainError(detailOf(err));
 
+// A note the agent reads with its next turn; it starts none (appended after a running turn).
+export function tell(pi: Pick<ExtensionAPI, "sendMessage">, text: string) {
+	pi.sendMessage(
+		{ customType: CUSTOM_TYPE, content: framed(text), display: true },
+		{ triggerTurn: false },
+	);
+}
+
 export type Actions = ReturnType<typeof createActions>;
 
 export function createActions(h: ActionsHost) {
@@ -78,14 +86,6 @@ export function createActions(h: ActionsHost) {
 			if (codeOf(detailOf(err)) !== "stale_write") throw err;
 			return batchOnce(plan);
 		}
-	}
-
-	// A note the agent reads with its next turn; it starts none (appended after a running turn).
-	function tell(text: string) {
-		h.pi.sendMessage(
-			{ customType: CUSTOM_TYPE, content: framed(text), display: true },
-			{ triggerTurn: false },
-		);
 	}
 
 	// A prompt: idle, it starts a turn; busy, it runs on its own after the current one. Either way
@@ -122,7 +122,7 @@ export function createActions(h: ActionsHost) {
 	function reportPartial(plan: SendPlan, lines: string[], err: unknown) {
 		const left = h.data().decided;
 		const missing = plan.items.filter((n) => left[n.id]);
-		tell(partialText(plan.items.length, lines, missing, detailOf(err)));
+		tell(h.pi, partialText(plan.items.length, lines, missing, detailOf(err)));
 	}
 
 	function finishSend(plan: SendPlan, lines: string[]) {
@@ -178,7 +178,7 @@ export function createActions(h: ActionsHost) {
 	async function markNext(n: HudNode) {
 		const { updates } = await batch((nodes) => nextPlan(nodes, n.id));
 		if (updates.length === 0) return h.notify(goneToast(n), "warning");
-		tell(nextText(n));
+		tell(h.pi, nextText(n));
 		h.notify(`RoadRaven · ${n.title} marked next`, "info");
 	}
 

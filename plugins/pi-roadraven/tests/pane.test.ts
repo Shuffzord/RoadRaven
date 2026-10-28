@@ -142,6 +142,23 @@ describe("RoadRavenPane keys", () => {
 		expect(actions.unfocus).toHaveBeenCalled();
 	});
 
+	test("Run asks the host for the node's notes and draws their first line", () => {
+		const { pane, actions } = makePane();
+		const run = vi.fn((id: string) =>
+			pane.update((d) => {
+				d.runNotes = `Notes of ${id}\nsecond line`;
+			}),
+		);
+		Object.assign(actions, { run });
+		pane.setFocused(true);
+		cursorTo(pane, "bump-version covers");
+		pane.handleInput("\r");
+		expect(run).toHaveBeenCalledWith("pi-bump");
+		const text = pane.render(100).map(plain).join("\n");
+		expect(text).toContain("Notes of pi-bump");
+		expect(text).not.toContain("second line");
+	});
+
 	test("→ then ⏎ on a UAT item picks Fail", () => {
 		const { pane } = makePane();
 		pane.setFocused(true);

@@ -5,7 +5,8 @@
  * (src/live.ts); it opens by itself the first time the app answers with a roadmap. The demo
  * roadmap in fixtures/ stays one command away. Send, Next and "Show in app" write to RoadRaven and
  * hand off to the agent as the HUD does (src/actions.ts); on the demo roadmap they only say what
- * they would do. Run is still a stub. The agent gets RoadRaven's tools through the `roadraven`
+ * they would do. Run → Start agent starts a one-off `pi` sub-process on the node (src/run.ts); on
+ * the demo roadmap it draws a made-up agent. The agent gets RoadRaven's tools through the `roadraven`
  * MCP server registered here, exposed directly so their tool events reach the pane.
  *
  *   pi -e plugins/pi-roadraven/src/index.ts [--rr-pane overlay|widget] [--rr-theme follow-app]
@@ -38,6 +39,7 @@ import {
 	sections,
 	toggleNext,
 } from "./pane";
+import { createRuns, type Runs } from "./run";
 import { MCP_PIN } from "./version";
 
 const KEY = "roadraven";
@@ -106,6 +108,7 @@ export default function (pi: ExtensionAPI) {
 	let live: Live | undefined;
 	// The writes: there while live, none on the demo roadmap.
 	let acts: Actions | undefined;
+	let runs: Runs | undefined;
 	let pane: RoadRavenPane | undefined;
 	let handle: OverlayHandle | undefined;
 	let closeOverlay: (() => void) | undefined;
@@ -153,7 +156,8 @@ export default function (pi: ExtensionAPI) {
 					});
 			},
 			send: () => (acts ? void acts.send() : send(ctx)),
-			start: (id) => start(ctx, id),
+			start: (id) => (runs ? void runs.start(id) : start(ctx, id)),
+			run: (id) => void runs?.ask(id),
 			next: (id) =>
 				acts ? void acts.next(id) : apply(ctx, (d) => toggleNext(d, id)),
 			goTo: (id) =>
@@ -365,6 +369,19 @@ export default function (pi: ExtensionAPI) {
 			notify: (text, level) => ctx.ui.notify(text, level),
 			refresh: () => started.refresh(),
 		});
+		runs = createRuns({
+			client,
+			pi,
+			data: () => data,
+			apply: (fn) => apply(ctx, fn),
+			notify: (text, level) => ctx.ui.notify(text, level),
+			refresh: () => started.refresh(),
+			session: () => ({
+				cwd: ctx.cwd,
+				model: ctx.model,
+				thinking: ctx.thinkingLevel,
+			}),
+		});
 		void started.start();
 	}
 
@@ -372,6 +389,9 @@ export default function (pi: ExtensionAPI) {
 		const was = live;
 		live = undefined;
 		acts = undefined;
+		// Its sub-agents end with it: they report through this live roadmap's pane.
+		runs?.stop();
+		runs = undefined;
 		await was?.stop();
 	}
 
