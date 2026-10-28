@@ -203,6 +203,10 @@ export const brief = (n: HudNode) =>
 export const runText = (n: HudNode) =>
 	`The user started a one-off sub-agent on node ${q(n.title)} (${n.id}) outside the current plan. Don't re-plan or duplicate it; check its result when it reports back.`;
 
+// The note the main session gets when that one-off agent's process ends: Pi has no other report-back.
+export const runEndText = (n: HudNode, failure?: string) =>
+	`The one-off sub-agent on node ${q(n.title)} (${n.id}) ${failure ? `failed (${failure})` : "finished"}. Its result is in that node's status and notes in RoadRaven.`;
+
 export const uatToast = (fresh: HudNode[]) =>
 	fresh.length === 1
 		? `RoadRaven · UAT ready: ${fresh[0]?.title}`

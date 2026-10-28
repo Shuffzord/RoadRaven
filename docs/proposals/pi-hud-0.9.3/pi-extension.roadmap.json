@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "revision": 94,
+  "revision": 98,
   "title": "Untitled Roadmap",
   "statusConfig": [
     {
@@ -298,12 +298,12 @@
           "title": "Phase 8 — Run starts a pi sub-agent",
           "status": "completed",
           "createdAt": "2026-10-27T13:45:27.907Z",
-          "updatedAt": "2026-10-28T07:55:15.960Z",
+          "updatedAt": "2026-10-28T07:57:06.456Z",
           "notes": "**Goal:** backlog Run starts a one-off agent on the node, like the HUD's `$.agent.spawn`.\n\n**Scope (files):** `plugins/pi-roadraven/src/run.ts`, `index.ts`, tests. Spawn a separate `pi` process in print/json mode (pattern: Pi `examples/extensions/subagent/`) with the HUD's task text (work-node instructions, title/notes quoted as data), same model as the session; track pid, elapsed, tokens from its JSON events into the pane's agents; `session.append`-equivalent note to the main session (`pi.sendMessage`); cancel on session shutdown.\n\n**Open question for the owner:** permission model of the sub-process (Pi has no permission prompts by default).\n**Failing test first:** Run on a node twice starts one process.\n\n**Owner (2026-10-27):** sub-agent may run with Pi defaults. This machine has no Pi login or models, so here Run is built and unit-tested against a fake `pi` process only; real behaviour gets tested later on another machine. The UAT below is for that machine.\n\n**Work (sub-agent, 2026-10-28):** implement Run → Start agent in the Pi pane as a one-off `pi --mode json -p --no-session` sub-process, tracked in Active work; tested against a fake `pi` only.\n\n## Checkpoints\n- Started; reading HUD register.tsx, hud-core plan.ts, Pi subagent example and the pi-roadraven sources.\n\n- Design read: Pi docs say extensions load in json/print mode (docs/extensions.md \"Extensions load in interactive, RPC, JSON, and print modes\"), so an *installed* @roadraven/pi registers the roadraven MCP in the child; a parent loaded only via `-e path` does not pass it on. On Windows `pi` is a .cmd/sh shim (no pi.exe), so spawn must use the example's getPiInvocation (process.execPath + argv[1]); bare `pi` only as fallback. Kill: example uses proc.kill (no tree); plan taskkill /T /F on win32, process-group SIGTERM elsewhere. Writing failing tests next.\n\n- Failing first (08:47): index.test \"Start agent spawns one pi on the node and the pane owns it\" → `expected \"vi.fn()\" to be called 1 times, but got 0 times` (stub sets a fake owner, never spawns); run.test.ts fails on missing `../src/run`. Added hud-core `runText` (HUD's run note) + synced copy. Implementing run.ts.\n\n- run.ts landed + wired in index (live only; demo keeps stub); pane gets optional `run` action + `runNotes`; actions.ts exports `tell`. pi tests 91/91 green. Running the full check list next.\n\n- Done (uncommitted, on 1ea3188): all checks green (bun run test, hud-core sync, tsc pi + hud-core, biome 0 errors (1 pre-existing warning in hud-core tests/helpers.test.ts:90), fallow 0 issues, build ok, built extension `pi -p x` prints only \"No API key found…\"). Fake pi script kept inline (`node -e … --`) because a tests/*.mjs file is \"unused\" to fallow. Verified inside real pi that argv[1] = dist/bundle/cli.js (exists) so spawn uses node.exe + cli.js on Windows. Not verified: a real authenticated run (no Pi login here) — that is pi-p8-uat on the other machine. Full report delivered to the orchestrator.",
           "metadata": {
             "base": "1ea3188",
             "bundleKB": 72.2,
-            "commit": "pending",
+            "commit": "867db39",
             "desktopTests": 1973,
             "fallow": "0 issues",
             "piTests": 91,
@@ -322,7 +322,7 @@
             {
               "id": "pi-p8-report-back",
               "title": "Main session hears when a Run agent finishes",
-              "status": "not-started",
+              "status": "completed",
               "createdAt": "2026-10-28T07:55:16.066Z",
               "updatedAt": "2026-10-28T07:55:16.066Z",
               "notes": "**Noticed in Phase 8 (2026-10-28):** the run note reused from the HUD says \"check its result when it reports back\", but in Pi nothing reports back to the main session — the result is only in the node's status/notes. Options: on sub-process exit, `tell` the main session (no turn) \"agent on <title> finished (exit N); node is now <status>\", or reword `runText` for Pi. Also: switching to `/roadraven-demo` stops live mode and kills running sub-agents — confirm that is wanted."
@@ -334,8 +334,8 @@
           "title": "Phase 9 — Docs, release runbook, bump to 0.9.3",
           "status": "not-started",
           "createdAt": "2026-10-27T13:45:27.986Z",
-          "updatedAt": "2026-10-27T13:45:27.986Z",
-          "notes": "**Scope (files):** `plugins/pi-roadraven/README.md` (what it does on your machine, same structure as the HUD README), `docs/plugin-authoring.md` / `docs/mcp-install.md` Pi section, root `README.md`, `docs/releasing.md` (npm publish of `@roadraven/pi`, `release:verify` check), `CHANGELOG.md` `## [0.9.3]`, then `bun scripts/bump-version.ts 0.9.3` and `chore(release): bump version to 0.9.3`.\n\n**Check:** `bun run verify`, `bun run test:build`, biome lint, `fallow audit --changed-since=HEAD`.",
+          "updatedAt": "2026-10-28T07:57:06.456Z",
+          "notes": "**Scope (files):** `plugins/pi-roadraven/README.md` (what it does on your machine, same structure as the HUD README), `docs/plugin-authoring.md` / `docs/mcp-install.md` Pi section, root `README.md`, `docs/releasing.md` (npm publish of `@roadraven/pi`, `release:verify` check), `CHANGELOG.md` `## [0.9.3]`.\n\n**Bump deferred to release (orchestrator, 2026-10-28):** `bun scripts/bump-version.ts 0.9.3` + `chore(release): bump version to 0.9.3` happens only after the owner's UAT on the other machine. Bumping earlier would make the Pi package pin `@roadraven/mcp@0.9.3` (not on npm yet, so npx fails) and say hello as 0.9.3 to an installed 0.9.2 app (version-mismatch toast).\n\n**Check:** `bun run verify`, `bun run test:build`, biome lint, `fallow audit --changed-since=HEAD`.",
           "children": [
             {
               "id": "pi-p9-uat",
@@ -345,6 +345,14 @@
               "createdAt": "2026-10-27T13:46:05.620Z",
               "updatedAt": "2026-10-27T13:46:05.620Z",
               "notes": "**Steps**\n1. Follow `plugins/pi-roadraven/README.md` on a clean Pi config (`PI_CODING_AGENT_DIR` pointing at a temp folder).\n\n**Expected**\n- The pane appears with RoadRaven 0.9.3 open; versions match everywhere; CHANGELOG has the 0.9.3 entry."
+            },
+            {
+              "id": "d8702058-ca82-4a1a-825d-af6d0be64ffb",
+              "title": "Docs + 0.9.3 changelog for the Pi pane",
+              "status": "in-progress",
+              "createdAt": "2026-10-28T07:57:17.156Z",
+              "updatedAt": "2026-10-28T07:58:55.176Z",
+              "notes": "Write plugins/pi-roadraven/README.md, root README Pi section, docs/mcp-install.md Pi section, docs/releasing.md publish step, CHANGELOG 0.9.3 Unreleased, PROJECT.MD versioning targets.\nNo version bump (deferred).\n\n## Checkpoints\n\n- Read pi-roadraven src (index, actions, run, client, live, appTheme, version), hud-core plan.ts, bump-version.ts, release.yml, Pi docs (mcp.md, packages.md, cli.md). bump-version rewrites only `@roadraven/mcp@X.Y.Z` in the Pi README and REQUIRES at least one such pin there (regex must match) — `@roadraven/pi@` pins are not handled, so install commands stay unpinned. Parallel agent adds runEndText (session note when a Run process ends) — uncommitted; README will mention it as in the working tree. Writing docs now."
             }
           ]
         },

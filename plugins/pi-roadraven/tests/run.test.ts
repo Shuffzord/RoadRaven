@@ -5,6 +5,7 @@ import {
 	brief,
 	framed,
 	goneToast,
+	runEndText,
 	runText,
 	tokensOf,
 } from "@roadraven/hud-core/plan";
@@ -234,8 +235,9 @@ describe("Start agent", () => {
 		if (!child) throw new Error("no child");
 		await emit(child, TOOL, ASSISTANT);
 		await exit(child, 0);
-		expect(s.host.pi.sendMessage).toHaveBeenCalledTimes(1);
-		expect(s.host.pi.sendMessage).toHaveBeenCalledWith(
+		expect(s.host.pi.sendMessage).toHaveBeenCalledTimes(2);
+		expect(s.host.pi.sendMessage).toHaveBeenNthCalledWith(
+			1,
 			{
 				customType: CUSTOM_TYPE,
 				content: framed(runText(node("b"))),
@@ -243,6 +245,50 @@ describe("Start agent", () => {
 			},
 			{ triggerTurn: false },
 		);
+	});
+
+	test("a clean exit tells the main session how it ended, without a turn", async () => {
+		const s = start();
+		await s.runs.start("b");
+		const [child] = s.children;
+		if (!child) throw new Error("no child");
+		await exit(child, 0);
+		expect(s.host.pi.sendMessage).toHaveBeenCalledTimes(2);
+		expect(s.host.pi.sendMessage).toHaveBeenLastCalledWith(
+			{
+				customType: CUSTOM_TYPE,
+				content: framed(runEndText(node("b"))),
+				display: true,
+			},
+			{ triggerTurn: false },
+		);
+	});
+
+	test("a failed exit names the code and the last stderr line", async () => {
+		const s = start();
+		await s.runs.start("b");
+		const [child] = s.children;
+		if (!child) throw new Error("no child");
+		await exit(child, 2, "boom\nNo API key found for anthropic\n");
+		const detail = "exit 2: No API key found for anthropic";
+		expect(s.host.pi.sendMessage).toHaveBeenCalledTimes(2);
+		expect(s.host.pi.sendMessage).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				content: framed(runEndText(node("b"), detail)),
+			}),
+			{ triggerTurn: false },
+		);
+		expect(runEndText(node("b"), detail)).toContain("exit 2");
+	});
+
+	test("no end note once stopped", async () => {
+		const s = start();
+		await s.runs.start("b");
+		const [child] = s.children;
+		if (!child) throw new Error("no child");
+		s.runs.stop();
+		await exit(child, 1);
+		expect(s.host.pi.sendMessage).toHaveBeenCalledTimes(1);
 	});
 
 	test("a double press starts one process", async () => {

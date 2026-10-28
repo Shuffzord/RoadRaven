@@ -19,6 +19,7 @@ import {
 	goneToast,
 	isNotStarted,
 	plainError,
+	runEndText,
 	runText,
 	tokensOf,
 } from "@roadraven/hud-core/plan";
@@ -245,7 +246,10 @@ export function createRuns(h: RunsHost) {
 			running.delete(id);
 			if (isStopped) return;
 			out.end();
-			if (pid !== undefined) markDone(id);
+			if (pid !== undefined) {
+				markDone(id);
+				tell(h.pi, runEndText(n, failure));
+			}
 			if (failure)
 				h.notify(
 					pid === undefined
