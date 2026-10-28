@@ -21,7 +21,7 @@ const FIXTURE = join(
 	bundled ? "fixtures" : "../fixtures",
 	"hud-demo.roadmap.json",
 );
-const THEMES = bundled
+export const THEMES = bundled
 	? join(here, "themes")
 	: join(here, "../../roadraven-hud/themes");
 

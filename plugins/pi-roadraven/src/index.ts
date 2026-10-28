@@ -1,17 +1,18 @@
 /**
- * RoadRaven pane for Pi: phase 1 UI stub.
+ * RoadRaven pane for Pi.
  *
- * Draws the Claude Code HUD's pane on the demo roadmap in fixtures/ (open the same file in the
- * RoadRaven app to compare), with made-up agents. Nothing is written to RoadRaven: Send, Run, Next
- * and "Show in app" act on local state and say what they would do.
+ * Draws the Claude Code HUD's pane on the roadmap open in the RoadRaven app and follows it live
+ * (src/live.ts); it opens by itself the first time the app answers with a roadmap. The demo
+ * roadmap in fixtures/ stays one command away. Nothing is written to RoadRaven yet: Send, Run,
+ * Next and "Show in app" act on local state and say what they would do.
  *
- *   pi -e plugins/pi-roadraven/src/index.ts [--rr-pane overlay|widget] [--rr-theme amber]
- *        [--rr-spinner raven] [--rr-still]
+ *   pi -e plugins/pi-roadraven/src/index.ts [--rr-pane overlay|widget] [--rr-theme follow-app]
+ *        [--rr-spinner raven] [--rr-still] [--rr-demo]
  *
  *   alt+r                    focus the pane (esc gives the keyboard back to the editor)
  *   /roadraven               show or hide the pane
- *   /roadraven-demo <state>  normal, connecting, offline, noFile, tooLarge, other, empty
- *   /roadraven-theme <name>  amber, dark, light, moss, paper, slate, contrast, high-contrast
+ *   /roadraven-demo <state>  live, normal, connecting, offline, noFile, tooLarge, other, empty
+ *   /roadraven-theme <name>  follow-app, amber, dark, light, moss, paper, slate, contrast, high-contrast
  */
 import type {
 	ExtensionAPI,
@@ -20,24 +21,24 @@ import type {
 import type { OverlayHandle, TUI } from "@earendil-works/pi-tui";
 import { CHOICE, type Decision } from "@roadraven/hud-core/plan";
 import { ravenWord } from "@roadraven/hud-core/spinner";
-import {
-	DEMO_STATES,
-	type DemoState,
-	demoData,
-	loadPalette,
-	THEME_NAMES,
-} from "./demo";
+import { AMBER } from "@roadraven/hud-core/theme";
+import type { HudPalette } from "@roadraven/hud-core/types";
+import { createThemeReader, FOLLOW_APP } from "./appTheme";
+import { createRoadRavenClient } from "./client";
+import { DEMO_STATES, type DemoState, demoData, THEME_NAMES } from "./demo";
+import { createLive, type Live, liveData, statusLine } from "./live";
 import {
 	isBusy,
 	type PaneActions,
 	type PaneData,
 	RoadRavenPane,
 	sections,
-	statusText,
 } from "./pane";
 
 const KEY = "roadraven";
 const SIDE_MIN_COLUMNS = 100;
+const LIVE = "live";
+const THEME_CHOICES = [FOLLOW_APP, ...THEME_NAMES];
 
 const rows = (share: number) =>
 	Math.max(8, Math.floor((process.stdout.rows || 40) * share));
@@ -50,9 +51,9 @@ export default function (pi: ExtensionAPI) {
 		default: "overlay",
 	});
 	pi.registerFlag("rr-theme", {
-		description: `RoadRaven pane theme: ${THEME_NAMES.join(", ")}`,
+		description: `RoadRaven pane theme: ${THEME_CHOICES.join(", ")}`,
 		type: "string",
-		default: "amber",
+		default: FOLLOW_APP,
 	});
 	pi.registerFlag("rr-spinner", {
 		description:
@@ -65,9 +66,17 @@ export default function (pi: ExtensionAPI) {
 		type: "boolean",
 		default: false,
 	});
+	pi.registerFlag("rr-demo", {
+		description:
+			"Start on the demo roadmap instead of the one open in RoadRaven",
+		type: "boolean",
+		default: false,
+	});
 
-	let data: PaneData = demoData("normal");
-	let palette = loadPalette(String(pi.getFlag("rr-theme")));
+	let data: PaneData = liveData();
+	let palette: HudPalette = AMBER;
+	let readTheme = createThemeReader(String(pi.getFlag("rr-theme")));
+	let live: Live | undefined;
 	let pane: RoadRavenPane | undefined;
 	let handle: OverlayHandle | undefined;
 	let closeOverlay: (() => void) | undefined;
@@ -79,7 +88,7 @@ export default function (pi: ExtensionAPI) {
 		data.snap.nodes.find((n) => n.id === id)?.title ?? id;
 
 	function refreshStatus(ctx: ExtensionContext) {
-		ctx.ui.setStatus(KEY, data.error ? undefined : statusText(data));
+		ctx.ui.setStatus(KEY, statusLine(data));
 	}
 
 	// Asks for text with the pane's keyboard handed back, then returns it to the pane.
@@ -121,7 +130,7 @@ export default function (pi: ExtensionAPI) {
 					`RoadRaven stub · would show "${findTitle(id)}" in the app`,
 					"info",
 				),
-			retry: () => setDemo(ctx, "normal"),
+			retry: () => (live ? void live.retry() : setDemo(ctx, "normal")),
 			unfocus: () => unfocus(),
 			changed: () => refreshStatus(ctx),
 		};
@@ -271,11 +280,54 @@ export default function (pi: ExtensionAPI) {
 		handle?.unfocus();
 	}
 
-	function setDemo(ctx: ExtensionContext, state: DemoState) {
-		const next = demoData(state);
-		pane?.update((s) => Object.assign(s, next));
-		if (!pane) data = next;
+	// Changes the data in place while a pane draws it, so its cursor and the user's marks stay.
+	function apply(ctx: ExtensionContext, fn: (d: PaneData) => void) {
+		if (pane) return pane.update(fn);
+		fn(data);
 		refreshStatus(ctx);
+	}
+
+	function setData(ctx: ExtensionContext, next: PaneData) {
+		if (pane) return pane.update((s) => Object.assign(s, next));
+		data = next;
+		refreshStatus(ctx);
+	}
+
+	function setDemo(ctx: ExtensionContext, state: DemoState) {
+		setData(ctx, demoData(state));
+	}
+
+	// The follow-app theme is re-read only when the app's files changed (see appTheme.ts).
+	function syncTheme() {
+		const next = readTheme();
+		if (next === palette) return;
+		palette = next;
+		pane?.update(() => {
+			if (pane) pane.palette = palette;
+		});
+	}
+
+	// The client lives from here to stopLive: nothing is opened at import time.
+	function startLive(ctx: ExtensionContext) {
+		setData(ctx, liveData());
+		live = createLive({
+			client: createRoadRavenClient({ source: "pi-roadraven" }),
+			host: {
+				apply: (fn) => apply(ctx, fn),
+				notify: (text) => ctx.ui.notify(text, "info"),
+				open: () => {
+					if (!isShown) show(ctx);
+				},
+			},
+			syncTheme,
+		});
+		void live.start();
+	}
+
+	async function stopLive() {
+		const was = live;
+		live = undefined;
+		await was?.stop();
 	}
 
 	// The opt-in raven working message: a verb per phase of the turn and the node being worked on.
@@ -291,11 +343,14 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_e, ctx) => {
 		if (ctx.mode !== "tui") return;
-		refreshStatus(ctx);
+		syncTheme();
+		if (pi.getFlag("rr-demo") !== true) return startLive(ctx);
+		setDemo(ctx, "normal");
 		show(ctx);
 	});
 
 	pi.on("session_shutdown", async () => {
+		await stopLive();
 		closeOverlay?.();
 		closeOverlay = undefined;
 		pane?.dispose();
@@ -305,7 +360,14 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("agent_start", async (_e, ctx) => spin(ctx, "requesting"));
 	pi.on("turn_start", async (_e, ctx) => spin(ctx, "thinking"));
-	pi.on("tool_execution_start", async (_e, ctx) => spin(ctx, "tool-use"));
+	pi.on("tool_execution_start", async (e, ctx) => {
+		live?.toolStart(e.toolName, e.args);
+		spin(ctx, "tool-use");
+	});
+	// A RoadRaven call just changed the roadmap: draw it now rather than at the next poll.
+	pi.on("tool_execution_end", async (e) => {
+		await live?.toolEnd(e.toolName);
+	});
 
 	pi.registerShortcut("alt+r", {
 		description: "Focus the RoadRaven pane",
@@ -318,31 +380,31 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("roadraven-demo", {
-		description: `Switch the stub's data: ${DEMO_STATES.join(", ")}`,
+		description: `Switch to demo data, or back to ${LIVE}: ${[LIVE, ...DEMO_STATES].join(", ")}`,
 		handler: async (args, ctx) => {
-			const state = args.trim() as DemoState;
-			if (!DEMO_STATES.includes(state))
+			const state = args.trim();
+			if (state === LIVE) return live ? undefined : startLive(ctx);
+			if (!DEMO_STATES.includes(state as DemoState))
 				return ctx.ui.notify(
-					`Pick one of: ${DEMO_STATES.join(", ")}`,
+					`Pick one of: ${[LIVE, ...DEMO_STATES].join(", ")}`,
 					"warning",
 				);
-			setDemo(ctx, state);
+			await stopLive();
+			setDemo(ctx, state as DemoState);
 		},
 	});
 
 	pi.registerCommand("roadraven-theme", {
-		description: `Switch the pane theme: ${THEME_NAMES.join(", ")}`,
+		description: `Switch the pane theme: ${THEME_CHOICES.join(", ")}`,
 		handler: async (args, ctx) => {
 			const name = args.trim();
-			if (!THEME_NAMES.includes(name))
+			if (!THEME_CHOICES.includes(name))
 				return ctx.ui.notify(
-					`Pick one of: ${THEME_NAMES.join(", ")}`,
+					`Pick one of: ${THEME_CHOICES.join(", ")}`,
 					"warning",
 				);
-			palette = loadPalette(name);
-			pane?.update(() => {
-				if (pane) pane.palette = palette;
-			});
+			readTheme = createThemeReader(name);
+			syncTheme();
 		},
 	});
 }
