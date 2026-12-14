@@ -91,12 +91,9 @@ const checks: [string, () => Promise<string | null>][] = [
 				// biome-ignore lint/suspicious/noExplicitAny: ad-hoc remote JSON
 				(n) => m.plugins?.find((p: any) => p.name === n)?.version !== version,
 			);
-			if (bad.length)
-				return `${bad.join(", ")} not at ${version} | merge the release PR; raw.githubusercontent caches up to 5 min`;
-			const mcp = await (await fetch(`${RAW}/plugins/claude-code/.mcp.json`)).text();
-			return mcp.includes(`@roadraven/mcp@${version}"`)
-				? null
-				: `.mcp.json does not pin @roadraven/mcp@${version} | run bump-version.ts and merge`;
+			return bad.length
+				? `${bad.join(", ")} not at ${version} | merge the release PR; raw.githubusercontent caches up to 5 min`
+				: null;
 		},
 	],
 ];

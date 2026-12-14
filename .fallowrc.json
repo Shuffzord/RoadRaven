@@ -43,7 +43,10 @@
     "plugins/roadraven-hud/hooks/raven-mark.tsx",
     "plugins/roadraven-hud/hooks/bar.tsx",
     "plugins/roadraven-hud/hooks/register.test.ts",
-    "plugins/roadraven-hud/hooks/helpers.test.ts"
+    "plugins/roadraven-hud/hooks/helpers.test.ts",
+
+    // Claude Code plugin: .mcp.json runs it with `node`; nothing imports it.
+    "plugins/claude-code/launcher.mjs"
   ],
 
   // `claude-code` is the module Claude Code provides to a mod at run time

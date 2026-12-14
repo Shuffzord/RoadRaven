@@ -14,7 +14,8 @@
 //    install, move the worktree to HEAD, run the app's plugin update
 //    commands (PLUGIN_UPDATE_STEPS, shared/claudePlugin.ts), expect the
 //    same as (1).
-// 3. MCP pin: plugins/claude-code/.mcp.json pins @roadraven/mcp@<version>.
+// 3. MCP launcher: plugins/claude-code/.mcp.json runs launcher.mjs, i.e. the
+//    server the app installs (v0.9.3), not a pinned npm package.
 //
 // Installed versions come from installed_plugins.json: for local-path
 // marketplaces `plugin list` reports the live folder version instead.
@@ -138,16 +139,16 @@ function upgrade(): string {
 	return `${tag} (${oldVersion}) -> HEAD (${version}) via ${ran.length} remedy commands`;
 }
 
-function mcpPin(): string {
-	const pin = `@roadraven/mcp@${version}`;
-	if (!readFileSync("plugins/claude-code/.mcp.json", "utf8").includes(`"${pin}"`)) throw new Error(`plugins/claude-code/.mcp.json does not pin ${pin}`);
-	return pin;
+function mcpLauncher(): string {
+	const entry = "${CLAUDE_PLUGIN_ROOT}/launcher.mjs";
+	if (!readFileSync("plugins/claude-code/.mcp.json", "utf8").includes(`"${entry}"`)) throw new Error(`plugins/claude-code/.mcp.json does not run ${entry}`);
+	return entry;
 }
 
 try {
 	check("fresh install", freshInstall);
 	check("upgrade", upgrade);
-	check("mcp pin", mcpPin);
+	check("mcp launcher", mcpLauncher);
 } finally {
 	for (const wt of worktrees) Bun.spawnSync(["git", "worktree", "remove", "--force", wt]);
 	for (const dir of temps) rmSync(dir, { recursive: true, force: true });

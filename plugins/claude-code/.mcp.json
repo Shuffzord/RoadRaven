@@ -2,9 +2,8 @@
 	"mcpServers": {
 		"roadraven": {
 			"type": "stdio",
-			"command": "npx",
-			"args": ["-y", "@roadraven/mcp@0.9.2"],
-			"env": { "ROADRAVEN_MCP_INSTALL": "plugin" }
+			"command": "node",
+			"args": ["${CLAUDE_PLUGIN_ROOT}/launcher.mjs"]
 		}
 	}
 }

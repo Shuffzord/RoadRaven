@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	commandLine,
@@ -29,6 +30,7 @@ import {
 	buildMcpServerEntry,
 	buildOpenCodeServerEntry,
 	detectClaudeCode,
+	devServerStub,
 	detectPluginInstall,
 	getClaudeConfigPath,
 	getInstalledMcpServerPath,
@@ -45,6 +47,7 @@ import {
 	resolveBundledMcpServer,
 	writeClaudeConfig,
 } from "../../../src/bun/mcpInstaller";
+import { saveSettings } from "../../../src/bun/settings";
 
 // --- Pure merge logic (no filesystem) --------------------------------------
 
@@ -531,10 +534,51 @@ describe("installMcpIntegration (sandboxed)", () => {
 		return installed;
 	}
 
-	it("refreshInstalledMcpServer never creates the wizard copy when absent", () => {
-		expect(refreshInstalledMcpServer()).toBe("absent");
-		expect(existsSync(getInstalledMcpServerPath())).toBe(false);
+	it("refreshInstalledMcpServer installs the copy when absent (the plugin runs it)", () => {
 		expect(isInstalledMcpServerCurrent()).toBe(false);
+		expect(refreshInstalledMcpServer()).toBe("installed");
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			readFileSync(sourceServer, "utf-8"),
+		);
+		expect(isInstalledMcpServerCurrent()).toBe(true);
+	});
+
+	// --- v0.9.3: dev mode points the installed copy at a local checkout -------
+
+	it("refreshInstalledMcpServer writes a stub that runs the dev checkout's build", () => {
+		const checkout = join(sandbox, "checkout");
+		saveSettings({ mcpServer: { devCheckout: checkout } });
+		writeWizardCopy(readFileSync(sourceServer, "utf-8"));
+		expect(isInstalledMcpServerCurrent()).toBe(false);
+
+		expect(refreshInstalledMcpServer()).toBe("refreshed");
+
+		const stub = readFileSync(getInstalledMcpServerPath(), "utf-8");
+		expect(stub).toBe(devServerStub(checkout));
+		expect(stub).toContain(
+			pathToFileURL(join(checkout, "plugins/claude-code/dist/index.js")).href,
+		);
+		expect(isInstalledMcpServerCurrent()).toBe(true);
+	});
+
+	it("clearing dev mode restores the bundled server", () => {
+		saveSettings({ mcpServer: { devCheckout: join(sandbox, "checkout") } });
+		refreshInstalledMcpServer();
+		saveSettings({ mcpServer: {} });
+
+		expect(refreshInstalledMcpServer()).toBe("refreshed");
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			readFileSync(sourceServer, "utf-8"),
+		);
+	});
+
+	it("installMcpIntegration installs the dev stub when dev mode is on", async () => {
+		const checkout = join(sandbox, "checkout");
+		saveSettings({ mcpServer: { devCheckout: checkout } });
+		await installMcpIntegration(["opencode"]);
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			devServerStub(checkout),
+		);
 	});
 
 	it("refreshInstalledMcpServer overwrites a stale wizard copy with the bundled server", () => {

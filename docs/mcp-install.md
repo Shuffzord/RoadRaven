@@ -35,6 +35,20 @@ registering a second server.
 
 The plugin also installs the Claude Code HUD (`roadraven-hud`), a live RoadRaven pane in the session.
 
+Since 0.9.3 the plugin does not download the server from npm. It runs the
+copy the RoadRaven app installs and updates at every start
+(`%LOCALAPPDATA%\RoadRaven\mcp\roadraven-mcp.mjs` on Windows,
+`~/Library/Application Support/RoadRaven/mcp/` on macOS,
+`~/.config/RoadRaven/mcp/` on Linux), so the plugin and the app always run
+the same server version. Install the app and launch it once before the
+plugin; without that copy the server exits with a message saying so.
+
+**Developing RoadRaven.** In Preferences › Integrations, set *MCP dev
+checkout* to a local RoadRaven checkout and restart the app. The installed
+copy then runs that checkout's build (`plugins/claude-code/dist/index.js`;
+build it with `bun run --cwd plugins/claude-code build`) for every agent,
+the plugin included. Clear the field and restart to go back.
+
 **CLI one-liner.** `-s user` registers it for every project, like the Setup
 Wizard and the plugin do (`claude mcp add` defaults to the current project only):
 
@@ -110,7 +124,9 @@ server was installed (the server reports this itself since v0.8):
   bundled with the app. Restart your agent session so it loads the new copy.
   If there's no wizard copy to update, re-run the Setup Wizard and install
   the integration.
-- **Claude Code plugin.** Update the plugin, then restart Claude Code:
+- **Claude Code plugin, 0.9.3 or later.** It runs the app's copy, which the
+  app already updated: restart Claude Code.
+- **Claude Code plugin, 0.9.2 or earlier.** Update the plugin, then restart Claude Code:
 
   ```
   claude plugin marketplace update roadraven

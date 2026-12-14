@@ -19,7 +19,7 @@ Install the app first: see [Install](https://github.com/Shuffzord/RoadRaven#inst
 
 ## What it does on your machine
 
-- **Downloads and runs `@roadraven/mcp`** from npm through `npx`, pinned to the plugin's exact version, as a local stdio MCP server.
+- **Runs the MCP server the RoadRaven app installed** (`mcp/roadraven-mcp.mjs` in RoadRaven's user-data folder) as a local stdio MCP server, through the plugin's `launcher.mjs`. The app updates that copy each time it starts, so the plugin always runs the app's own server version, even if the plugin itself is older. Without the app installed, the server exits with a message saying to install it.
 - **Reads one file:** `event-api.json` in RoadRaven's user-data folder (`~/.config/RoadRaven` on Linux, `%LOCALAPPDATA%\RoadRaven` on Windows), which the desktop app writes with its local port.
 - **Connects only to the RoadRaven desktop app**, over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
 - **Writes files only when you run `npx @roadraven/mcp init` yourself:** it offers to add a short RoadRaven section to a `CLAUDE.md`, and asks first.
@@ -34,7 +34,8 @@ Code and OpenCode and registers this server with one click. Re-open it from
 the ⚙ button in the top bar. If the Claude Code plugin below is already
 installed, the wizard defers to it.
 
-**Claude Code plugin.** Requires Node.js >= 24. From inside Claude Code:
+**Claude Code plugin.** Requires Node.js >= 24 and RoadRaven 0.9.3 or
+later, launched once. From inside Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven

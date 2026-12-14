@@ -3,6 +3,23 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **The Claude Code plugin runs the app's own MCP server.** Instead of
+  `npx -y @roadraven/mcp@<version>`, the plugin starts the copy the app
+  installs in its user-data folder and updates at every start, so the plugin
+  and the app can no longer run different versions, even when Claude Code
+  has not updated the plugin. The app now installs that copy at startup even
+  if the Setup Wizard never ran. Without the app, the plugin's server exits
+  with a message saying to install it.
+
+### Added
+
+- **MCP dev checkout** (Preferences › Integrations): point the installed MCP
+  server at a local RoadRaven checkout's build, for every agent at once.
+
 ## [0.9.2] - 2026-10-26
 
 ### Added
