@@ -87,7 +87,10 @@ Re-open it any time from the ⚙ button in the top bar. It writes to
 (OpenCode) without touching other servers you have configured. If the Claude
 Code plugin below is already installed, the wizard defers to it.
 
-**Claude Code plugin.** Requires **Node.js >= 24**. From inside Claude Code:
+**Claude Code plugin.** Requires **Node.js >= 24** and the RoadRaven app
+(0.9.3 or later), launched at least once: the plugin runs the MCP server the
+app installs and updates, so the two never run different versions. From
+inside Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven
@@ -97,7 +100,9 @@ Code plugin below is already installed, the wizard defers to it.
 Claude Code doesn't refresh third-party marketplaces on its own: turn on
 auto-update for `roadraven` in `/plugin` → Marketplaces, or run
 `/plugin marketplace update roadraven` before `/plugin update
-roadraven@roadraven` when the app tells you the plugin is out of date.
+roadraven@roadraven` when the app tells you the plugin is out of date. That
+update brings new skills and the HUD; the MCP server already updates with
+the app.
 
 **Any other MCP host.** Requires **Node.js >= 24**. Pin the version that
 matches your installed app (the app warns when the versions differ):
