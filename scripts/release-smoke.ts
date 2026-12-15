@@ -62,7 +62,10 @@ function isolatedConfig(): Record<string, string> {
 	try {
 		installed = JSON.parse(list);
 	} catch {}
-	if (!Array.isArray(installed) || installed.length) throw new Error(`isolation check failed, CLAUDE_CONFIG_DIR not honoured: ${list.trim()}`);
+	// Claude Code lists its own built-in plugins (ids ending @builtin) even in an empty config.
+	// A non-array (unparseable) result flattens to one id-less entry, so it counts as foreign.
+	const foreign = [installed].flat().filter((p) => !String((p as { id?: string } | undefined)?.id).endsWith("@builtin"));
+	if (foreign.length) throw new Error(`isolation check failed, CLAUDE_CONFIG_DIR not honoured: ${list.trim()}`);
 	return env;
 }
 
