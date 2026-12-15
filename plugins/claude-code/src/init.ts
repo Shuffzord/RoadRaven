@@ -14,19 +14,35 @@ const END = "<!-- roadraven:end -->";
 export const CLAUDE_MD_SNIPPET = `${START}
 ## RoadRaven (planning)
 
-This project's plan is a RoadRaven roadmap (\`roadmap.json\`), shown live in the
-RoadRaven desktop app and edited through the \`roadraven\` MCP tools.
+The plan and its state are the roadmap open in the RoadRaven desktop app. Read and
+write it only through the \`roadraven\` MCP tools, never by editing the file on disk:
+the app holds it in memory and its next save wins.
 
 - Before multi-step work, call \`getRoadmap\` with \`omitNotes: true\` and \`hideCompleted: true\`
   and find the node for the task (\`getNode\` reads its notes). If none exists, create
   one with \`createNode\` under the right parent.
-- Mark the node as started with \`updateNodeStatus\` when you begin and as
-  finished (or blocked) when you are done. Use the status names from
-  \`getStatusConfig\`. Do this per task, not at the end.
+- Set the status with \`updateNodeStatus\` at each event below, not at the end:
+
+| Event | Status |
+|---|---|
+| Work starts, or is sent back for a fix round | \`in-progress\` |
+| Pull request open | \`in-progress\` |
+| Verified and, where the project uses pull requests, merged | \`completed\` |
+| Needs a decision (the question is the last note) | \`blocked\` |
+
+- Done means done: waiting for a human never keeps a node \`in-progress\`. Only when a
+  human must look, click, confirm or decide, add a \`uat\` child with Steps and Expected
+  and set it \`in-progress\` when the work is \`completed\`; only the human closes it.
+- Every brief for another agent starts with \`RoadRaven node: <id>\`, or
+  \`RoadRaven node: none (<reason>)\`. An agent given a node leaves it \`in-progress\`;
+  whoever sent the brief verifies and completes it.
+- At session start and after a context summary, before other work: \`findNodes\` with
+  \`status: "in-progress"\`, check each node against its branch, its pull request and the
+  agents running, correct the roadmap, then resume.
 - Record discovered sub-tasks as child nodes. Put decisions and findings in the
-  node's notes with \`updateNodeNotes\`.
-- If a tool returns \`app_not_running\`, tell the user to start RoadRaven, then
-  continue the work without it.
+  node's notes with \`updateNodeNotes\` and \`mode: "append"\`.
+- If a tool returns \`app_not_running\`, tell the user to start RoadRaven, keep working
+  without it, say so in your report, and bring the roadmap up to date when it is back.
 ${END}
 `;
 
