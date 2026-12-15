@@ -32,6 +32,21 @@ function readLegacyLink(metadata: Record<string, unknown>): GitLink {
 	};
 }
 
+/** The legacy keys whose values readLegacyLink put into the link. */
+function readLegacyKeys(metadata: Record<string, unknown>): Set<string> {
+	const link = readLegacyLink(metadata);
+	const urlPr = parsePrUrl(metadata.pr_url).pr;
+	const read = {
+		branch: link.branch !== undefined,
+		pr: parsePr(metadata.pr) !== undefined,
+		pr_url: urlPr !== undefined && urlPr === link.pr,
+		head: link.head !== undefined,
+	};
+	return new Set(
+		Object.keys(read).filter((key) => read[key as keyof typeof read]),
+	);
+}
+
 /**
  * The node's branch / pull request link: `node.git` when present, else the
  * legacy metadata keys. Undefined when neither holds anything usable.
@@ -63,8 +78,9 @@ export type GitLinkWrite =
  *
  * Metadata rule: a legacy key is removed only when its value was read into
  * the link — the node has no `git` (so the link came from metadata) and the
- * value parses on its own. Every other key, including a legacy-named key with
- * an unusable value or one on a node that already has `git`, stays as it was.
+ * value is part of the link read from it (a pr_url naming another pull request
+ * than pr is not). Every other key, including a legacy-named key with an
+ * unusable value or one on a node that already has `git`, stays as it was.
  */
 export function applyGitPatch(
 	node: LinkSource,
@@ -81,12 +97,13 @@ export function applyGitPatch(
 		const key = String(parsed.error.issues[0].path[0]);
 		return { ok: false, field: `git.${key}`, value: next[key] };
 	}
-	const wasRead = (key: string, value: unknown) =>
-		!node.git && readGitLink({ metadata: { [key]: value } }) !== undefined;
+	const read = node.git
+		? new Set<string>()
+		: readLegacyKeys(node.metadata ?? {});
 	const metadata =
 		node.metadata &&
 		Object.fromEntries(
-			Object.entries(node.metadata).filter(([k, v]) => !wasRead(k, v)),
+			Object.entries(node.metadata).filter(([k]) => !read.has(k)),
 		);
 	return { ok: true, git: readGitLink({ git: parsed.data }), metadata };
 }

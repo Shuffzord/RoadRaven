@@ -6,6 +6,7 @@ import {
 
 const PR_URL = "https://github.com/Shuffzord/StockStrategiest/pull/209";
 const REPO = "Shuffzord/StockStrategiest";
+const OTHER_PR_URL = "https://github.com/acme/other/pull/300";
 
 describe("readGitLink", () => {
 	it("returns undefined when there is nothing to read", () => {
@@ -128,6 +129,48 @@ describe("applyGitPatch — which legacy metadata keys go", () => {
 		expect(applyGitPatch({ metadata }, { pr: 12 })).toEqual({
 			ok: true,
 			git: { pr: 12 },
+			metadata,
+		});
+	});
+
+	it.each([
+		[
+			"a pr_url naming another pull request stays",
+			{ metadata: { pr: "209", pr_url: OTHER_PR_URL, owner: "ann" } },
+			{ pr: 209, head: "abcdef1" },
+			{ pr_url: OTHER_PR_URL, owner: "ann" },
+		],
+		[
+			"a pr_url that matches pr goes",
+			{ metadata: { pr: "209", pr_url: PR_URL, owner: "ann" } },
+			{ repo: REPO, pr: 209, head: "abcdef1" },
+			{ owner: "ann" },
+		],
+		[
+			"a pr_url that gave the number goes, the unreadable pr stays",
+			{ metadata: { pr: "abc", pr_url: PR_URL, owner: "ann" } },
+			{ repo: REPO, pr: 209, head: "abcdef1" },
+			{ pr: "abc", owner: "ann" },
+		],
+		[
+			"an unreadable branch stays",
+			{ metadata: { pr: "209", pr_url: OTHER_PR_URL, branch: "two words" } },
+			{ pr: 209, head: "abcdef1" },
+			{ pr_url: OTHER_PR_URL, branch: "two words" },
+		],
+		[
+			"nothing goes when the node already has git",
+			{
+				git: { pr: 5 },
+				metadata: { pr: "209", pr_url: OTHER_PR_URL, owner: "ann" },
+			},
+			{ pr: 5, head: "abcdef1" },
+			{ pr: "209", pr_url: OTHER_PR_URL, owner: "ann" },
+		],
+	])("%s", (_name, node, git, metadata) => {
+		expect(applyGitPatch(node, { head: "abcdef1" })).toEqual({
+			ok: true,
+			git,
 			metadata,
 		});
 	});
