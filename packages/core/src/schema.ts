@@ -29,6 +29,28 @@ export const TypeConfigSchema = z.object({
 });
 
 /**
+ * Link from a node to its branch, pull request and last verified commit.
+ */
+export const GitLinkSchema = z.object({
+	// "owner/name", only when it differs from the roadmap's own repository.
+	repo: z
+		.string()
+		.regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]+$/)
+		.optional(),
+	branch: z.string().regex(/^\S+$/).optional(),
+	pr: z.number().int().positive().optional(),
+	// The commit last verified by a reviewer, not the pull request's head.
+	head: z
+		.string()
+		.regex(/^[0-9a-fA-F]{7,40}$/)
+		.optional(),
+	// Last status change made by GitHub sync.
+	auto: z
+		.object({ at: z.string().datetime(), from: z.string(), to: z.string() })
+		.optional(),
+});
+
+/**
  * Single roadmap node with recursive children via Zod v4 getter pattern.
  * Uses `get children()` for lazy recursive reference (Pitfall 6 avoided: import from "zod" not "zod/v4").
  */
@@ -51,6 +73,7 @@ export const RoadmapNodeSchema = z.object({
 	createdAt: z.string().datetime().optional(),
 	updatedAt: z.string().datetime().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
+	git: GitLinkSchema.optional(),
 	plugin: z.unknown().optional(),
 	subscribe: z.unknown().optional(),
 	get children() {
@@ -84,3 +107,4 @@ export type RoadmapSchema = z.infer<typeof RoadmapSchemaSchema>;
 export type NodeStatus = z.infer<typeof NodeStatusSchema>;
 export type StatusConfig = z.infer<typeof StatusConfigSchema>;
 export type TypeConfig = z.infer<typeof TypeConfigSchema>;
+export type GitLink = z.infer<typeof GitLinkSchema>;

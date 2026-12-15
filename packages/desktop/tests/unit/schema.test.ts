@@ -388,6 +388,47 @@ describe("Node id — slug or UUID", () => {
 	});
 });
 
+// v0.9.3 — typed branch / pull request / verified commit link.
+describe("Node git link", () => {
+	const parseGit = (git: unknown) =>
+		RoadmapNodeSchema.safeParse({
+			id: "a",
+			title: "X",
+			status: "not-started",
+			git,
+		});
+
+	it("keeps a full link and a partial one", () => {
+		const full = {
+			repo: "Shuffzord/RoadRaven",
+			branch: "feat/web-push",
+			pr: 209,
+			head: "bb7a311e318d",
+			auto: {
+				at: "2026-12-14T16:02:00Z",
+				from: "in-progress",
+				to: "completed",
+			},
+		};
+		expect(parseGit(full).data?.git).toEqual(full);
+		expect(parseGit({ branch: "main" }).data?.git).toEqual({ branch: "main" });
+	});
+
+	it.each([
+		["pr", ["209", 0, -1, 1.5]],
+		["head", ["abc123", "not hex!", "a".repeat(41)]],
+		["repo", ["RoadRaven", "a/b/c", "https://github.com/a/b"]],
+		["branch", ["", "two words"]],
+		["auto", [{ at: "yesterday", from: "a", to: "b" }, { from: "a" }]],
+	])("rejects an invalid %s", (key, values) => {
+		for (const value of values) {
+			const result = parseGit({ [key]: value });
+			expect(result.success).toBe(false);
+			expect(result.error?.issues[0].path.slice(0, 2)).toEqual(["git", key]);
+		}
+	});
+});
+
 // Phase 4 Wave 0 — PLUG-09 additions (D-26).
 // plugin and subscribe are z.unknown().optional() — confirm they stay permissive.
 describe("PLUG-09: plugin/subscribe fields", () => {

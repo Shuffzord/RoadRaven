@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import {
+	legacyGitMetadataPatch,
+	readGitLink,
+} from "../../../../packages/core/src/gitLink";
+
+const PR_URL = "https://github.com/Shuffzord/StockStrategiest/pull/209";
+const REPO = "Shuffzord/StockStrategiest";
+
+describe("readGitLink", () => {
+	it("returns undefined when there is nothing to read", () => {
+		expect(readGitLink({})).toBeUndefined();
+		expect(readGitLink({ git: {} })).toBeUndefined();
+		expect(readGitLink({ metadata: {} })).toBeUndefined();
+		expect(readGitLink({ metadata: { priority: "next" } })).toBeUndefined();
+	});
+
+	it("uses node.git and ignores metadata entirely", () => {
+		const metadata = { branch: "old", pr: 1, head: "aaaaaaa", pr_url: PR_URL };
+		expect(readGitLink({ git: { branch: "new" }, metadata })).toEqual({
+			branch: "new",
+		});
+		expect(readGitLink({ git: {}, metadata })).toBeUndefined();
+	});
+
+	it.each([
+		["branch", { branch: "feat/web-push" }, { branch: "feat/web-push" }],
+		["pr as a number", { pr: 209 }, { pr: 209 }],
+		["pr as a numeric string", { pr: "209" }, { pr: 209 }],
+		["head", { head: "bb7a311e" }, { head: "bb7a311e" }],
+		["pr_url", { pr_url: PR_URL }, { repo: REPO, pr: 209 }],
+		[
+			"pr_url with a sub-page",
+			{ pr_url: `${PR_URL}/files?w=1#diff` },
+			{ repo: REPO, pr: 209 },
+		],
+		[
+			"every key together",
+			{ branch: "b", pr: "209", head: "bb7a311e", pr_url: PR_URL },
+			{ repo: REPO, branch: "b", pr: 209, head: "bb7a311e" },
+		],
+	])("reads legacy %s", (_name, metadata, expected) => {
+		expect(readGitLink({ metadata })).toEqual(expected);
+	});
+
+	it.each([
+		["pr: text", { pr: "abc" }],
+		["pr: empty string", { pr: "" }],
+		["pr: zero", { pr: 0 }],
+		["pr: negative", { pr: -3 }],
+		["pr: fraction", { pr: 1.5 }],
+		["pr: null", { pr: null }],
+		["pr: beyond safe integers", { pr: "99999999999999999999" }],
+		["head: not hex", { head: "not hex" }],
+		["head: too short", { head: "abc123" }],
+		["pr_url: other host", { pr_url: "https://gitlab.com/a/b/pull/1" }],
+		[
+			"pr_url: GitHub only in the path",
+			{ pr_url: "https://evil.example/github.com/a/b/pull/1" },
+		],
+		["pr_url: an issue", { pr_url: "https://github.com/a/b/issues/1" }],
+		["pr_url: pull request 0", { pr_url: "https://github.com/a/b/pull/0" }],
+		["pr_url: not a string", { pr_url: 209 }],
+	])("skips an unusable %s and still reads the branch", (_name, bad) => {
+		expect(readGitLink({ metadata: bad })).toBeUndefined();
+		expect(readGitLink({ metadata: { ...bad, branch: "b" } })).toEqual({
+			branch: "b",
+		});
+	});
+
+	it("skips an unusable branch and still reads the other keys", () => {
+		for (const branch of ["", "two words", ["a", "b"], 7]) {
+			expect(readGitLink({ metadata: { branch, pr: 5 } })).toEqual({ pr: 5 });
+		}
+	});
+
+	it("falls back to pr_url for the number when pr is unusable", () => {
+		expect(readGitLink({ metadata: { pr: "abc", pr_url: PR_URL } })).toEqual({
+			repo: REPO,
+			pr: 209,
+		});
+	});
+
+	it("uses pr and omits the repo when pr and pr_url disagree", () => {
+		expect(readGitLink({ metadata: { pr: 210, pr_url: PR_URL } })).toEqual({
+			pr: 210,
+		});
+	});
+
+	it("does not read phase2_branch, commit, commits or state", () => {
+		const metadata = {
+			phase2_branch: "b",
+			commit: "bb7a311e",
+			commits: ["bb7a311e"],
+			state: "open",
+		};
+		expect(readGitLink({ metadata })).toBeUndefined();
+	});
+});
+
+describe("legacyGitMetadataPatch", () => {
+	it("nulls every legacy key present, usable or not, and nothing else", () => {
+		const metadata = {
+			branch: "b",
+			pr: "abc",
+			head: "bb7a311e",
+			pr_url: PR_URL,
+			phase2_branch: "x",
+			commit: "bb7a311e",
+			tests: 12,
+		};
+		expect(legacyGitMetadataPatch({ metadata })).toEqual({
+			branch: null,
+			pr: null,
+			head: null,
+			pr_url: null,
+		});
+	});
+
+	it("names only the keys that are present", () => {
+		expect(legacyGitMetadataPatch({ metadata: { pr: 1, tests: 2 } })).toEqual({
+			pr: null,
+		});
+	});
+
+	it("is empty when there is nothing to remove", () => {
+		expect(legacyGitMetadataPatch({})).toEqual({});
+		expect(legacyGitMetadataPatch({ metadata: { tests: 2 } })).toEqual({});
+	});
+
+	it("does not modify the node", () => {
+		const node = { metadata: { pr: 1 } };
+		legacyGitMetadataPatch(node);
+		expect(node).toEqual({ metadata: { pr: 1 } });
+	});
+});
