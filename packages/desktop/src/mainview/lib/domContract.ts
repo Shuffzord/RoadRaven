@@ -267,3 +267,28 @@ export const UPDATE_PROGRESS_TESTID = "update-progress";
 export const MENU_TRIGGER_SELECTOR = '[aria-haspopup="menu"]';
 /** The ✓ shown on MenuSelect's checked option. */
 export const MENU_SELECT_CHECK_TESTID = "menu-select-check";
+
+// -- Branch / pull request link (v0.9.3) --------------------------------------
+// Rendered by LinkSection.tsx (side panel) and NodeGitChip.tsx (card); read by
+// tests/unit/ui/LinkSection.test.tsx, tests/unit/ui/NodeGitChip.test.tsx and
+// tests/ui/git-link.spec.ts.
+
+/** Accessible name of the side panel's Link section (`role="region"`). */
+export const LINK_SECTION_LABEL = "Link";
+/** `aria-label` of the side panel's link inputs, and of Unlink. */
+export const LINK_BRANCH_LABEL = "Branch";
+export const LINK_PR_LABEL = "Pull request number";
+export const LINK_HEAD_LABEL = "Verified commit";
+export const LINK_UNLINK_LABEL = "Unlink";
+/** Why a link field's value was refused, shown under that field. */
+export const LINK_FIELD_ERRORS = {
+	branch: "Branch name cannot contain spaces.",
+	pr: "Pull request number must be a whole number above 0.",
+	head: "Commit must be 7 to 40 hexadecimal characters.",
+} as const;
+/** On the card's link line: `#209` or the branch name. */
+export const NODE_GIT_CHIP_ATTR = "data-git-chip";
+/** `aria-label` of the card's link line when it opens the pull request. */
+export function openPullRequestLabel(repo: string, pr: number): string {
+	return `Open pull request #${pr} of ${repo} on GitHub`;
+}

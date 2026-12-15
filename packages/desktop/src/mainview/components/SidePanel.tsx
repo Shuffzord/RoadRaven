@@ -3,6 +3,7 @@ import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { IntegrationZone } from "./IntegrationZone";
+import { LinkSection } from "./LinkSection";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { MenuSelect } from "./MenuSelect";
 import { MetadataEditor } from "./MetadataEditor";
@@ -12,7 +13,13 @@ import { formatStatus, STATUS_TOKEN_MAP } from "./RoadmapNode";
 
 const FLASH_MS = 2000;
 
-type EditableField = "title" | "status" | "type" | "metadata" | "notes";
+type EditableField =
+	| "title"
+	| "status"
+	| "type"
+	| "link"
+	| "metadata"
+	| "notes";
 
 function SavedFlash({ visible }: { visible: boolean }) {
 	if (!visible) return null;
@@ -495,13 +502,24 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							</button>
 						</div>
 
+						<FieldLabel flashing={flashedFields.has("link")}>LINK</FieldLabel>
+						<LinkSection
+							key={selectedNode.id}
+							node={selectedNode}
+							isEditing={isEditing}
+							onCommitted={() => flash("link")}
+						/>
+
 						<FieldLabel flashing={flashedFields.has("metadata")}>
 							METADATA
 						</FieldLabel>
 						{isEditing ? (
 							<div className="mb-4">
 								<MetadataEditor
-									key={selectedNode.id}
+									// A link write drops the legacy link keys from the metadata;
+									// remount when the node gains or loses `git`, or the
+									// editor's rows would write them back.
+									key={[selectedNode.id, Boolean(selectedNode.git)].join(":")}
 									metadata={metadata}
 									onChange={handleMetadataChange}
 								/>

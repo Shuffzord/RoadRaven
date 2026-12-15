@@ -26,6 +26,7 @@ import {
 import { requestNodeFocus } from "../lib/focusRequest";
 import { countDone, formatAge } from "../lib/nodeProgress";
 import { useIsNodeLive, useRoadmapStore } from "../store/roadmapStore";
+import { NodeGitChip } from "./NodeGitChip";
 
 // Token names come from the shared theme contract (the linter and the
 // rendered sampler read the same names). `color` is the general status ink
@@ -478,6 +479,9 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 					{title}
 				</span>
 			)}
+
+			{/* Branch / pull request line — renders nothing without a link. */}
+			<NodeGitChip nodeId={nodeId} />
 
 			{/* Type chip — card ink, smaller, on a subtle border. Card ink, not
 			   --rv-text-secondary: on the light-card themes that is chrome ink. */}

@@ -16,6 +16,7 @@ import {
 	type HistoryDirection,
 	type HistoryEntry,
 	isApplicable,
+	type LinkState,
 	type UnstampedEntry,
 } from "../lib/historyEntries";
 import { indentTarget, outdentTarget } from "../lib/treeEdits";
@@ -573,9 +574,10 @@ interface RoadmapState {
 	/** v0.9.3: write a node's branch / pull request link — the agents' patch
 	 *  (a null value deletes that key, null removes the link), landing on
 	 *  readGitLink(node); the node's legacy metadata link keys go in the same
-	 *  write. One revision bump, none when nothing changed. Not undoable (no
-	 *  history entry kind for it yet). Returns the changed field names, or the
-	 *  refused field and value with nothing written. */
+	 *  write. One revision bump, none when nothing changed. A change is one
+	 *  undo step (link and metadata together); agents call it inside
+	 *  withoutHistory. Returns the changed field names, or the refused field
+	 *  and value with nothing written. */
 	updateNodeGit: (nodeId: string, patch: GitLinkPatch | null) => GitWriteResult;
 	setSelectedNode: (id: string | null) => void;
 	setFocusedNode: (id: string | null) => void;
@@ -840,7 +842,18 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		type: (e) => get().updateNodeType(e.nodeId, e.after),
 		metadata: (e) => get().updateNodeMetadata(e.nodeId, e.after),
 		notes: (e) => get().updateNodeNotes(e.nodeId, e.after),
+		git: (e) => {
+			writeLink(e.nodeId, e.after);
+		},
 	};
+
+	/** Write a node's link and metadata as one in-place batch item. */
+	function writeLink(nodeId: string, link: LinkState): string[] {
+		const [changed] = get().updateNodesBatch([
+			{ nodeId, git: link.git ?? null, metadata: link.metadata },
+		]);
+		return changed;
+	}
 
 	/**
 	 * The one in-place field edit: capture before, mutate the node object in
@@ -1325,9 +1338,10 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			if (!node) return { ok: false, field: "nodeId", value: nodeId };
 			const link = applyGitPatch(node, patch);
 			if (!link.ok) return link;
-			const [changed] = get().updateNodesBatch([
-				{ nodeId, git: link.git ?? null, metadata: link.metadata },
-			]);
+			const before = { git: node.git, metadata: node.metadata };
+			const after = { git: link.git, metadata: link.metadata };
+			const changed = writeLink(nodeId, after);
+			if (changed.length > 0) record({ kind: "git", nodeId, before, after });
 			return { ok: true, changed };
 		},
 

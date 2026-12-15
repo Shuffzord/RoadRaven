@@ -10,6 +10,7 @@
  */
 
 import type {
+	GitLink,
 	NodeStatus,
 	RoadmapNode,
 } from "../../../../../packages/core/src/schema";
@@ -35,6 +36,12 @@ type FieldEdit<K extends string, V> = Stamp & {
 	after: V;
 };
 
+/** A node's link and its metadata: a link edit also drops legacy metadata keys. */
+export type LinkState = {
+	git: GitLink | undefined;
+	metadata: Record<string, unknown> | undefined;
+};
+
 /** Running it inserts `subtree` under `parentId` at `index`. */
 type CreateEntry = Stamp & Placement & { kind: "create" };
 /** Running it removes `subtree` (by id). */
@@ -58,7 +65,8 @@ export type HistoryEntry =
 	| FieldEdit<"status", NodeStatus>
 	| FieldEdit<"type", string | undefined>
 	| FieldEdit<"metadata", Record<string, unknown> | undefined>
-	| FieldEdit<"notes", string | undefined>;
+	| FieldEdit<"notes", string | undefined>
+	| FieldEdit<"git", LinkState>;
 
 /** An entry before `push` stamps it. */
 export type UnstampedEntry = HistoryEntry extends infer E
