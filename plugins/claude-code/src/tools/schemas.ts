@@ -50,6 +50,34 @@ const ExpectedRevision = z
 		"Revision from your last getRoadmap/getNode read. If the roadmap changed since, the write fails with stale_write instead of clobbering.",
 	);
 
+// v0.9.3: shallow patch of a node's branch / pull request link. A null value
+// deletes that key; `git: null` removes the link. Formats are checked by the
+// app (invalid_git with field and value); `auto` is refused because GitHub
+// sync writes it, not agents.
+const GitLinkPatchInput = z
+	.strictObject({
+		repo: z
+			.string()
+			.nullable()
+			.optional()
+			.describe(
+				'"owner/name", only when the work is in another repository than the roadmap\'s',
+			),
+		branch: z.string().nullable().optional().describe("Branch name"),
+		pr: z.number().nullable().optional().describe("Pull request number"),
+		head: z
+			.string()
+			.nullable()
+			.optional()
+			.describe(
+				"The commit (7-40 hex chars) a reviewer last verified, not the pull request's head",
+			),
+	})
+	.nullable()
+	.describe(
+		"Branch / pull request link patch: null value deletes that key, unlisted keys kept, null removes the link. Lands on the link legacy metadata (branch, pr, pr_url, head) held, and removes those metadata keys. Needs app 0.9.3 or newer.",
+	);
+
 // -- Read tools (only non-trivial input shapes get a schema) ------------------
 
 export const GetNodeInputSchema = z.object({
@@ -74,6 +102,16 @@ export const FindNodesInputSchema = z.object({
 	metaKey: z.string().optional(),
 	metaValue: z.unknown().optional(),
 	parentId: IdString.optional(),
+	branch: z
+		.string()
+		.optional()
+		.describe("Nodes linked to this branch. Needs app 0.9.3 or newer."),
+	hasPr: z
+		.boolean()
+		.optional()
+		.describe(
+			"true: nodes linked to a pull request; false: nodes without one. Needs app 0.9.3 or newer.",
+		),
 	omitNotes: z
 		.boolean()
 		.optional()
@@ -95,6 +133,7 @@ export const CreateNodeInputSchema = z.object({
 	),
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
+	git: GitLinkPatchInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -142,7 +181,7 @@ export const UpdateNodeMetadataInputSchema = z.object({
 });
 
 // v0.7 Phase 2 — atomic batch write. 1..100 items; each item must carry at
-// least one of status/notes/metadata. metadata uses the same D-04 PATCH
+// least one of status/notes/metadata/git. metadata uses the same D-04 PATCH
 // semantics as updateNodeMetadata (null value deletes that key). All-or-
 // nothing: any invalid item rejects the whole batch (batch_validation_failed)
 // and NOTHING is applied.
@@ -171,15 +210,17 @@ export const UpdateNodesInputSchema = z.object({
 						.describe(
 							"Shallow metadata patch — null value deletes that key, unlisted keys preserved",
 						),
+					git: GitLinkPatchInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
-						u.metadata !== undefined,
+						u.metadata !== undefined ||
+						u.git !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata",
+							"Each update needs at least one of status, notes, metadata, git",
 					},
 				),
 		)

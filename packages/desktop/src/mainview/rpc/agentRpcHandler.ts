@@ -9,8 +9,16 @@
 // cascade_required (D-11), cannot_delete_last_root, move_would_create_cycle,
 // unknown_tool.
 import { z } from "zod";
+import {
+	applyGitPatch,
+	type GitLinkPatch,
+	readGitLink,
+} from "../../../../../packages/core/src/gitLink";
 import { LIFECYCLE_NODE_ID } from "../../../../../packages/core/src/plugin";
-import type { RoadmapNode } from "../../../../../packages/core/src/schema";
+import type {
+	GitLink,
+	RoadmapNode,
+} from "../../../../../packages/core/src/schema";
 import {
 	NodeStatusSchema,
 	StatusConfigSchema,
@@ -145,6 +153,26 @@ interface FindNodesFilter {
 	metaKey?: string;
 	metaValue?: unknown;
 	parentId?: string;
+	// v0.9.3: on the link as readGitLink gives it, legacy metadata included.
+	branch?: string;
+	hasPr?: boolean;
+}
+
+function matchesGitFilter(node: RoadmapNode, filter: FindNodesFilter): boolean {
+	if (filter.branch === undefined && filter.hasPr === undefined) return true;
+	const link = readGitLink(node);
+	if (filter.branch !== undefined && link?.branch !== filter.branch)
+		return false;
+	return (
+		filter.hasPr === undefined || (link?.pr !== undefined) === filter.hasPr
+	);
+}
+
+/** v0.9.3: a node as getNode / findNodes answer it, with `git` as readGitLink
+ *  gives it, so a roadmap with only legacy keys answers like a migrated one. */
+function withGitLink(node: RoadmapNode): RoadmapNode {
+	const git = readGitLink(node);
+	return git ? { ...node, git } : node;
 }
 
 function matchesFilter(
@@ -161,6 +189,7 @@ function matchesFilter(
 	if (filter.type !== undefined && node.type !== filter.type) return false;
 	if (filter.parentId !== undefined && parentId !== filter.parentId)
 		return false;
+	if (!matchesGitFilter(node, filter)) return false;
 	if (filter.metaKey !== undefined) {
 		const v = node.metadata?.[filter.metaKey];
 		if (filter.metaValue !== undefined && v !== filter.metaValue) return false;
@@ -289,7 +318,52 @@ type BatchUpdateItem = {
 	notes?: string;
 	notesMode?: "replace" | "append";
 	metadata?: Record<string, unknown | null>;
+	git?: GitLinkPatch | null;
 };
+
+type StagedNode = Pick<RoadmapNode, "notes" | "metadata" | "git">;
+type ResolvedItem = {
+	nodeId: string;
+	status?: string;
+	notes?: string;
+	metadata?: Record<string, unknown>;
+	git?: GitLink | null;
+};
+
+/**
+ * One batch item against what earlier items left its node at. v0.9.3: `git`
+ * lands after the item's metadata patch (applyGitPatch), and its final
+ * metadata is the one without the legacy link keys.
+ */
+function resolveBatchItem(
+	u: BatchUpdateItem,
+	current: StagedNode,
+): ResolvedItem | { ok: false; field: string; value: unknown } {
+	const notes =
+		u.notes === undefined
+			? undefined
+			: nextNotes(current.notes, u.notes, u.notesMode);
+	const metadata =
+		u.metadata === undefined
+			? undefined
+			: mergeMetadataPatch(current.metadata, u.metadata);
+	const item = { nodeId: u.nodeId, status: u.status, notes, metadata };
+	if (u.git === undefined) return item;
+	const link = applyGitPatch(
+		{ git: current.git, metadata: metadata ?? current.metadata },
+		u.git,
+	);
+	if (!link.ok) return link;
+	return { ...item, metadata: link.metadata, git: link.git ?? null };
+}
+
+function stageItem(current: StagedNode, item: ResolvedItem): StagedNode {
+	return {
+		notes: item.notes ?? current.notes,
+		metadata: item.metadata ?? current.metadata,
+		git: item.git === undefined ? current.git : (item.git ?? undefined),
+	};
+}
 
 /**
  * v0.7 Phase 2 — atomic batch write (`updateNodes`). Validates EVERY item
@@ -312,14 +386,9 @@ function handleUpdateNodesBatch(
 		field: string;
 		value: unknown;
 	}> = [];
-	// What earlier items in the batch leave a node's notes and metadata at.
-	const staged = new Map<string, Pick<RoadmapNode, "notes" | "metadata">>();
-	const resolved: Array<{
-		nodeId: string;
-		status?: string;
-		notes?: string;
-		metadata?: Record<string, unknown>;
-	}> = [];
+	// What earlier items in the batch leave a node's notes, metadata and git at.
+	const staged = new Map<string, StagedNode>();
+	const resolved: ResolvedItem[] = [];
 	updates.forEach((u, index) => {
 		const node = store.nodeIndex.get(u.nodeId);
 		if (!node) {
@@ -345,19 +414,20 @@ function handleUpdateNodesBatch(
 			});
 		}
 		const current = staged.get(u.nodeId) ?? node;
-		const notes =
-			u.notes === undefined
-				? undefined
-				: nextNotes(current.notes, u.notes, u.notesMode);
-		const metadata =
-			u.metadata === undefined
-				? undefined
-				: mergeMetadataPatch(current.metadata, u.metadata);
-		staged.set(u.nodeId, {
-			notes: notes ?? current.notes,
-			metadata: metadata ?? current.metadata,
-		});
-		resolved.push({ nodeId: u.nodeId, status: u.status, notes, metadata });
+		const item = resolveBatchItem(u, current);
+		if ("ok" in item) {
+			const { field, value } = item;
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "invalid_git",
+				field,
+				value,
+			});
+			return;
+		}
+		staged.set(u.nodeId, stageItem(current, item));
+		resolved.push(item);
 	});
 	if (failures.length > 0) {
 		return {
@@ -404,6 +474,32 @@ function handleUpdateNodesBatch(
 				changed: changed[i].length > 0 ? changed[i] : "unchanged",
 			})),
 		},
+	};
+}
+
+const GIT_HINT =
+	"repo is owner/name, branch has no spaces, pr is a positive integer, head is a 7-40 character hex commit.";
+
+/**
+ * v0.9.3: createNode's metadata and link after its `git` patch, through the
+ * same applyGitPatch as updateNodes — or the invalid_git answer.
+ */
+function createNodeFields(
+	args: Record<string, unknown>,
+): { metadata?: Record<string, unknown>; git?: GitLink } | AgentResult {
+	const metadata =
+		args.metadata && typeof args.metadata === "object"
+			? (args.metadata as Record<string, unknown>)
+			: undefined;
+	if (args.git === undefined) return { metadata };
+	const link = applyGitPatch({ metadata }, args.git as GitLinkPatch | null);
+	if (link.ok) return { metadata: link.metadata, git: link.git };
+	return {
+		ok: false,
+		error: `Invalid ${link.field}: ${JSON.stringify(link.value)}.`,
+		code: "invalid_git",
+		hint: GIT_HINT,
+		data: { field: link.field, value: link.value },
 	};
 }
 
@@ -543,7 +639,7 @@ export async function handleAgentRequest(
 			return {
 				ok: true,
 				data: {
-					node: merged,
+					node: withGitLink(merged),
 					parentId: ancestry.parentId,
 					ancestorIds: ancestry.ancestorIds,
 					// v0.7 CONC-01: see getRoadmap above.
@@ -561,7 +657,7 @@ export async function handleAgentRequest(
 			walkNodes(schema!.nodes, null, (n, parentId) => {
 				const mergedNode = mergeLiveStatus(n, liveEventMeta);
 				if (matchesFilter(mergedNode, parentId, filter))
-					out.push({ node: mergedNode, parentId });
+					out.push({ node: withGitLink(mergedNode), parentId });
 			});
 			return { ok: true, data: { nodes: out } };
 		}
@@ -617,6 +713,8 @@ export async function handleAgentRequest(
 					hint: "Pick a different id, or omit id to auto-generate one.",
 				};
 			}
+			const fields = createNodeFields(args);
+			if ("ok" in fields) return fields;
 			const meta = (args.meta ?? {}) as Record<string, unknown>;
 			const source =
 				typeof meta.source === "string" ? meta.source : "claude-code";
@@ -625,10 +723,7 @@ export async function handleAgentRequest(
 					status: parsedStatus?.data,
 					type: typeof args.type === "string" ? args.type : undefined,
 					notes: typeof args.notes === "string" ? args.notes : undefined,
-					metadata:
-						args.metadata && typeof args.metadata === "object"
-							? (args.metadata as Record<string, unknown>)
-							: undefined,
+					...fields,
 					liveEvent: { lastEventAt: Date.now(), source, meta },
 				}),
 			);

@@ -45,6 +45,49 @@ export function readGitLink(node: LinkSource): GitLink | undefined {
 	return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
+/** A write to a node's link: a null value deletes that key. */
+export type GitLinkPatch = Partial<
+	Record<"repo" | "branch" | "pr" | "head", unknown>
+>;
+
+export type GitLinkWrite =
+	| {
+			ok: true;
+			git: GitLink | undefined;
+			metadata: Record<string, unknown> | undefined;
+	  }
+	| { ok: false; field: string; value: unknown };
+
+/**
+ * The node's link and metadata after `patch` (null removes the link). The
+ * patch lands on readGitLink(node), so a link held only in legacy metadata
+ * keeps its values; those legacy keys are dropped from the metadata. Fails on
+ * the first value GitLinkSchema refuses, named as `git.<key>`.
+ */
+export function applyGitPatch(
+	node: LinkSource,
+	patch: GitLinkPatch | null,
+): GitLinkWrite {
+	const next: Record<string, unknown> =
+		patch === null ? {} : { ...readGitLink(node) };
+	for (const [key, value] of Object.entries(patch ?? {})) {
+		if (value === null) delete next[key];
+		else next[key] = value;
+	}
+	const parsed = GitLinkSchema.safeParse(next);
+	if (!parsed.success) {
+		const key = String(parsed.error.issues[0].path[0]);
+		return { ok: false, field: `git.${key}`, value: next[key] };
+	}
+	const legacy = legacyGitMetadataPatch(node);
+	const metadata =
+		node.metadata &&
+		Object.fromEntries(
+			Object.entries(node.metadata).filter(([key]) => !(key in legacy)),
+		);
+	return { ok: true, git: readGitLink({ git: parsed.data }), metadata };
+}
+
 /**
  * Metadata PATCH (null deletes the key) that removes the legacy link keys
  * present on the node. For writers that store the link in `node.git`.

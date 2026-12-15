@@ -46,6 +46,19 @@ const CallerNodeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
 // last-writer-wins behavior.
 const ExpectedRevision = z.number().int().min(1).optional();
 
+// v0.9.3: shallow patch of a node's branch / pull request link. A null value
+// deletes that key; `git: null` removes the link. Formats are checked
+// renderer-side against GitLinkSchema (invalid_git with field and value);
+// `auto` is refused here because GitHub sync writes it, not agents.
+const GitLinkPatchInput = z
+	.strictObject({
+		repo: z.string().nullable().optional(),
+		branch: z.string().nullable().optional(),
+		pr: z.number().nullable().optional(),
+		head: z.string().nullable().optional(),
+	})
+	.nullable();
+
 // -- Read tools --------------------------------------------------------------
 
 const GetNodeInputSchema = z.object({
@@ -59,6 +72,8 @@ const FindNodesInputSchema = z.object({
 	metaKey: z.string().optional(),
 	metaValue: z.unknown().optional(),
 	parentId: IdString.optional(),
+	branch: z.string().optional(),
+	hasPr: z.boolean().optional(),
 });
 
 // -- Create tools ------------------------------------------------------------
@@ -71,6 +86,7 @@ const CreateNodeInputSchema = z.object({
 	status: NodeStatusSchema.optional(),
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
+	git: GitLinkPatchInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -121,7 +137,7 @@ const UpdateNodeMetadataInputSchema = z.object({
 });
 
 // v0.7 Phase 2 — atomic batch write. 1..100 items; each item must carry at
-// least one of status/notes/metadata (enforced via .refine → invalid_input).
+// least one of status/notes/metadata/git (enforced via .refine → invalid_input).
 // metadata uses the same D-04 PATCH semantics as updateNodeMetadata (null
 // deletes the key). Node existence is checked renderer-side; malformed statuses
 // are rejected at this transport boundary before they can reach the store.
@@ -136,15 +152,17 @@ const UpdateNodesInputSchema = z.object({
 					// v0.9.3: how `notes` lands, as updateNodeNotes' `mode`.
 					notesMode: z.enum(["replace", "append"]).optional(),
 					metadata: z.record(z.string(), z.unknown().nullable()).optional(),
+					git: GitLinkPatchInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
-						u.metadata !== undefined,
+						u.metadata !== undefined ||
+						u.git !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata",
+							"Each update needs at least one of status, notes, metadata, git",
 					},
 				),
 		)

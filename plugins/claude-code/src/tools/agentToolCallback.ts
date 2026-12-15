@@ -218,28 +218,70 @@ export function agentToolCallback(
 	};
 }
 
-// updateNodes: an app from before notesMode drops the unknown key and would
-// REPLACE the notes an agent meant to append to. So a batch with an append is
-// sent only to an app that names its version; the number itself is not compared,
-// as a dev build may still carry the previous one.
-export function updateNodesCallback(wsClient: WsClientLike) {
-	return agentToolCallback("updateNodes", {
+// What a call uses that an app older than 0.9.3 drops without a word, and how
+// to do without it; undefined when the call uses none of it.
+type NewOption = (
+	params: Record<string, unknown>,
+) => { option: string; without: string } | undefined;
+
+// A call that uses an option added in 0.9.3 is sent only to an app that names
+// its version: an older app drops the unknown key and does something else than
+// asked. The number itself is not compared, as a dev build may still carry the
+// previous one. `forward` sends the call (wsClient unless given).
+function sentToAppThatKnows(
+	wsClient: WsClientLike,
+	uses: NewOption,
+	forward: WsClientLike = wsClient,
+): WsClientLike {
+	return {
 		async request(method, params) {
-			const updates = params.updates as { notesMode?: string }[] | undefined;
-			if (
-				updates?.some((u) => u.notesMode === "append") &&
-				(await readAppVersion(wsClient)) === undefined
-			) {
+			const used = uses(params);
+			if (used && (await readAppVersion(wsClient)) === undefined) {
 				throw versionMismatch(
-					'updateNodes with notesMode "append"',
+					`${method} with ${used.option}`,
 					SELF_DESCRIBING_SINCE,
 					undefined,
-					"Nothing was sent. Update the RoadRaven app, or leave the notes out of the batch.",
+					`Nothing was sent. Update the RoadRaven app, or ${used.without}.`,
 				);
 			}
-			return wsClient.request(method, params);
+			return forward.request(method, params);
 		},
-	});
+	};
+}
+
+// updateNodes: an app from before notesMode would REPLACE the notes an agent
+// meant to append to; one from before `git` would drop the link.
+export function updateNodesCallback(wsClient: WsClientLike) {
+	return agentToolCallback(
+		"updateNodes",
+		sentToAppThatKnows(wsClient, (params) => {
+			const updates = params.updates as
+				| { notesMode?: string; git?: unknown }[]
+				| undefined;
+			if (updates?.some((u) => u.notesMode === "append")) {
+				return {
+					option: 'notesMode "append"',
+					without: "leave the notes out of the batch",
+				};
+			}
+			if (updates?.some((u) => u.git !== undefined)) {
+				return { option: "git", without: "leave git out of the batch" };
+			}
+			return undefined;
+		}),
+	);
+}
+
+// createNode: an app from before `git` would create the node without its link.
+export function createNodeCallback(wsClient: WsClientLike) {
+	return agentToolCallback(
+		"createNode",
+		sentToAppThatKnows(wsClient, (params) =>
+			params.git === undefined
+				? undefined
+				: { option: "git", without: "leave git out" },
+		),
+	);
 }
 
 type NoteNode = {
@@ -305,6 +347,15 @@ function perStatusClient(
 	};
 }
 
+// findNodes: an app from before `branch` / `hasPr` would ignore the filter
+// and answer every node.
+const gitFilterUsed: NewOption = (params) => {
+	const option = ["branch", "hasPr"].find((key) => params[key] !== undefined);
+	return option
+		? { option, without: 'filter with metaKey "branch" instead' }
+		: undefined;
+};
+
 // findNodes: each match comes back without its subtree, so a status query that
 // matches the root cannot return the whole tree. Notes, metadata and parentId stay
 // unless `omitNotes` is set. `omitNotes` is applied here, so it works with any app
@@ -314,7 +365,11 @@ export function findNodesCallback(wsClient: WsClientLike) {
 		const { status, omitNotes, ...forwarded } = args ?? {};
 		const statuses = Array.isArray(status) ? (status as unknown[]) : undefined;
 		if (!statuses && status !== undefined) forwarded.status = status;
-		const client = statuses ? perStatusClient(wsClient, statuses) : wsClient;
+		const client = sentToAppThatKnows(
+			wsClient,
+			gitFilterUsed,
+			statuses ? perStatusClient(wsClient, statuses) : wsClient,
+		);
 		return agentToolCallback("findNodes", client, (r) => {
 			const res = r as { nodes?: FoundNode[] } | undefined;
 			if (!Array.isArray(res?.nodes)) return r;

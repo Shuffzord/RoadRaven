@@ -6,6 +6,7 @@ import { detectInstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 import {
 	agentToolCallback,
+	createNodeCallback,
 	findNodesCallback,
 	getRoadmapCallback,
 	updateNodesCallback,
@@ -136,7 +137,7 @@ server.registerTool(
 	{
 		title: "Get a single RoadRaven node",
 		description:
-			"Return a node by UUID, with its immediate parent ID, full ancestor chain (root-to-parent), and the current roadmap `revision`. Status reflects the live overlay if a recent event landed.",
+			"Return a node by UUID, with its immediate parent ID, full ancestor chain (root-to-parent), and the current roadmap `revision`. Status reflects the live overlay if a recent event landed. `git` is the node's branch / pull request link { repo, branch, pr, head }, also when only legacy metadata keys (branch, pr, pr_url, head) hold it.",
 		inputSchema: GetNodeInputSchema,
 	},
 	agentToolCallback("getNode", wsClient),
@@ -147,7 +148,7 @@ server.registerTool(
 	{
 		title: "Find RoadRaven nodes by structured filter",
 		description:
-			"Search nodes by AND-combined filter: titleContains (case-insensitive substring), status (one status, or a list of statuses to get e.g. all open work in one call), type, metaKey + metaValue, parentId. All fields optional. Set omitNotes for a short list without notes and timestamps. Returns matching nodes (without their children; use parentId or getNode for those) with their parent IDs.",
+			"Search nodes by AND-combined filter: titleContains (case-insensitive substring), status (one status, or a list of statuses to get e.g. all open work in one call), type, metaKey + metaValue, parentId, branch (linked branch name) and hasPr (linked to a pull request or not; both need app 0.9.3 or newer). All fields optional. Set omitNotes for a short list without notes and timestamps. Returns matching nodes (without their children; use parentId or getNode for those) with their parent IDs; each node's `git` link is read as getNode reads it.",
 		inputSchema: FindNodesInputSchema,
 	},
 	findNodesCallback(wsClient),
@@ -193,10 +194,10 @@ server.registerTool(
 	{
 		title: "Create a new RoadRaven node",
 		description:
-			"Add a child node under parentId with the given title. Optional: id (UUID or slug — supply it when recovering/recreating a node so its identity stays stable and history/metadata continuity survives file churn; duplicate_id if it already exists), type, core status (defaults to not-started), notes (markdown), metadata. Returns the new node's id. Requires a loaded roadmap.",
+			"Add a child node under parentId with the given title. Optional: id (UUID or slug — supply it when recovering/recreating a node so its identity stays stable and history/metadata continuity survives file churn; duplicate_id if it already exists), type, core status (defaults to not-started), notes (markdown), metadata, git (branch / pull request link { repo, branch, pr, head }; an invalid value fails with invalid_git naming field and value; needs app 0.9.3 or newer). Returns the new node's id. Requires a loaded roadmap.",
 		inputSchema: CreateNodeInputSchema,
 	},
-	agentToolCallback("createNode", wsClient),
+	createNodeCallback(wsClient),
 );
 
 server.registerTool(
@@ -260,7 +261,7 @@ server.registerTool(
 	{
 		title: "Batch-update RoadRaven nodes atomically",
 		description:
-			'Apply up to 100 node updates (status, notes, metadata patch) in ONE atomic call — the roadmap revision advances at most once for the whole batch (not at all when nothing changed) and the response returns the final `revision` so you can chain further writes without re-reading, plus `results`: per item { nodeId, changed } with the changed field names (status, notes, metadata.<key>) or "unchanged". notesMode "append" adds to the notes instead of replacing them, so one item can carry a whole transition: status, metadata and a progress line. All-or-nothing: every item is validated first (node exists, core status); any failure returns batch_validation_failed with per-item {index, nodeId, code, field, value} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.',
+			'Apply up to 100 node updates (status, notes, metadata patch, git link patch) in ONE atomic call — the roadmap revision advances at most once for the whole batch (not at all when nothing changed) and the response returns the final `revision` so you can chain further writes without re-reading, plus `results`: per item { nodeId, changed } with the changed field names (status, notes, git.<key>, metadata.<key>) or "unchanged". notesMode "append" adds to the notes instead of replacing them, so one item can carry a whole transition: status, metadata and a progress line. git sets the node\'s branch / pull request link { repo, branch, pr, head } (null value deletes that key, git: null removes the link) and removes the legacy metadata keys branch, pr, pr_url, head in the same write. All-or-nothing: every item is validated first (node exists, core status, git values: invalid_git); any failure returns batch_validation_failed with per-item {index, nodeId, code, field, value} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.',
 		inputSchema: UpdateNodesInputSchema,
 	},
 	updateNodesCallback(wsClient),

@@ -1,6 +1,11 @@
 import type { RawNodeDatum } from "react-d3-tree";
 import { create } from "zustand";
+import {
+	applyGitPatch,
+	type GitLinkPatch,
+} from "../../../../../packages/core/src/gitLink";
 import type {
+	GitLink,
 	NodeStatus,
 	RoadmapNode,
 	RoadmapSchema,
@@ -135,12 +140,18 @@ type NewNodeOptions = {
 	type?: string;
 	notes?: string;
 	metadata?: Record<string, unknown>;
+	git?: GitLink;
 	liveEvent?: {
 		lastEventAt: number;
 		source?: string;
 		meta?: Record<string, unknown>;
 	};
 };
+
+/** What updateNodeGit answers. */
+export type GitWriteResult =
+	| { ok: true; changed: string[] }
+	| { ok: false; field: string; value: unknown };
 
 // Conditional fields keep node creation atomic without follow-up mutations.
 // fallow-ignore-next-line complexity
@@ -150,7 +161,7 @@ function makeNewNode(
 	options?: NewNodeOptions,
 ): RoadmapNode {
 	const now = new Date().toISOString();
-	return {
+	const node: RoadmapNode = {
 		id: id ?? crypto.randomUUID(),
 		title,
 		status: options?.status ?? "not-started",
@@ -160,6 +171,8 @@ function makeNewNode(
 		createdAt: now,
 		updatedAt: now,
 	};
+	writeGitInPlace(node, options?.git, now);
+	return node;
 }
 
 /** Whether two JSON values are equal; object key order does not matter. */
@@ -175,14 +188,34 @@ function sameValue(a: unknown, b: unknown): boolean {
 	);
 }
 
-/** The keys whose values differ between two metadata objects, as `metadata.<key>`. */
-function changedMetadata(
+/** The keys whose values differ between two objects, as `<prefix>.<key>`. */
+function changedKeys(
+	prefix: string,
 	before: Record<string, unknown> = {},
 	after: Record<string, unknown> = {},
 ): string[] {
 	return Object.keys({ ...before, ...after })
 		.filter((key) => !sameValue(before[key], after[key]))
-		.map((key) => `metadata.${key}`);
+		.map((key) => `${prefix}.${key}`);
+}
+
+/**
+ * v0.9.3: the one writer of `node.git` (in place). Sets the link, or removes
+ * the key when `git` is undefined, and stamps updatedAt when it changed.
+ * Returns the changed keys as `git.<key>`. Callers get `git` from
+ * applyGitPatch, which also gives the metadata without the legacy keys.
+ */
+function writeGitInPlace(
+	node: RoadmapNode,
+	git: GitLink | undefined,
+	now: string,
+): string[] {
+	const changed = changedKeys("git", node.git, git);
+	if (changed.length === 0) return changed;
+	if (git === undefined) delete node.git;
+	else node.git = git;
+	node.updatedAt = now;
+	return changed;
 }
 
 /**
@@ -198,6 +231,7 @@ function applyNodePatchInPlace(
 		status?: string;
 		notes?: string;
 		metadata?: Record<string, unknown>;
+		git?: GitLink | null;
 	},
 	now: string,
 ): string[] {
@@ -211,8 +245,11 @@ function applyNodePatchInPlace(
 		node.updatedAt = now;
 		changed.push("notes");
 	}
+	if (patch.git !== undefined) {
+		changed.push(...writeGitInPlace(node, patch.git ?? undefined, now));
+	}
 	if (patch.metadata !== undefined) {
-		const keys = changedMetadata(node.metadata, patch.metadata);
+		const keys = changedKeys("metadata", node.metadata, patch.metadata);
 		if (keys.length > 0) {
 			node.metadata = patch.metadata;
 			node.updatedAt = now;
@@ -522,15 +559,24 @@ interface RoadmapState {
 	 *  are skipped defensively. `metadata` is the FINAL object per node (D-04
 	 *  patch-merge happens in the caller). Keeps the D-02 no-clone contract:
 	 *  in-place mutation, no treeData ref change, no dataKey bump. Returns the
-	 *  changed field names of each item, in input order. */
+	 *  changed field names of each item, in input order. `git` is the FINAL
+	 *  link from applyGitPatch (null removes it). */
 	updateNodesBatch: (
 		updates: Array<{
 			nodeId: string;
 			status?: string;
 			notes?: string;
 			metadata?: Record<string, unknown>;
+			git?: GitLink | null;
 		}>,
 	) => string[][];
+	/** v0.9.3: write a node's branch / pull request link — the agents' patch
+	 *  (a null value deletes that key, null removes the link), landing on
+	 *  readGitLink(node); the node's legacy metadata link keys go in the same
+	 *  write. One revision bump, none when nothing changed. Not undoable (no
+	 *  history entry kind for it yet). Returns the changed field names, or the
+	 *  refused field and value with nothing written. */
+	updateNodeGit: (nodeId: string, patch: GitLinkPatch | null) => GitWriteResult;
 	setSelectedNode: (id: string | null) => void;
 	setFocusedNode: (id: string | null) => void;
 	setLayout: (orientation: "TB" | "LR") => void;
@@ -1272,6 +1318,17 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 				});
 			}
 			return changed;
+		},
+
+		updateNodeGit: (nodeId, patch) => {
+			const node = get().nodeIndex.get(nodeId);
+			if (!node) return { ok: false, field: "nodeId", value: nodeId };
+			const link = applyGitPatch(node, patch);
+			if (!link.ok) return link;
+			const [changed] = get().updateNodesBatch([
+				{ nodeId, git: link.git ?? null, metadata: link.metadata },
+			]);
+			return { ok: true, changed };
 		},
 
 		setSelectedNode: (id) => {
