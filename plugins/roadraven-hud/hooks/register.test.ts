@@ -278,8 +278,8 @@ test("a result_too_large answer reads as too large, not as unreachable", async (
 // --- the write paths ------------------------------------------------------------------------------
 
 type Call = { server: string; tool: string; args: Record<string, unknown> };
-// An answer per call: a string is the tool's text, an Error its error text, `hang()` no answer ever.
-type Answer = (c: Call) => string | Error | Promise<never>;
+// An answer per call: a string is the tool's text, an Error its error text, `hang()` none until ended.
+type Answer = (c: Call) => string | Error | Promise<string>;
 
 const answerOk: Answer = (c) => answerRR(c);
 
@@ -946,17 +946,23 @@ test("refreshes run one at a time; one asked for meanwhile runs once after", asy
 
 // A reload (a theme change, /reload-plugins, a respawned hooks worker) drops the old environment and
 // cancels its waits, so work it had in flight never settles; the kit has no reload, so a wait that
-// never settles stands in for the cancelled one, and the fresh load's session.start is raised again.
-function hang() {
+// stays open stands in for the cancelled one, and the fresh load's session.start is raised again.
+// The kit cuts a hook's wait after ten seconds of real time, and the mod's late answer then lands in
+// whichever test is running: a test ends its open wait (`end`) and awaits what it held before returning.
+function hang<T>() {
 	let reached: () => void = () => undefined;
+	let end: (value: T) => void = () => undefined;
 	const isReached = new Promise<void>((done) => {
 		reached = done;
 	});
-	const never = () => {
+	const ended = new Promise<T>((done) => {
+		end = done;
+	});
+	const wait = () => {
 		reached();
-		return new Promise<never>(() => undefined);
+		return ended;
 	};
-	return { never, isReached };
+	return { wait, isReached, end };
 }
 
 function sessions($: Engine, on: On) {
@@ -972,51 +978,57 @@ function sessions($: Engine, on: On) {
 }
 
 test("a session start clears a refresh the previous load left in flight", async ($, on) => {
-	const stall = hang();
-	const answer = { current: (() => stall.never()) as Answer };
+	const stall = hang<string>();
+	const answer = { current: (() => stall.wait()) as Answer };
 	const r = rig(on, answer);
 	const start = sessions($, on);
-	void $.command.run({ command: "roadraven", args: "" } as never);
+	const cancelled = $.command.run({ command: "roadraven", args: "" } as never);
 	await stall.isReached;
 	answer.current = answerOk;
 	await start();
 	for (let i = 0; i < 3; i++)
 		await $.command.run({ command: "roadraven", args: "" } as never);
 	expect(r.writes("getRoadmap").length).toBeGreaterThan(1);
+	stall.end(answerRR({ tool: "getRoadmap", args: {} }));
+	await cancelled;
 });
 
 test("a session start clears a Send the previous load left in flight", async ($, on) => {
-	const stall = hang();
+	const stall = hang<string>();
 	const answer = { current: answerOk };
 	const r = rig(on, answer);
 	const start = sessions($, on);
 	const ui = await markAndSend($, ["pass-u1"]);
 	answer.current = (c) =>
-		c.tool === "updateNodes" ? stall.never() : answerOk(c);
-	void ui.press({ key: "uat-submit" });
+		c.tool === "updateNodes" ? stall.wait() : answerOk(c);
+	const cancelled = ui.press({ key: "uat-submit" });
 	await stall.isReached;
 	answer.current = answerOk;
 	await start();
 	await ui.press({ key: "uat-submit" });
 	expect(r.writes("updateNodes")).toHaveLength(2);
+	stall.end(answerRR({ tool: "updateNodes", args: {} }));
+	await cancelled;
 });
 
 test("a session start clears a Run the previous load left in flight", async ($, on) => {
-	const stall = hang();
+	const stall = hang<{ deny: string }>();
 	rig(on, { current: answerOk });
 	const start = sessions($, on);
 	const spawns: unknown[] = [];
 	on("agent.spawn", (_$, e) => {
 		spawns.push(e);
-		return spawns.length === 1 ? stall.never() : { deny: "refused" };
+		return spawns.length === 1 ? stall.wait() : { deny: "refused" };
 	});
 	const ui = await markAndSend($, ["backlog-toggle", "run-root"]);
-	void ui.press({ key: "run-start-root" });
+	const cancelled = ui.press({ key: "run-start-root" });
 	await stall.isReached;
 	await start();
 	await ui.press({ key: "run-root" });
 	await ui.press({ key: "run-start-root" });
 	expect(spawns).toHaveLength(2);
+	stall.end({ deny: "refused" });
+	await cancelled;
 });
 
 test("an unchanged file and revision skips the snapshot work", async ($, on) => {
