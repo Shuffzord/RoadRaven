@@ -69,16 +69,30 @@ test("a pasted pull request link shows a clickable pill on the card", async ({
 	await expect(pill).toHaveAttribute(NODE_GIT_CHIP_ATTR, "");
 	await expect(pill).toHaveAttribute("title", PR_LINK);
 	await expect(pill.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+	// Big enough to find at a glance: the mark at 16px, the pill at least 20px.
+	// CSS px, not boundingBox(): the canvas draws the cards scaled.
+	const size = (el: Element) => {
+		const s = getComputedStyle(el);
+		return {
+			width: Number.parseFloat(s.width),
+			height: Number.parseFloat(s.height),
+		};
+	};
+	expect((await pill.evaluate(size)).height).toBeGreaterThanOrEqual(20);
+	expect(await pill.locator("svg").evaluate(size)).toEqual({
+		width: 16,
+		height: 16,
+	});
 	// Tab and Enter inside the fields did not add nodes.
 	await expect(page.locator(`[${NODE_CARD_ATTR}]`)).toHaveCount(3);
 
-	// The pill adds at most 4px over the plain line it replaces.
+	// The bigger pill adds at most 7px over the plain line it replaces.
 	const heightPill = (await card(page, CHILD_A).boundingBox())?.height;
 	test.info().annotations.push({
 		type: "card height (px)",
 		description: `no link ${heightWithout}, line ${heightLine}, pill ${heightPill}`,
 	});
-	expect(heightPill).toBeLessThanOrEqual((heightLine ?? 0) + 4);
+	expect(heightPill).toBeLessThanOrEqual((heightLine ?? 0) + 7);
 
 	// Outside Electrobun there is no RPC to watch; the click must stay the
 	// pill's own (no navigation, the panel keeps the node).

@@ -72,10 +72,11 @@ export function GitHubMark({ size }: { size: number }) {
 const CHIP_CLASS =
 	"block max-w-full truncate mb-[6px] text-[11px] font-mono leading-[1.3] text-left";
 
-// A sibling of the status chip: tinted background, a visible border, the
-// status chip's radius. At most 4px taller than the plain line.
+// A sibling of the status chip: tinted background, a visible border, fully
+// round ends. Sized to be found at a glance: at most 7px taller than the
+// plain line.
 const PILL_CLASS =
-	"flex w-fit max-w-full items-center gap-[5px] mb-[6px] px-[7px] py-0 rounded-[10px] border border-[color:var(--rv-accent-border)] bg-[var(--rv-accent-muted)] text-[12px] font-semibold leading-[1.3] text-left";
+	"flex w-fit max-w-full items-center gap-[6px] mb-[6px] px-[9px] py-[1px] rounded-[11px] border border-[color:var(--rv-accent-border)] bg-[var(--rv-accent-muted)] text-[13px] font-semibold leading-[1.3] text-left";
 
 // Card ink, not chrome ink: reads on the light-card themes too.
 const PILL_STYLE = { color: `var(${TEXT_NODE_TOKEN}, var(--rv-text-primary))` };
@@ -100,7 +101,7 @@ export function NodeGitChip({ nodeId }: { nodeId: string | undefined }) {
 	}
 	const content = (
 		<>
-			<GitHubMark size={14} />
+			<GitHubMark size={16} />
 			<span className="truncate">{text}</span>
 		</>
 	);
