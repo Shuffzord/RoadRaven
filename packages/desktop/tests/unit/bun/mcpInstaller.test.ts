@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -20,6 +21,7 @@ import {
 	PLUGIN_INSTALL_STEPS,
 } from "../../../../../shared/claudePlugin";
 import type { McpInstallStep } from "../../../../../shared/types";
+import { APP_VERSION } from "../../../src/bun/appVersion";
 import {
 	CLI_NOT_FOUND_LABEL,
 	CLI_UNSAFE_PATH_LABEL,
@@ -41,6 +43,7 @@ import {
 	isInstalledMcpServerCurrent,
 	isMcpInstalled,
 	MCP_SERVER_NAME,
+	MCP_VERSION_LINE,
 	mergeMcpConfig,
 	mergeOpenCodeConfig,
 	refreshInstalledMcpServer,
@@ -538,7 +541,7 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(isInstalledMcpServerCurrent()).toBe(false);
 		expect(refreshInstalledMcpServer()).toBe("installed");
 		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
-			readFileSync(sourceServer, "utf-8"),
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
 		);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
 	});
@@ -554,7 +557,7 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(refreshInstalledMcpServer()).toBe("refreshed");
 
 		const stub = readFileSync(getInstalledMcpServerPath(), "utf-8");
-		expect(stub).toBe(devServerStub(checkout));
+		expect(stub).toBe(devServerStub(checkout) + MCP_VERSION_LINE);
 		expect(stub).toContain(
 			pathToFileURL(join(checkout, "plugins/claude-code/dist/index.js")).href,
 		);
@@ -568,7 +571,7 @@ describe("installMcpIntegration (sandboxed)", () => {
 
 		expect(refreshInstalledMcpServer()).toBe("refreshed");
 		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
-			readFileSync(sourceServer, "utf-8"),
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
 		);
 	});
 
@@ -577,7 +580,7 @@ describe("installMcpIntegration (sandboxed)", () => {
 		saveSettings({ mcpServer: { devCheckout: checkout } });
 		await installMcpIntegration(["opencode"]);
 		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
-			devServerStub(checkout),
+			devServerStub(checkout) + MCP_VERSION_LINE,
 		);
 	});
 
@@ -590,14 +593,14 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(refreshInstalledMcpServer()).toBe("refreshed");
 
 		expect(readFileSync(installed, "utf-8")).toBe(
-			readFileSync(sourceServer, "utf-8"),
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
 		);
 		expect(existsSync(`${installed}.roadraven-tmp`)).toBe(false);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
 	});
 
 	it("refreshInstalledMcpServer leaves a current wizard copy alone", () => {
-		writeWizardCopy(readFileSync(sourceServer, "utf-8"));
+		writeWizardCopy(readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
 		expect(refreshInstalledMcpServer()).toBe("current");
 	});
@@ -607,6 +610,33 @@ describe("installMcpIntegration (sandboxed)", () => {
 		refreshInstalledMcpServer();
 		expect(existsSync(getClaudeConfigPath())).toBe(false);
 		expect(existsSync(getOpenCodeConfigPath())).toBe(false);
+	});
+
+	// --- v0.9.3: the plugin's launcher refuses a server older than the plugin ---
+
+	it("ends every installed server file with the app version, dev stub included", () => {
+		const versionLine = `\n// roadraven-mcp-version: ${APP_VERSION}\n`;
+		refreshInstalledMcpServer();
+		expect(
+			readFileSync(getInstalledMcpServerPath(), "utf-8").endsWith(versionLine),
+		).toBe(true);
+		saveSettings({ mcpServer: { devCheckout: join(sandbox, "checkout") } });
+		refreshInstalledMcpServer();
+		expect(
+			readFileSync(getInstalledMcpServerPath(), "utf-8").endsWith(versionLine),
+		).toBe(true);
+	});
+
+	it("the plugin's launcher runs the server file the app installed", () => {
+		writeFileSync(sourceServer, 'process.stdout.write("app server ran");\n');
+		refreshInstalledMcpServer();
+		const launcher = join(
+			__dirname,
+			"../../../../../plugins/claude-code/launcher.mjs",
+		);
+		const res = spawnSync(process.execPath, [launcher], { encoding: "utf8" });
+		expect(res.stderr).toBe("");
+		expect(res.stdout).toBe("app server ran");
 	});
 
 	it("refreshInstalledMcpServer reports no-bundle and keeps the copy when no bundled server is found", () => {

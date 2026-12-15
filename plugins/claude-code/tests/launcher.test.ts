@@ -3,9 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../package.json" with { type: "json" };
 import { getUserDataDir } from "../src/userData";
 
 const LAUNCHER = join(__dirname, "..", "launcher.mjs");
+// The last line the app writes into every server file it installs
+// (packages/desktop/src/bun/mcpInstaller.ts).
+const VERSION_LINE = "// roadraven-mcp-version: ";
 
 describe("launcher.mjs (plugin MCP entry)", () => {
 	let sandbox: string;
@@ -36,9 +40,14 @@ describe("launcher.mjs (plugin MCP entry)", () => {
 	const run = () =>
 		spawnSync(process.execPath, [LAUNCHER], { env, encoding: "utf8" });
 
-	it("runs the server the app installed in its user data folder", () => {
+	const install = (version?: string) => {
 		mkdirSync(join(serverPath, ".."), { recursive: true });
-		writeFileSync(serverPath, 'process.stdout.write("app server ran");\n');
+		const line = version ? `\n${VERSION_LINE}${version}\n` : "\n";
+		writeFileSync(serverPath, `process.stdout.write("app server ran");${line}`);
+	};
+
+	it("runs the server the app installed in its user data folder", () => {
+		install(pkg.version);
 		const res = run();
 		expect(res.status).toBe(0);
 		expect(res.stdout).toBe("app server ran");
@@ -49,5 +58,32 @@ describe("launcher.mjs (plugin MCP entry)", () => {
 		expect(res.status).toBe(1);
 		expect(res.stderr).toContain(serverPath);
 		expect(res.stderr).toContain("Install RoadRaven 0.9.3 or later");
+	});
+
+	it("refuses a server file without a version, as RoadRaven 0.9.2 and older wrote it", () => {
+		install();
+		const res = run();
+		expect(res.status).toBe(1);
+		expect(res.stdout).toBe("");
+		expect(res.stderr).toContain(serverPath);
+		expect(res.stderr).toContain("version unknown");
+		expect(res.stderr).toContain(`update RoadRaven to ${pkg.version} or later`);
+	});
+
+	it("refuses a server older than this plugin", () => {
+		install("0.0.1");
+		const res = run();
+		expect(res.status).toBe(1);
+		expect(res.stdout).toBe("");
+		expect(res.stderr).toContain(serverPath);
+		expect(res.stderr).toContain("version 0.0.1");
+		expect(res.stderr).toContain(`update RoadRaven to ${pkg.version} or later`);
+	});
+
+	it("runs a server newer than this plugin", () => {
+		install("99.0.0");
+		const res = run();
+		expect(res.status).toBe(0);
+		expect(res.stdout).toBe("app server ran");
 	});
 });

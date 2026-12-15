@@ -37,6 +37,7 @@ import type {
 	McpHost,
 	McpInstallStep,
 } from "../../../../shared/types";
+import { APP_VERSION } from "./appVersion";
 import { runClaudeSteps } from "./claudeCli";
 import { getUserDataDir, loadSettings } from "./settings";
 
@@ -184,15 +185,27 @@ export function devServerStub(checkout: string): string {
 }
 
 /**
+ * Last line of every server file the app installs. The Claude Code plugin's
+ * launcher (plugins/claude-code/launcher.mjs) reads it and refuses a server
+ * older than the plugin; a file without it came from RoadRaven 0.9.2 or older.
+ */
+export const MCP_VERSION_LINE = `\n// roadraven-mcp-version: ${APP_VERSION}\n`;
+
+/**
  * What the installed server file should hold: the dev stub when dev mode is
- * on, else the server bundled with this app. Null when neither is available.
+ * on, else the server bundled with this app, then MCP_VERSION_LINE. Null when
+ * neither is available.
  */
 function installedServerContent(
 	source = resolveBundledMcpServer(),
 ): Buffer | null {
 	const checkout = devCheckout();
-	if (checkout) return Buffer.from(devServerStub(checkout), "utf-8");
-	return source ? readFileSync(source) : null;
+	const server = checkout
+		? Buffer.from(devServerStub(checkout), "utf-8")
+		: source
+			? readFileSync(source)
+			: null;
+	return server && Buffer.concat([server, Buffer.from(MCP_VERSION_LINE)]);
 }
 
 /**

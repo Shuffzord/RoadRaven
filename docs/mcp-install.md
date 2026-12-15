@@ -41,7 +41,10 @@ copy the RoadRaven app installs and updates at every start
 `~/Library/Application Support/RoadRaven/mcp/` on macOS,
 `~/.config/RoadRaven/mcp/` on Linux), so the plugin and the app always run
 the same server version. Install the app and launch it once before the
-plugin; without that copy the server exits with a message saying so.
+plugin; without that copy the server exits with a message saying so. It
+also refuses a copy older than the plugin (any copy written by RoadRaven
+0.9.2 or older), naming the file, its version and the RoadRaven version to
+update to.
 
 **Developing RoadRaven.** In Preferences › Integrations, set *MCP dev
 checkout* to a local RoadRaven checkout and restart the app. The installed
