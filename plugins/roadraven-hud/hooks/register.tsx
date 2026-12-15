@@ -38,6 +38,7 @@ import {
 	CHOICE,
 	type Decision,
 	decisionLine,
+	digestNote,
 	errText,
 	framed,
 	goneToast,
@@ -63,6 +64,7 @@ import {
 	storeKey,
 	textOf,
 	toAgent,
+	toDigestAgent,
 	tokensOf,
 	type Update,
 	uatNoteLine,
@@ -101,6 +103,10 @@ const BACKLOG_MAX = 12;
 // The server is `roadraven` when configured by hand, `plugin:roadraven:roadraven` when the plugin ships it.
 const SERVERS = ["roadraven", "plugin:roadraven:roadraven"];
 const RR_TOOL = /^mcp__(plugin_roadraven_)?roadraven__/;
+// The SessionStart sources after which the orchestrator gets the digest; startup, clear and fork don't.
+const DIGEST_SOURCES: ReadonlySet<string> = new Set(["compact", "resume"]);
+const SETTLE_MS = 100;
+const SETTLE_TRIES = 30;
 
 const S = { plugin: "roadraven-hud" } as const;
 const agents = atom({ ...S, key: "agents" } as const, {});
@@ -695,6 +701,53 @@ async function afterRoadRavenCall(
 	if ((await read($, elsewhere)) !== "") return;
 	await linkOwner($, e);
 	if (await isConnected($)) void refresh($, themeChoice).catch(() => undefined);
+}
+
+// Waits until no read is in flight, up to SETTLE_TRIES × SETTLE_MS.
+async function settled($: EngineInterface) {
+	for (
+		let i = 0;
+		i < SETTLE_TRIES && (await read($, refreshing)) !== "idle";
+		i++
+	)
+		await $.clock.sleep(SETTLE_MS);
+}
+
+// The note, from the state the last read left; nothing unless that read found this project's roadmap.
+async function tellDigest($: EngineInterface, source: string) {
+	if (!(await isConnected($))) return;
+	const list = await $.agent.list();
+	await tell(
+		$,
+		digestNote({
+			source,
+			file: await read($, roadmapPath),
+			nodes: (await read($, snapshot)).nodes,
+			owners: await read($, owners),
+			agents: list.map(toDigestAgent),
+		}),
+	);
+}
+
+// Known offline or another project's roadmap: no note, no call. Otherwise a fresh read first, so the
+// note carries this moment's statuses and, in a fresh process, the file's saved owners. A read already
+// in flight (a fresh process's first) is waited out in the background, not asked for again, so the
+// session start is not held up meanwhile.
+async function sendDigest(
+	$: EngineInterface,
+	themeChoice: string,
+	source: string,
+) {
+	if ((await read($, error)) !== null || (await read($, elsewhere)) !== "")
+		return;
+	if ((await read($, refreshing)) !== "idle") {
+		void settled($)
+			.then(() => tellDigest($, source))
+			.catch(() => undefined);
+		return;
+	}
+	await refresh($, themeChoice);
+	await tellDigest($, source);
 }
 
 // --- what the pane's buttons do ---------------------------------------------------------------
@@ -1504,6 +1557,14 @@ export const register: Register = (on, options) => {
 		const r = await next(e);
 		if (e.agentId)
 			await finishAgent($, e.agentId, tokensOf(e.usage)).catch(() => undefined);
+		return r;
+	});
+
+	// After a compaction or a resume of the main loop: one note on where the roadmap work stands.
+	on("classic.SessionStart", async ($, e, next) => {
+		const r = await next(e);
+		if (DIGEST_SOURCES.has(e.source) && !e.agent_id)
+			await sendDigest($, themeChoice, e.source).catch(() => undefined);
 		return r;
 	});
 

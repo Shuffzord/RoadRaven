@@ -1697,3 +1697,152 @@ test("this project's roadmap, connected: a RoadRaven tool call still refreshes t
 	const ui = await $.ui.mount(PANE_PROPS);
 	expect(await ui.find({ text: /Wire auth/ })).toBeDefined();
 });
+
+// --- H7: the digest after a compaction or a resume: hk-digest -----------------------------------
+
+// The session's agents as core lists them: z1 runs on n1 (its marker), z2 runs loose, z3 is done.
+const SESSION_AGENTS = [
+	{
+		id: "z1",
+		name: "marked-worker",
+		description: "build step",
+		type: "general-purpose",
+		status: "running",
+	},
+	{
+		id: "z2",
+		description: "find the parser",
+		type: "Explore",
+		status: "running",
+	},
+	{
+		id: "z3",
+		name: "finished-worker",
+		description: "old step",
+		type: "general-purpose",
+		status: "completed",
+	},
+];
+
+function digestRig(on: On, answer: Answer, list = () => SESSION_AGENTS) {
+	const r = scopeRig(on, answer);
+	on("agent.list", () => ({ value: list() }) as never);
+	const seen: { source: string; agent_id?: string }[] = [];
+	on("classic.SessionStart", (_$, e) => {
+		seen.push({ source: e.source, agent_id: e.agent_id });
+		return {};
+	});
+	return { ...r, seen };
+}
+
+const startAs = (
+	$: Engine,
+	source: string,
+	more: Record<string, unknown> = {},
+) => $.classic.SessionStart({ source, ...more } as never);
+
+const textsOf = (rows: readonly { message: unknown }[]) =>
+	rows.map((row) =>
+		(row.message as { content: { text: string }[] }).content
+			.map((c) => c.text)
+			.join(""),
+	);
+
+for (const [source, opening] of [
+	["compact", "After a context compaction"],
+	["resume", "After a session resume"],
+] as const)
+	test(`after a ${source} the orchestrator gets one note: roadmap file, owned nodes, running agents, reload line`, async ($, on) => {
+		const r = digestRig(on, answerKnown);
+		await open($);
+		await spawnAgent($, `${NODE_MARKER} n1`);
+		await startAs($, source);
+		expect(r.seen).toEqual([{ source, agent_id: undefined }]);
+		const rows = r.session.appended();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.agentId).toBeUndefined();
+		expect(rows[0]?.message).toMatchObject({ type: "user" });
+		const [text] = textsOf(rows);
+		expect(text).toContain(`[RoadRaven pane] ${opening}`);
+		expect(text).toContain('Roadmap file: "/work/plan.roadraven.json"');
+		expect(text).toContain('- n1 "Wire auth": in-progress');
+		expect(text).toContain('- "marked-worker" (z1): node n1 "Wire auth"');
+		expect(text).toContain('- "find the parser" (z2): no node');
+		expect(text).not.toContain("finished-worker");
+		expect(text).toContain(
+			"RoadRaven tools may be unloaded: load them before the next write",
+		);
+		expect(r.prompts).toEqual([]);
+	});
+
+test("startup, clear and fork add no note, nor does a sub-agent's compaction", async ($, on) => {
+	const r = digestRig(on, answerKnown);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	for (const source of ["startup", "clear", "fork"]) await startAs($, source);
+	await startAs($, "compact", {
+		agent_id: "z1",
+		agent_type: "general-purpose",
+	});
+	expect(r.seen.map((s) => s.source)).toEqual([
+		"startup",
+		"clear",
+		"fork",
+		"compact",
+	]);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+for (const [why, answer] of [
+	["RoadRaven closed", answerClosed],
+	["another project's roadmap", answerElsewhere],
+	[
+		"no roadmap open",
+		() => new Error("Error (no_file_loaded): No roadmap is open."),
+	],
+] as const)
+	test(`${why}: a compaction adds no note and makes no MCP call`, async ($, on) => {
+		const r = digestRig(on, answer);
+		await open($).catch(() => undefined);
+		const before = r.calls.length;
+		for (const source of ["compact", "resume"]) await startAs($, source);
+		expect(r.calls.length - before).toBe(0);
+		expect(r.session.appended()).toEqual([]);
+		expect(r.toasts).toEqual([]);
+		expect(r.logs).toEqual([]);
+		expect(r.prompts).toEqual([]);
+	});
+
+test("a digest that fails leaves the session start alone and adds no note", async ($, on) => {
+	const r = digestRig(on, answerKnown, () => {
+		throw new Error("agent list unavailable");
+	});
+	await open($);
+	await expect(startAs($, "compact")).resolves.toBeDefined();
+	expect(r.seen.map((s) => s.source)).toEqual(["compact"]);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("a resume as the first thing a fresh process does still sends its one note", async ($, on) => {
+	const clock = mock.clock(on);
+	// What the session before the resume saved: z1 owns n1.
+	on("store.get", { key: STORE_KEY }, () => ({
+		value: { ...saved, owners: { n1: "z1" } },
+	}));
+	const r = digestRig(on, answerKnown);
+	on("command.register", () => ({ value: { command: "roadraven" } }));
+	on("session.start", (_$, e) => ({ cwd: e.cwd }));
+	await $.session.start({
+		cwd: "/work/app",
+		surface: "terminal",
+		isInteractive: true,
+	} as never);
+	// The session's first read may still be in flight: the digest waits for it, it doesn't ask again.
+	await startAs($, "resume");
+	await clock.advance(3000);
+	expect(r.writes("getRoadmap").length).toBeLessThanOrEqual(2);
+	const texts = textsOf(r.session.appended());
+	expect(texts).toHaveLength(1);
+	expect(texts[0]).toContain('- n1 "Wire auth": in-progress');
+});
