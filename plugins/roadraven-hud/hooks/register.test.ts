@@ -1504,7 +1504,10 @@ test("a resumed agent keeps its node and its decision, and needs no marker", asy
 	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
 	expect(await ui.find({ text: /no agent/ })).toBeUndefined();
 	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
-	expect(r.session.appended()).toEqual([]);
+	// The first run ended with n1 untouched (H4); nothing else is said.
+	expect(
+		textsOf(r.session.appended()).filter((t) => !UNTOUCHED.test(t)),
+	).toEqual([]);
 });
 
 test("a resumed none (reason) agent stays out of the warning", async ($, on) => {
@@ -1857,4 +1860,180 @@ test("a resume as the first thing a fresh process does still sends its one note"
 	const texts = textsOf(r.session.appended());
 	expect(texts).toHaveLength(1);
 	expect(texts[0]).toContain('- n1 "Wire auth": in-progress');
+});
+
+// --- H4: an agent that finishes without touching its node: hk-finish ----------------------------
+
+const UNTOUCHED = /finished its run without a status or notes write/;
+const untouchedRows = (r: {
+	session: { appended: () => readonly { message: unknown }[] };
+}) => textsOf(r.session.appended()).filter((t) => UNTOUCHED.test(t));
+
+test("an agent that finishes without touching its node tells the orchestrator once, as context", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	expect(await finishRun($)).toMatchObject({ text: "done" });
+	const rows = r.session.appended();
+	expect(rows).toHaveLength(1);
+	expect(rows[0]?.agentId).toBeUndefined();
+	expect(rows[0]?.message).toMatchObject({ type: "user" });
+	const [text] = textsOf(rows);
+	expect(text).toContain('agent "marked-worker" (z1) finished its run');
+	expect(text).toContain('- n1 "Wire auth": in-progress');
+	expect(text).toContain("Check the node before trusting the agent's report.");
+	expect(r.prompts).toEqual([]);
+});
+
+test("twice finishing agent is reported once", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(1);
+});
+
+test("resume then finish again: each run without a write is reported once", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	await finishRun($);
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(2);
+});
+
+test("a write before the resume does not count for the resumed run", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(1);
+});
+
+test("wrote status only: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("wrote notes only: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeNotes", {
+		agentId: "z1",
+		nodeId: "n1",
+		notes: "step 1 done",
+		mode: "append",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("wrote notes through updateNodes: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodes", {
+		agentId: "z1",
+		updates: [{ nodeId: "n1", notes: "x", notesMode: "append" }],
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("the orchestrator's write and a child the agent created do not count as the agent touching its node", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeNotes", {
+		nodeId: "n1",
+		notes: "from main",
+		mode: "append",
+	});
+	await callTool($, "createNode", {
+		agentId: "z1",
+		parentId: "n1",
+		title: "sub-step",
+	});
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "p1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	const rows = untouchedRows(r);
+	expect(rows).toHaveLength(1);
+	expect(rows[0]).toContain('- n1 "Wire auth": in-progress');
+	expect(rows[0]).not.toContain("p1");
+});
+
+test("none (review) agent: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} none (review)`);
+	await finishRun($);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("an agent with no marker and no claim: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, "Find where the parser lives.");
+	await finishRun($);
+	expect(r.session.appended()).toEqual([]);
+});
+
+for (const status of ["completed", "blocked"])
+	test(`a node already ${status}: no note`, async ($, on) => {
+		const tree = withStatus("n1", status);
+		const r = markerRig(on, { current: (c) => answerRR(c, tree) });
+		await open($);
+		await spawnAgent($, `${NODE_MARKER} n1`);
+		await finishRun($);
+		expect(r.session.appended()).toEqual([]);
+	});
+
+test("disconnected: an untouched node adds no note and the finish makes no MCP call", async ($, on) => {
+	const answer = { current: answerKnown };
+	const r = markerRig(on, answer);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	answer.current = answerClosed;
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	expect(await finishRun($)).toMatchObject({ text: "done" });
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("elsewhere: with another project's roadmap open, an untouched node adds no note and no MCP call", async ($, on) => {
+	const answer = { current: answerKnown };
+	const r = scopeRig(on, (c) => answer.current(c));
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	answer.current = answerElsewhere;
+	await open($);
+	const before = r.calls.length;
+	await finishRun($);
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
 });

@@ -24,7 +24,7 @@ The HUD runs inside Claude Code and talks only to the RoadRaven desktop app on y
 
 **What it sends, and where.**
 - To the RoadRaven app (via the tools above): the UAT statuses you chose, your item notes, and `priority: "next"`. Nothing else is written to the roadmap.
-- To your Claude Code session: a prompt when you press Send, and a short note when you press Run or Next, when an agent's brief names a node that is not in the open roadmap (below), or after a context compaction or a session resume (below).
+- To your Claude Code session: a prompt when you press Send, and a short note when you press Run or Next, when an agent's brief names a node that is not in the open roadmap (below), after a context compaction or a session resume, or when an agent finishes without touching its node (below).
 - Nothing leaves your machine: no network requests of its own, no telemetry, no processes.
 
 **Prompts it submits.** Only when you press Send, one prompt (`$.prompt.submit`) to the session, in this form:
@@ -49,7 +49,7 @@ Work the RoadRaven roadmap node "<title>" (nodeId <id>). This is a one-off task 
 - `ui.render` on `Spinner` (off by default): with the `spinner` option set to `raven` and RoadRaven connected, rewrites the spinner's props, never its whole line, so Claude Code still draws its own frames, elapsed time and tokens. The spinner word becomes a fixed raven verb for the turn's mode (Scouting, Circling, Perching, Gathering, Foraging), and ` · RR ▸ <title>` is appended to the spinner's existing suffix (` · RR` when no node is in progress; a title over 32 characters is cut with `…`). With `classic` (the default), or while RoadRaven is unreachable, the spinner is exactly Claude Code's own.
 - `tool.call`: notes which RoadRaven node a sub-agent works on and the tool it is calling, to show "current action". The orchestrator setting a status on a node a running agent owns leaves that agent the owner. After a RoadRaven tool call it refreshes the pane only while RoadRaven answers with this project's roadmap; otherwise the poll, with its back-off, decides when to ask again.
 - `agent.spawn`: records the started agent's name, type, model and effort for the pane, and reads the brief's node marker (below) to put the agent on its node. A resumed agent keeps the node it had.
-- `turn.complete`: records an agent's token use when it finishes.
+- `turn.complete`: records an agent's token use when it finishes, and tells the session when it finished without touching its node (below).
 - `classic.SessionStart`: after a context compaction or a session resume of the main conversation, adds one note to the session (below).
 
 Each of these runs its own part after `next(e)` (`tool.call` notes the action before it) and drops its own errors, so a pane failure never fails a tool call, a spawn or a turn.
@@ -122,6 +122,10 @@ RoadRaven tools may be unloaded: load them before the next write.
 - Each list shows at most 10 rows, in-progress nodes first; the rest is one line (`- … and 12 more: 3 in-progress, 9 blocked`). Titles and names over 80 characters are cut with `…`, so the note stays under 6,000 characters.
 - It reads the roadmap once first (`getRoadmap`), or waits up to 3 s for a read already under way.
 - Nothing is added after a start, `/clear` or a fork, for a sub-agent's compaction, while RoadRaven isn't answering, or while the open roadmap is another project's. In those last two cases nothing is called either.
+
+## An agent that leaves its node untouched
+
+When a sub-agent's run ends while it owns a node (from its brief's marker or its own status write) that is not completed or blocked, and in that run it wrote neither a status nor notes to that node (`updateNodeStatus`, `updateNodeNotes`, or an `updateNodes` item with `status` or `notes`), the session gets one note (`$.session.append`, never a prompt): `agent "<name>" (<id>) finished its run without a status or notes write to the node it owns:`, the node's id, quoted title and status, and "Check the node before trusting the agent's report." It comes once per run (a resume starts a new run), never for an agent with `none (<reason>)` or no node, and not while RoadRaven isn't answering or the open roadmap is another project's; it makes no MCP call. A child node the agent created, or the orchestrator's own write, doesn't count as touching the node.
 
 ## UAT convention
 

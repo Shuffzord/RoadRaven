@@ -253,6 +253,57 @@ export function digestNote(d: Digest) {
 	].join("\n");
 }
 
+// --- an agent that finishes without touching its node (H4) ------------------------------------
+
+const CLOSED: ReadonlySet<string> = new Set(["completed", "blocked"]);
+const NODE_WRITE = /__(updateNodeStatus|updateNodeNotes)$/;
+
+// The nodes a RoadRaven call writes a status or notes to: updateNodeStatus, updateNodeNotes, and each
+// updateNodes item that carries either. A child created under a node is not a write to that node.
+export function writtenNodes(tool: string, input: Record<string, unknown>) {
+	if (NODE_WRITE.test(tool)) return idsOf([input.nodeId]);
+	if (!tool.endsWith("__updateNodes") || !Array.isArray(input.updates))
+		return [];
+	const items = input.updates as (Record<string, unknown> | null)[];
+	return idsOf(items.filter(isStatusOrNotes).map((u) => u?.nodeId));
+}
+
+const idsOf = (ids: unknown[]) =>
+	ids.filter((id): id is string => typeof id === "string");
+const isStatusOrNotes = (u: Record<string, unknown> | null) =>
+	u?.status !== undefined || u?.notes !== undefined;
+
+// The nodes the agent owns that are still open and that it wrote neither a status nor notes to.
+export const untouchedNodes = (
+	agentId: string,
+	owners: Record<string, string>,
+	nodes: HudNode[],
+	wrote: readonly string[],
+) =>
+	nodes.filter(
+		(n) =>
+			owners[n.id] === agentId &&
+			!CLOSED.has(n.status) &&
+			!wrote.includes(n.id),
+	);
+
+// The one note for a run that ended so: the agent, each node (at most DIGEST_ROWS), what to do.
+export function untouchedNote(
+	label: string,
+	agentId: string,
+	nodes: HudNode[],
+) {
+	const hidden = nodes.length - DIGEST_ROWS;
+	return [
+		`agent ${clipped(label)} (${idText(agentId)}) finished its run without a status or notes write to the node it owns:`,
+		...nodes
+			.slice(0, DIGEST_ROWS)
+			.map((n) => `- ${nodeText(n)}: ${idText(n.status)}`),
+		...(hidden > 0 ? [`- … and ${hidden} more`] : []),
+		"Check the node before trusting the agent's report.",
+	].join("\n");
+}
+
 export type Saved = {
 	agents: Record<string, HudAgent>;
 	owners: Record<string, string>;

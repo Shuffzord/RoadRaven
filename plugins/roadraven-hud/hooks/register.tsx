@@ -70,7 +70,10 @@ import {
 	uatNoteLine,
 	uatToast,
 	unknownNodeNote,
+	untouchedNodes,
+	untouchedNote,
 	withDecision,
+	writtenNodes,
 } from "./plan";
 import {
 	CONN,
@@ -149,6 +152,8 @@ const refreshing = atom({ ...S, key: "refreshing" } as const, "idle");
 // `filePath@revision` of the snapshot drawn; "" after a failed read, so the next answer is drawn.
 const seenRevision = atom({ ...S, key: "seenRevision" } as const, "");
 const motion = atom({ ...S, key: "motion" } as const, { still: false });
+// Each agent's current run (H4), from its spawn or resume.
+const runs = atom({ ...S, key: "runs" } as const, {});
 
 // --- RoadRaven and the session ---------------------------------------------------------------
 
@@ -637,6 +642,10 @@ async function onSpawned(
 	e: AgentSpawnInput,
 	agent: HudAgent,
 ) {
+	await update($, runs, (all) => ({
+		...all,
+		[agent.id]: { wrote: [], isReported: false },
+	}));
 	if (e.resume) return resumeAgent($, agent);
 	const marker = parseMarker(e.prompt);
 	await recordAgent($, withDecision(agent, marker));
@@ -658,6 +667,55 @@ async function finishAgent($: EngineInterface, id: string, tokens: number) {
 			: a;
 	});
 	await saveAttribution($);
+}
+
+// A sub-agent's status or notes write, kept on its current run.
+async function noteWrite($: EngineInterface, e: ToolCallInput) {
+	const agentId = e.agentId;
+	const ids = writtenNodes(e.tool, e as unknown as Record<string, unknown>);
+	if (!agentId || ids.length === 0) return;
+	await update($, runs, (all) => {
+		const run = all[agentId];
+		return run
+			? { ...all, [agentId]: { ...run, wrote: [...run.wrote, ...ids] } }
+			: all;
+	});
+}
+
+// A run that ends with an open node of the agent's untouched: the orchestrator is told once per run.
+// Nothing while RoadRaven isn't answering or the open roadmap is another project's (isConnected).
+async function tellUntouched($: EngineInterface, agentId: string) {
+	const left = await untouchedOf($, agentId);
+	if (left.length === 0 || !(await claimReport($, agentId))) return;
+	await tell($, untouchedNote(await labelOf($, agentId), agentId, left));
+}
+
+// The open nodes the agent's current run left untouched; none once reported, or while not connected.
+async function untouchedOf($: EngineInterface, agentId: string) {
+	const run = (await read($, runs))[agentId];
+	if (!run || run.isReported || !(await isConnected($))) return [];
+	return untouchedNodes(
+		agentId,
+		await read($, owners),
+		(await read($, snapshot)).nodes,
+		run.wrote,
+	);
+}
+
+// Marks the run reported in one update: false when it already was (a second turn.complete).
+async function claimReport($: EngineInterface, agentId: string) {
+	let isFirst = false;
+	await update($, runs, (all) => {
+		const run = all[agentId];
+		if (!run || run.isReported) return all;
+		isFirst = true;
+		return { ...all, [agentId]: { ...run, isReported: true } };
+	});
+	return isFirst;
+}
+
+async function labelOf($: EngineInterface, agentId: string) {
+	return (await read($, agents))[agentId]?.label ?? agentId;
 }
 
 async function noteActivity($: EngineInterface, e: ToolCallInput) {
@@ -1540,6 +1598,7 @@ export const register: Register = (on, options) => {
 		}
 		if (!RR_TOOL.test(e.tool)) return next(e);
 		const ran = await next(e);
+		await noteWrite($, e).catch(() => undefined);
 		await afterRoadRavenCall($, e, themeChoice).catch(() => undefined);
 		return ran;
 	});
@@ -1555,8 +1614,10 @@ export const register: Register = (on, options) => {
 
 	on("turn.complete", async ($, e, next) => {
 		const r = await next(e);
-		if (e.agentId)
+		if (e.agentId) {
 			await finishAgent($, e.agentId, tokensOf(e.usage)).catch(() => undefined);
+			await tellUntouched($, e.agentId).catch(() => undefined);
+		}
 		return r;
 	});
 

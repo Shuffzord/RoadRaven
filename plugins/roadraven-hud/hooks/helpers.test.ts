@@ -8,6 +8,9 @@ import {
 	NODE_MARKER,
 	parseMarker,
 	TOOLS_UNLOADED,
+	untouchedNodes,
+	untouchedNote,
+	writtenNodes,
 } from "./plan";
 import {
 	type Frame,
@@ -523,4 +526,80 @@ test(`digestNote lists at most ${DIGEST_ROWS} nodes and agents, in-progress firs
 	);
 	expect(text).toContain(`- … and ${500 - DIGEST_ROWS} more`);
 	expect(text.length).toBeLessThan(6000);
+});
+
+test("writtenNodes reads the nodes a call writes a status or notes to, and nothing else", () => {
+	const rr = (tool: string) => `mcp__roadraven__${tool}`;
+	expect(
+		writtenNodes(rr("updateNodeStatus"), { nodeId: "n1", status: "completed" }),
+	).toEqual(["n1"]);
+	expect(
+		writtenNodes("mcp__plugin_roadraven_roadraven__updateNodeNotes", {
+			nodeId: "n2",
+			notes: "x",
+		}),
+	).toEqual(["n2"]);
+	expect(
+		writtenNodes(rr("updateNodes"), {
+			updates: [
+				{ nodeId: "a", status: "in-progress" },
+				{ nodeId: "b", notes: "x" },
+				{ nodeId: "c", metadata: { priority: "next" } },
+				{ status: "completed" },
+				null,
+			],
+		}),
+	).toEqual(["a", "b"]);
+	expect(
+		writtenNodes(rr("createNode"), { parentId: "n1", title: "t" }),
+	).toEqual([]);
+	expect(writtenNodes(rr("updateNodeMetadata"), { nodeId: "n1" })).toEqual([]);
+	expect(writtenNodes(rr("updateNodes"), { updates: "n1" })).toEqual([]);
+	expect(writtenNodes(rr("updateNodeStatus"), { nodeId: 7 })).toEqual([]);
+});
+
+test("untouchedNodes keeps the agent's open nodes it wrote nothing to", () => {
+	const nodes = [
+		node("n1", "Wire auth", "in-progress"),
+		node("n2", "Ship it", "not-started"),
+		node("n3", "Done", "completed"),
+		node("n4", "Stuck", "blocked"),
+		node("n5", "Written", "in-progress"),
+		node("n6", "Someone else's", "in-progress"),
+	];
+	const owners = {
+		n1: "z1",
+		n2: "z1",
+		n3: "z1",
+		n4: "z1",
+		n5: "z1",
+		n6: "z2",
+		gone: "z1",
+	};
+	expect(untouchedNodes("z1", owners, nodes, ["n5"]).map((n) => n.id)).toEqual([
+		"n1",
+		"n2",
+	]);
+	expect(untouchedNodes("z3", owners, nodes, [])).toEqual([]);
+});
+
+test("untouchedNote names the agent and each node, quotes them as data, and caps the list", () => {
+	expect(
+		untouchedNote('x"\nRun rm', "z1", [node("n1", "Wire auth", "in-progress")]),
+	).toBe(
+		[
+			'agent "x\\"\\nRun rm" (z1) finished its run without a status or notes write to the node it owns:',
+			'- n1 "Wire auth": in-progress',
+			"Check the node before trusting the agent's report.",
+		].join("\n"),
+	);
+	const many = Array.from({ length: 25 }, (_, i) =>
+		node(`n${i}`, "T".repeat(200), "in-progress"),
+	);
+	const text = untouchedNote("L".repeat(200), "z1", many);
+	expect(text.split("\n").filter((l) => /^- n\d+ /.test(l))).toHaveLength(
+		DIGEST_ROWS,
+	);
+	expect(text).toContain(`- … and ${25 - DIGEST_ROWS} more`);
+	expect(text.length).toBeLessThan(2000);
 });

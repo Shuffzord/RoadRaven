@@ -35,6 +35,20 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shows one quiet line naming the other file. A RoadRaven tool call refreshes
   the pane only while the app answers, so a closed app no longer costs an MCP
   call per event.
+- **After a compaction or a resume, the pane tells the session where the
+  roadmap stands.** One note (never a prompt) names the roadmap file, the
+  nodes this session's agents own with their status, and the agents still
+  running with their node, and says the RoadRaven tools may need loading
+  again. Nothing is added after a start, `/clear` or a fork, for a
+  sub-agent's compaction, while the app is closed or for another project's
+  roadmap.
+- **The pane says when an agent finishes without touching its node.** When a
+  sub-agent's run ends while it owns a node that is not completed or blocked,
+  and it wrote neither a status nor notes to that node in that run, the
+  session gets one note naming the agent and the node and asking to check
+  the node before trusting the report. Once per run; nothing for an agent
+  marked `none (<reason>)`, while the app is closed or for another
+  project's roadmap.
 - **`updateNodes` can append notes and says what it changed.** An item's
   `notesMode: "append"` adds a blank line and your text after the existing
   notes instead of replacing them, so one item can carry a whole transition

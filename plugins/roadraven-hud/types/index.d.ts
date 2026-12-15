@@ -25,6 +25,10 @@ export type HudNode = {
 	total?: number;
 };
 
+// One run of an agent, from its spawn or resume: the nodes it wrote a status or notes to, and
+// whether the orchestrator was told it ended with its node untouched.
+export type HudRun = { wrote: string[]; isReported: boolean };
+
 // Read from Claude Code settings at session start: still under reduced motion or a screen reader.
 export type HudMotion = { still: boolean };
 
@@ -95,6 +99,7 @@ declare module "claude-code" {
 			refreshing: HudRefresh;
 			seenRevision: string;
 			motion: HudMotion;
+			runs: Record<string, HudRun>;
 		};
 	}
 }
