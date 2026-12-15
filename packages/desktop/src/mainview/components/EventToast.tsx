@@ -106,7 +106,7 @@ function renderSingleHeadline(
 const SINGLE_BODY: Record<ToastType, string | null> = {
 	malformed: "See event log for details.",
 	unknown_node: "Node id not found in the current roadmap.",
-	invalid_status: "Extend statusConfig in the schema to accept this status.",
+	invalid_status: "Use not-started, in-progress, completed or blocked.",
 	disconnect: null,
 	version_mismatch: "Update the RoadRaven plugin or the app.",
 	file_info: null,

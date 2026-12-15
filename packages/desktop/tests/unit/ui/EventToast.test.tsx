@@ -62,9 +62,7 @@ describe("EventToast (D-23, D-24)", () => {
 			screen.getByText("Unknown status 'pending' from claude-code."),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText(
-				"Extend statusConfig in the schema to accept this status.",
-			),
+			screen.getByText("Use not-started, in-progress, completed or blocked."),
 		).toBeInTheDocument();
 	});
 

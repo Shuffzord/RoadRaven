@@ -1,5 +1,8 @@
 import { Electroview } from "electrobun/view";
-import type { RoadmapNode } from "../../../../packages/core/src/schema";
+import {
+	NodeStatusSchema,
+	type RoadmapNode,
+} from "../../../../packages/core/src/schema";
 import type { RoadmapRPCType } from "../../../../shared/types";
 import { useRoadmapStore } from "./store/roadmapStore";
 
@@ -114,9 +117,11 @@ export async function pullEventApiStateOnMount(): Promise<void> {
 }
 
 /**
- * pushAllowlistFromStore — collect all node IDs and status IDs from the current
- * schema and send setNodeAllowlist to the Bun process. Called on mount and on
- * every dataKey / statusConfig change (RESEARCH §2.3 Pitfall 3, I-01 resolution).
+ * pushAllowlistFromStore — collect all node IDs from the current schema and send
+ * them with the built-in statuses to the Bun process. A status that is only in
+ * statusConfig is left out: a node that carries one cannot be saved. Called on
+ * mount and on every dataKey / statusConfig change (RESEARCH §2.3 Pitfall 3,
+ * I-01 resolution).
  *
  * Uses `schema.nodes` (NOT schema.rootNodes — verified 2026-04-23).
  */
@@ -131,7 +136,7 @@ export async function pushAllowlistFromStore(): Promise<void> {
 	};
 	schema.nodes.forEach(walk);
 
-	const statusIds = (schema.statusConfig ?? []).map((s) => s.id);
+	const statusIds = [...NodeStatusSchema.options];
 
 	try {
 		await electroview?.rpc?.request.setNodeAllowlist({ nodeIds, statusIds });

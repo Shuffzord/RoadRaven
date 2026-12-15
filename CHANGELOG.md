@@ -20,6 +20,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **MCP dev checkout** (Preferences › Integrations): point the installed MCP
   server at a local RoadRaven checkout's build, for every agent at once.
 
+### Fixed
+
+- **An event with a custom status no longer stops the roadmap from saving.**
+  The Event API accepted any status listed in the file's `statusConfig`, but
+  only the four built-in ones can be saved. It now refuses the others. A file
+  with no `statusConfig` accepts events again; it used to refuse them all.
+
 ## [0.9.2] - 2026-10-26
 
 ### Added
