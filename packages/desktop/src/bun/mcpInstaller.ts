@@ -20,7 +20,6 @@ import {
 	mkdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -370,7 +369,7 @@ export function writeClaudeConfig(
 	});
 	chmodSync(tmp, mode);
 	try {
-		renameSync(tmp, target);
+		renameModule.renameWithRetry(tmp, target);
 	} catch (e) {
 		// Windows refuses to rename over a read-only target.
 		rmSync(tmp, { force: true });

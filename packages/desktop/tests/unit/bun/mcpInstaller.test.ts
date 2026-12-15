@@ -217,6 +217,17 @@ describe("writeClaudeConfig (file mode + symlinks)", () => {
 		},
 	);
 
+	it("renames through renameWithRetry (Windows refuses EPERM while the old config is held)", () => {
+		const path = join(dir, ".claude.json");
+		writeFileSync(path, "{}");
+		const rename = vi.spyOn(renameModule, "renameWithRetry");
+
+		writeClaudeConfig(path, { a: 1 });
+
+		expect(rename).toHaveBeenCalledWith(`${path}.roadraven-tmp`, path);
+		rename.mockRestore();
+	});
+
 	posixOnly("keeps an existing 0600 file at 0600", () => {
 		const path = join(dir, ".claude.json");
 		writeFileSync(path, "{}", { mode: 0o600 });
