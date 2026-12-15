@@ -39,6 +39,7 @@ import type {
 } from "../../../../shared/types";
 import { APP_VERSION } from "./appVersion";
 import { runClaudeSteps } from "./claudeCli";
+import * as renameModule from "./renameSync";
 import { getUserDataDir, loadSettings } from "./settings";
 
 /** Key under `mcpServers` / `mcp` that RoadRaven owns. Only this key is ever touched. */
@@ -245,7 +246,7 @@ export function refreshInstalledMcpServer():
 	mkdirSync(dirname(dest), { recursive: true });
 	const tmp = `${dest}.roadraven-tmp`;
 	writeFileSync(tmp, wanted);
-	renameSync(tmp, dest);
+	renameModule.renameWithRetry(tmp, dest);
 	return existed ? "refreshed" : "installed";
 }
 

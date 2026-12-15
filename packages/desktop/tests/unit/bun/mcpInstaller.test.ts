@@ -50,6 +50,7 @@ import {
 	resolveBundledMcpServer,
 	writeClaudeConfig,
 } from "../../../src/bun/mcpInstaller";
+import * as renameModule from "../../../src/bun/renameSync";
 import { saveSettings } from "../../../src/bun/settings";
 
 // --- Pure merge logic (no filesystem) --------------------------------------
@@ -597,6 +598,19 @@ describe("installMcpIntegration (sandboxed)", () => {
 		);
 		expect(existsSync(`${installed}.roadraven-tmp`)).toBe(false);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
+	});
+
+	it("refreshInstalledMcpServer renames through renameWithRetry (Windows refuses EPERM while the old copy is held)", () => {
+		const installed = writeWizardCopy("// stale\n");
+		const rename = vi.spyOn(renameModule, "renameWithRetry");
+
+		refreshInstalledMcpServer();
+
+		expect(rename).toHaveBeenCalledWith(
+			`${installed}.roadraven-tmp`,
+			installed,
+		);
+		rename.mockRestore();
 	});
 
 	it("refreshInstalledMcpServer leaves a current wizard copy alone", () => {
