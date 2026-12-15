@@ -76,6 +76,26 @@ status.
 Pick up the first not-started node in the open roadmap, do the work, and keep its status current.
 ```
 
+The orchestrate skill writes several nodes at once with `updateNodes`: one all-or-nothing
+call of up to 100 items. An item can set `status`, `notes`, a `metadata` patch
+and a `git` link patch together. With `notesMode: "append"` the notes are
+added after the existing ones instead of replacing them. The answer carries the
+final `revision` and `results`, one `{ nodeId, changed }` per item. If an item
+fails, nothing is applied: the `batch_validation_failed` answer lists each
+failed item with `index`, `nodeId`, `code`, `field` and `value`.
+
+A node's branch and pull request live in its `git` field, `{ repo, branch, pr,
+head }`. `createNode` and `updateNodes` set it (a `null` value deletes that key,
+`git: null` removes the link; a value that does not fit is `invalid_git`),
+`getNode` and `findNodes` return it, and `findNodes` filters with `branch` and
+`hasPr`. Links kept in the older metadata keys `branch`, `pr`, `pr_url` and `head`
+are read as well.
+
+`getOpenFile` also returns `appVersion` and `supportedTools`. These options need
+app 0.9.3 or newer: `notesMode`, `git`, `branch` and `hasPr`. Against an older app
+the call is not sent and answers `version_mismatch`, saying which version is
+needed and which the app and the plugin run.
+
 Both skills find your project's test, lint and build commands from its README,
 package manifest or CI config, so they work in any language. If the app is
 not running they ask you once to start it, then fall back to a markdown

@@ -150,7 +150,10 @@ Registering the server gives Claude the tools but no reason to call them.
 `init` adds a short RoadRaven planning section to a `CLAUDE.md`. It asks
 whether to write to the current project's `./CLAUDE.md` or to
 `~/.claude/CLAUDE.md` (every project), and is safe to re-run: it replaces its
-own marked block and leaves the rest of the file untouched.
+own marked block and leaves the rest of the file untouched. The block tells
+the agent to use the roadmap only through the tools (never by editing the
+file), which status to set at each event, and to check `in-progress` nodes
+at session start.
 
 ```bash
 npx -y @roadraven/mcp@0.9.2 init

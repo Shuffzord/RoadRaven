@@ -14,11 +14,51 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has not updated the plugin. The app now installs that copy at startup even
   if the Setup Wizard never ran. Without the app, the plugin's server exits
   with a message saying to install it.
+- **`updateNodes` can append notes and says what it changed.** An item's
+  `notesMode: "append"` adds a blank line and your text after the existing
+  notes instead of replacing them, so one item can carry a whole transition
+  (status, metadata and a progress line). The answer now has `results`, one
+  entry per item: `{ nodeId, changed }` with the names of the fields that
+  changed (`status`, `notes`, `metadata.<key>`, `git.<key>`) or
+  `"unchanged"`. The revision advances once for the batch, and not at all when
+  nothing changed. A rejected batch now names `field` and `value` next to
+  `code` for each failed item.
+- **`getOpenFile` reports `appVersion` and `supportedTools`.** An app that
+  does not report them is older than 0.9.3. The plugin uses this to answer
+  `version_mismatch` (what is needed, which app and plugin versions are in
+  use) instead of acting on an app that would ignore `notesMode`, `git`,
+  `branch` or `hasPr`, or does not know `updateNodes` or `revealNode` at all.
+- **`mcp init` writes a fuller project section.** The block it adds to a
+  `CLAUDE.md` now says to use the roadmap only through the tools, never by
+  editing the file; sets the status at each event (work starts or is sent back,
+  pull request open, verified and merged, needs a decision); describes `uat`
+  children and the `RoadRaven node:` first line of a brief; and says what to
+  check at session start. Re-running `init` replaces the old block.
+- **The `orchestrate` and `work-node` skills are tighter.** Phases that can
+  run at the same time are siblings under a stage; the goal node's notes are
+  an overview for an agent with no earlier context. Two or more writes are one
+  `updateNodes` call. A node stays `in-progress` until verified and merged
+  (a `uat` child, only when a human must look, holds the human's part);
+  every brief starts with `RoadRaven node: <id>` or `none (<reason>)`; an
+  agent given a phase node leaves it `in-progress` for the orchestrator;
+  after an interruption, `findNodes` for `in-progress` nodes comes first.
+  What to do when the app does not answer moved to one shared page.
 
 ### Added
 
 - **MCP dev checkout** (Preferences › Integrations): point the installed MCP
   server at a local RoadRaven checkout's build, for every agent at once.
+- **A node can link to its branch and pull request.** The new `git` field is
+  `{ repo, branch, pr, head }` (`repo` as `owner/name`, only when it is not the
+  roadmap's own repository; `head` is the commit a reviewer last verified, 7-40
+  hex characters). `createNode` and `updateNodes` take a `git` patch (a
+  `null` value deletes that key, `git: null` removes the link), `getNode` and
+  `findNodes` return it, and `findNodes` filters by `branch` and `hasPr`. A
+  value that does not fit fails with `invalid_git`, naming `field` and
+  `value`. Roadmaps that kept the link in the metadata keys `branch`, `pr`,
+  `pr_url` and `head` are read as if migrated, and a write that sets `git`
+  removes those keys.
+- **A side panel link section and a chip on the card** show the link.
 
 ### Fixed
 

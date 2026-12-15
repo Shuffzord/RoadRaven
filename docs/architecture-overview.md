@@ -241,12 +241,13 @@ Roadmap JSON files are validated at load time using Zod v4 schemas in `packages/
 
 ```typescript
 export const RoadmapNodeSchema = z.object({
-  id: z.string().uuid(),
+  id: NodeIdSchema,                   // UUID or caller-supplied slug
   title: z.string().min(1),
   status: NodeStatusSchema,          // "not-started" | "in-progress" | "completed" | "blocked"
   type: z.string().optional(),
   notes: z.string().optional(),       // Markdown content
   metadata: z.record(z.string(), z.unknown()).optional(),
+  git: GitLinkSchema.optional(),      // branch / pull request link
   $ref: z.string().optional(),        // Reference to external JSON file
   get children() {
     return z.array(RoadmapNodeSchema).optional();
@@ -262,6 +263,8 @@ export const RoadmapSchemaSchema = z.object({
   nodes: z.array(RoadmapNodeSchema),
 });
 ```
+
+`git` links a node to its work in git: `{ repo?, branch?, pr?, head?, auto? }`. `repo` is `owner/name` and only set when it is not the roadmap's own repository, `branch` has no whitespace, `pr` is a positive integer, `head` is a 7-40 character hex commit (the one a reviewer last verified, not the pull request's head), and `auto` records the last status change made by GitHub sync (written by sync, not by agents). Files from before the field kept the link in the metadata keys `branch`, `pr`, `pr_url` and `head`: `readGitLink` in `packages/core/src/gitLink.ts` reads `node.git` first and those keys otherwise, and a write through the agent tools that sets `git` removes the legacy keys.
 
 TypeScript types are inferred from the schemas (`z.infer<typeof ...>`) and re-exported through `shared/types.ts`, keeping the JSON format, validation, and types always in sync. On validation failure, the `loadFile` handler returns both the raw parsed data (for partial rendering) and the error array (for display in SchemaErrorPanel), so a file with minor violations can still be viewed.
 
