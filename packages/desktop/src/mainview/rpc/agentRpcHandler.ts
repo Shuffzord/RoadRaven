@@ -246,18 +246,57 @@ function buildAncestorIds(
 	};
 }
 
+// The tools the dispatcher below has a case for; getOpenFile reports them.
+const SUPPORTED_TOOLS = [
+	"getRoadmap",
+	"getNode",
+	"findNodes",
+	"getStatusConfig",
+	"getTypeConfig",
+	"getOpenFile",
+	"createNode",
+	"createRoadmap",
+	"renameNode",
+	"updateNodeStatus",
+	"updateNodeType",
+	"updateNodeNotes",
+	"updateNodeMetadata",
+	"updateNodes",
+	"moveNode",
+	"deleteNode",
+	"saveFile",
+	"saveFileAs",
+	"openFile",
+	"cameraFitView",
+	"revealNode",
+];
+
+/**
+ * v0.7 Phase 4: mode "append" joins existing notes + blank line + new text;
+ * empty/absent existing notes fall through to a plain set.
+ */
+function nextNotes(
+	existing: string | undefined,
+	notes: string,
+	mode: unknown,
+): string {
+	return mode === "append" && existing ? `${existing}\n\n${notes}` : notes;
+}
+
 type BatchUpdateItem = {
 	nodeId: string;
 	status?: string;
 	notes?: string;
+	notesMode?: "replace" | "append";
 	metadata?: Record<string, unknown | null>;
 };
 
 /**
  * v0.7 Phase 2 — atomic batch write (`updateNodes`). Validates EVERY item
  * first (all-or-nothing: any failure rejects the whole batch with a per-item
- * `{index, nodeId, code}` report and NOTHING is applied), then applies via ONE
- * store action so revision and statusTick each bump exactly once per batch.
+ * `{index, nodeId, code, field, value}` report and NOTHING is applied), then
+ * applies via ONE store action so revision and statusTick each bump at most once
+ * per batch. Items on one node compose in order.
  */
 function handleUpdateNodesBatch(
 	args: Record<string, unknown>,
@@ -266,8 +305,15 @@ function handleUpdateNodesBatch(
 	eventLog: LogStoreState,
 ): AgentResult {
 	const updates = args.updates as BatchUpdateItem[];
-	const failures: Array<{ index: number; nodeId: string; code: string }> = [];
-	const stagedMetadata = new Map<string, Record<string, unknown>>();
+	const failures: Array<{
+		index: number;
+		nodeId: string;
+		code: string;
+		field: string;
+		value: unknown;
+	}> = [];
+	// What earlier items in the batch leave a node's notes and metadata at.
+	const staged = new Map<string, Pick<RoadmapNode, "notes" | "metadata">>();
 	const resolved: Array<{
 		nodeId: string;
 		status?: string;
@@ -277,29 +323,41 @@ function handleUpdateNodesBatch(
 	updates.forEach((u, index) => {
 		const node = store.nodeIndex.get(u.nodeId);
 		if (!node) {
-			failures.push({ index, nodeId: u.nodeId, code: "node_not_found" });
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "node_not_found",
+				field: "nodeId",
+				value: u.nodeId,
+			});
 			return;
 		}
 		if (
 			u.status !== undefined &&
 			!NodeStatusSchema.safeParse(u.status).success
 		) {
-			failures.push({ index, nodeId: u.nodeId, code: "invalid_status" });
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "invalid_status",
+				field: "status",
+				value: u.status,
+			});
 		}
+		const current = staged.get(u.nodeId) ?? node;
+		const notes =
+			u.notes === undefined
+				? undefined
+				: nextNotes(current.notes, u.notes, u.notesMode);
 		const metadata =
 			u.metadata === undefined
 				? undefined
-				: mergeMetadataPatch(
-						stagedMetadata.get(u.nodeId) ?? node.metadata,
-						u.metadata,
-					);
-		if (metadata !== undefined) stagedMetadata.set(u.nodeId, metadata);
-		resolved.push({
-			nodeId: u.nodeId,
-			status: u.status,
-			notes: u.notes,
-			metadata,
+				: mergeMetadataPatch(current.metadata, u.metadata);
+		staged.set(u.nodeId, {
+			notes: notes ?? current.notes,
+			metadata: metadata ?? current.metadata,
 		});
+		resolved.push({ nodeId: u.nodeId, status: u.status, notes, metadata });
 	});
 	if (failures.length > 0) {
 		return {
@@ -310,7 +368,7 @@ function handleUpdateNodesBatch(
 			data: { failures },
 		};
 	}
-	quiet(() => store.updateNodesBatch(resolved));
+	const changed = quiet(() => store.updateNodesBatch(resolved));
 	// Live pulse for every touched node in ONE setState — recordAgentLive/
 	// recordLiveSource bumps statusTick per call, which would break the
 	// "statusTick bumps once per batch" contract (updateNodesBatch already
@@ -341,6 +399,10 @@ function handleUpdateNodesBatch(
 			// Final revision AFTER the single batch bump — agents chain the next
 			// expectedRevision from here without a re-read.
 			revision: roadmapStore.getState().agentRevision,
+			results: resolved.map(({ nodeId }, i) => ({
+				nodeId,
+				changed: changed[i].length > 0 ? changed[i] : "unchanged",
+			})),
 		},
 	};
 }
@@ -512,7 +574,8 @@ export async function handleAgentRequest(
 			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
 			return { ok: true, data: { typeConfig: schema!.typeConfig ?? [] } };
 
-		case "getOpenFile":
+		case "getOpenFile": {
+			const { APP_VERSION } = await import("../lib/appVersion");
 			return {
 				ok: true,
 				data: {
@@ -520,8 +583,12 @@ export async function handleAgentRequest(
 					isUntitled: store.isUntitled,
 					title: schema?.title ?? null,
 					nodeCount: store.nodeIndex.size,
+					// v0.9.3: the plugin reads a missing appVersion as "app older than 0.9.3".
+					appVersion: APP_VERSION,
+					supportedTools: SUPPORTED_TOOLS,
 				},
 			};
+		}
 
 		// -------- CREATE TOOLS --------
 		case "createNode": {
@@ -713,12 +780,11 @@ export async function handleAgentRequest(
 					code: "node_not_found",
 				};
 			}
-			const notes = args.notes as string;
-			// v0.7 Phase 4: mode "append" joins existing notes + blank line + new
-			// text; empty/absent existing notes fall through to a plain set.
-			const existing = store.nodeIndex.get(nodeId)?.notes;
-			const next =
-				args.mode === "append" && existing ? `${existing}\n\n${notes}` : notes;
+			const next = nextNotes(
+				store.nodeIndex.get(nodeId)?.notes,
+				args.notes as string,
+				args.mode,
+			);
 			quiet(() => store.updateNodeNotes(nodeId, next));
 			recordAgentLive(nodeId, args, store);
 			appendAgentDrawerEvent("updateNodeNotes", nodeId, args, store, eventLog);

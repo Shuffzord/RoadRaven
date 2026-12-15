@@ -746,14 +746,16 @@ test("↗ against an app without revealNode says to update the app", async ($, o
 	const answer = { current: answerOk };
 	const r = rig(on, answer);
 	const ui = await markAndSend($, []);
-	answer.current = (c) =>
-		c.tool === "revealNode"
-			? new Error(
-					"Error (unknown_tool): Unknown agent tool: 'revealNode'. Update the plugin to a version that matches the app.",
-				)
-			: answerOk(c);
-	await ui.press({ key: "goto-n1" });
-	expect(r.toasts.at(-1)).toMatch(/update the RoadRaven app/);
+	for (const text of [
+		"Error (unknown_tool): Unknown agent tool: 'revealNode'. Update the plugin to a version that matches the app.",
+		"Error (version_mismatch): revealNode needs app >= 0.9.0; app is older than 0.9.3, plugin is 0.9.3.",
+	]) {
+		answer.current = (c) =>
+			c.tool === "revealNode" ? new Error(text) : answerOk(c);
+		await ui.press({ key: "goto-n1" });
+		expect(r.toasts.at(-1)).toMatch(/Go to app needs a newer app/);
+		r.toasts.length = 0;
+	}
 });
 
 test("Next marks a not-started node next and tells the session", async ($, on) => {

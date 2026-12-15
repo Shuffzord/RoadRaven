@@ -395,6 +395,18 @@ describe("agentRequestHandler — input validation (WR-01)", () => {
 		}
 	});
 
+	it("updateNodes keeps notesMode for the renderer and rejects an unknown mode", () => {
+		const check = (notesMode: string) =>
+			validateToolInput("updateNodes", {
+				updates: [{ nodeId: "a", notes: "n", notesMode }],
+			});
+		expect(check("append")).toEqual({
+			ok: true,
+			data: { updates: [{ nodeId: "a", notes: "n", notesMode: "append" }] },
+		});
+		expect(check("prepend").ok).toBe(false);
+	});
+
 	// WR-01 forward-compat: tools not in the schema registry pass through
 	// (lets new plugin versions ship tools the desktop hasn't seen yet —
 	// the renderer returns unknown_tool for genuinely unknown methods).

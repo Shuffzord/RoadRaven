@@ -162,11 +162,35 @@ function makeNewNode(
 	};
 }
 
+/** Whether two JSON values are equal; object key order does not matter. */
+function sameValue(a: unknown, b: unknown): boolean {
+	if (a === b) return true;
+	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+	if (Array.isArray(a) !== Array.isArray(b)) return false;
+	const other = b as Record<string, unknown>;
+	const entries = Object.entries(a);
+	return (
+		entries.length === Object.keys(b).length &&
+		entries.every(([k, v]) => k in other && sameValue(v, other[k]))
+	);
+}
+
+/** The keys whose values differ between two metadata objects, as `metadata.<key>`. */
+function changedMetadata(
+	before: Record<string, unknown> = {},
+	after: Record<string, unknown> = {},
+): string[] {
+	return Object.keys({ ...before, ...after })
+		.filter((key) => !sameValue(before[key], after[key]))
+		.map((key) => `metadata.${key}`);
+}
+
 /**
  * v0.7 Phase 2 (batch updateNodes): apply one batch item to a node IN PLACE.
  * Mirrors the single-item updateNodeStatus/Notes/Metadata mutations, including
  * their no-op short-circuits and updatedAt rules (status changes do not touch
- * updatedAt; notes/metadata do). Returns true when anything actually changed.
+ * updatedAt; notes/metadata do). Returns the names of the fields that actually
+ * changed; metadata is compared by value.
  */
 function applyNodePatchInPlace(
 	node: RoadmapNode,
@@ -176,21 +200,24 @@ function applyNodePatchInPlace(
 		metadata?: Record<string, unknown>;
 	},
 	now: string,
-): boolean {
-	let changed = false;
+): string[] {
+	const changed: string[] = [];
 	if (patch.status !== undefined && node.status !== patch.status) {
 		node.status = patch.status as RoadmapNode["status"];
-		changed = true;
+		changed.push("status");
 	}
 	if (patch.notes !== undefined && node.notes !== patch.notes) {
 		node.notes = patch.notes;
 		node.updatedAt = now;
-		changed = true;
+		changed.push("notes");
 	}
-	if (patch.metadata !== undefined && node.metadata !== patch.metadata) {
-		node.metadata = patch.metadata;
-		node.updatedAt = now;
-		changed = true;
+	if (patch.metadata !== undefined) {
+		const keys = changedMetadata(node.metadata, patch.metadata);
+		if (keys.length > 0) {
+			node.metadata = patch.metadata;
+			node.updatedAt = now;
+			changed.push(...keys);
+		}
 	}
 	return changed;
 }
@@ -494,7 +521,8 @@ interface RoadmapState {
 	 *  pre-validated by the caller (agentRpcHandler batch gate); unknown nodeIds
 	 *  are skipped defensively. `metadata` is the FINAL object per node (D-04
 	 *  patch-merge happens in the caller). Keeps the D-02 no-clone contract:
-	 *  in-place mutation, no treeData ref change, no dataKey bump. */
+	 *  in-place mutation, no treeData ref change, no dataKey bump. Returns the
+	 *  changed field names of each item, in input order. */
 	updateNodesBatch: (
 		updates: Array<{
 			nodeId: string;
@@ -502,7 +530,7 @@ interface RoadmapState {
 			notes?: string;
 			metadata?: Record<string, unknown>;
 		}>,
-	) => void;
+	) => string[][];
 	setSelectedNode: (id: string | null) => void;
 	setFocusedNode: (id: string | null) => void;
 	setLayout: (orientation: "TB" | "LR") => void;
@@ -1231,18 +1259,19 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		updateNodesBatch: (updates) => {
 			const nodeIndex = get().nodeIndex;
 			const now = new Date().toISOString();
-			let changed = false;
-			for (const u of updates) {
+			const changed = updates.map((u) => {
 				const node = nodeIndex.get(u.nodeId);
-				if (node) changed = applyNodePatchInPlace(node, u, now) || changed;
-			}
+				return node ? applyNodePatchInPlace(node, u, now) : [];
+			});
 			// Mirror the single-item no-op short-circuits: an all-no-op batch
 			// leaves revision/statusTick untouched.
-			if (!changed) return;
-			set({
-				statusTick: get().statusTick + 1,
-				...advanceRevisions(),
-			});
+			if (changed.some((fields) => fields.length > 0)) {
+				set({
+					statusTick: get().statusTick + 1,
+					...advanceRevisions(),
+				});
+			}
+			return changed;
 		},
 
 		setSelectedNode: (id) => {

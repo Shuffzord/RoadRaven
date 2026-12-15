@@ -133,6 +133,8 @@ const UpdateNodesInputSchema = z.object({
 					nodeId: IdString,
 					status: NodeStatusSchema.optional(),
 					notes: z.string().optional(),
+					// v0.9.3: how `notes` lands, as updateNodeNotes' `mode`.
+					notesMode: z.enum(["replace", "append"]).optional(),
 					metadata: z.record(z.string(), z.unknown().nullable()).optional(),
 				})
 				.refine(

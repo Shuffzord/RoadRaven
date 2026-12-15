@@ -158,7 +158,13 @@ export const UpdateNodesInputSchema = z.object({
 					notes: z
 						.string()
 						.optional()
-						.describe("Replacement notes string (markdown)"),
+						.describe("Notes string (markdown), applied as notesMode says"),
+					notesMode: z
+						.enum(["replace", "append"])
+						.optional()
+						.describe(
+							'"replace" (default) overwrites the node\'s notes; "append" adds a blank line then your text after the existing notes. Needs app 0.9.3 or newer.',
+						),
 					metadata: z
 						.record(z.string(), z.unknown().nullable())
 						.optional()

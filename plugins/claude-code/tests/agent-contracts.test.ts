@@ -13,7 +13,7 @@ import {
 } from "../src/tools/schemas";
 
 describe("AgentErrorCode enum (RESEARCH §9 / D-11/D-12/D-13 + WR-01/WR-04)", () => {
-	it("contains exactly 19 codes: 13 originals + invalid_input (WR-01) + autosave_timeout (WR-04) + stale_write (v0.7 CONC-01) + batch_validation_failed (v0.7 Phase 2) + duplicate_id (v0.7 Phase 4) + result_too_large (v0.9.2)", () => {
+	it("contains exactly 20 codes: 13 originals + invalid_input (WR-01) + autosave_timeout (WR-04) + stale_write (v0.7 CONC-01) + batch_validation_failed (v0.7 Phase 2) + duplicate_id (v0.7 Phase 4) + result_too_large (v0.9.2) + version_mismatch (v0.9.3)", () => {
 		const expected = new Set<AgentErrorCode>([
 			"app_not_running",
 			"no_file_loaded",
@@ -34,9 +34,10 @@ describe("AgentErrorCode enum (RESEARCH §9 / D-11/D-12/D-13 + WR-01/WR-04)", ()
 			"batch_validation_failed",
 			"duplicate_id",
 			"result_too_large",
+			"version_mismatch",
 		] as const);
 		expect(new Set(AGENT_ERROR_CODES)).toEqual(expected);
-		expect(AGENT_ERROR_CODES.length).toBe(19);
+		expect(AGENT_ERROR_CODES.length).toBe(20);
 	});
 });
 
@@ -108,6 +109,19 @@ describe("agent mutation status schemas", () => {
 				updates: [{ nodeId: "node", status: "custom" }],
 			}).success,
 		).toBe(false);
+	});
+});
+
+describe("UpdateNodesInputSchema notesMode", () => {
+	it("is replace, append or omitted, and is kept", () => {
+		const parse = (notesMode?: string) =>
+			UpdateNodesInputSchema.safeParse({
+				updates: [{ nodeId: "a", notes: "n", notesMode }],
+			});
+		expect(parse().success).toBe(true);
+		expect(parse("replace").success).toBe(true);
+		expect(parse("append").data?.updates[0]?.notesMode).toBe("append");
+		expect(parse("prepend").success).toBe(false);
 	});
 });
 

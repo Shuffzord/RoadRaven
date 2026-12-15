@@ -138,8 +138,20 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		};
 		expect(err.code).toBe("batch_validation_failed");
 		expect(err.data?.failures).toEqual([
-			{ index: 1, nodeId: "no-such-node", code: "node_not_found" },
-			{ index: 2, nodeId: childId(2), code: "invalid_status" },
+			{
+				index: 1,
+				nodeId: "no-such-node",
+				code: "node_not_found",
+				field: "nodeId",
+				value: "no-such-node",
+			},
+			{
+				index: 2,
+				nodeId: childId(2),
+				code: "invalid_status",
+				field: "status",
+				value: "not-a-status",
+			},
 		]);
 		// NOTHING applied — even the valid item 0 — and no revision bump
 		const idx = useRoadmapStore.getState().nodeIndex;

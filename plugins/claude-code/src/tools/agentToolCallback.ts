@@ -15,6 +15,7 @@
 // rejected through wsClient.request's `pending` map carry the structured code/hint already
 // (see plugins/claude-code/src/wsClient.ts Plan 06-02), so they take the formatting path.
 import { APP_NOT_RUNNING_MESSAGE, readSentinel } from "../sentinel";
+import { PACKAGE_VERSION } from "../version";
 import type { AgentErrorCode } from "./errors";
 import { type RoadmapResult, shapeRoadmap } from "./shapeTree";
 
@@ -106,6 +107,67 @@ function tooLarge(
 	});
 }
 
+// The first app release with each tool added after v0.5.0, the first release.
+const MIN_APP_VERSION: Record<string, string> = {
+	updateNodes: "0.8.0",
+	revealNode: "0.9.0",
+};
+// The first app release that names its version in getOpenFile and that knows
+// updateNodes' notesMode. An older app cannot say how old it is.
+const SELF_DESCRIBING_SINCE = "0.9.3";
+
+async function readAppVersion(
+	wsClient: WsClientLike,
+): Promise<string | undefined> {
+	const open = (await wsClient.request("getOpenFile", {})) as
+		| { appVersion?: string }
+		| undefined;
+	return open?.appVersion;
+}
+
+function versionMismatch(
+	what: string,
+	min: string,
+	appVersion: string | undefined,
+	hint: string,
+) {
+	const app = appVersion ?? `older than ${SELF_DESCRIBING_SINCE}`;
+	const message = `${what} needs app >= ${min}; app is ${app}, plugin is ${PACKAGE_VERSION}.`;
+	return Object.assign(new Error(message), {
+		code: "version_mismatch" satisfies AgentErrorCode,
+		hint,
+	});
+}
+
+type RequestError = {
+	code?: string;
+	hint?: string;
+	message?: string;
+	data?: unknown;
+};
+
+// An app's unknown_tool as a version_mismatch. It stays unknown_tool when no
+// minimum is known for the tool or the app does not answer.
+async function explainUnknownTool(
+	method: string,
+	wsClient: WsClientLike,
+	e: RequestError,
+): Promise<RequestError> {
+	const min = MIN_APP_VERSION[method];
+	if (e.code !== "unknown_tool" || !min) return e;
+	try {
+		const appVersion = await readAppVersion(wsClient);
+		return versionMismatch(
+			method,
+			min,
+			appVersion,
+			"Update the RoadRaven app.",
+		);
+	} catch {
+		return e;
+	}
+}
+
 // `shape` reshapes a successful result before it is serialised (compact JSON,
 // to keep tool results small); errors never reach it. The size guard runs on
 // the serialised, shaped text.
@@ -125,12 +187,7 @@ export function agentToolCallback(
 				}
 			);
 		} catch (err: unknown) {
-			const e = err as {
-				code?: string;
-				hint?: string;
-				message?: string;
-				data?: unknown;
-			};
+			const e = await explainUnknownTool(method, wsClient, err as RequestError);
 
 			// Structured-error path: error came from the Bun handler with a known code
 			// from AGENT_ERROR_CODES — format per RESEARCH §9 and return.
@@ -159,6 +216,30 @@ export function agentToolCallback(
 			};
 		}
 	};
+}
+
+// updateNodes: an app from before notesMode drops the unknown key and would
+// REPLACE the notes an agent meant to append to. So a batch with an append is
+// sent only to an app that names its version; the number itself is not compared,
+// as a dev build may still carry the previous one.
+export function updateNodesCallback(wsClient: WsClientLike) {
+	return agentToolCallback("updateNodes", {
+		async request(method, params) {
+			const updates = params.updates as { notesMode?: string }[] | undefined;
+			if (
+				updates?.some((u) => u.notesMode === "append") &&
+				(await readAppVersion(wsClient)) === undefined
+			) {
+				throw versionMismatch(
+					'updateNodes with notesMode "append"',
+					SELF_DESCRIBING_SINCE,
+					undefined,
+					"Nothing was sent. Update the RoadRaven app, or leave the notes out of the batch.",
+				);
+			}
+			return wsClient.request(method, params);
+		},
+	});
 }
 
 type NoteNode = {

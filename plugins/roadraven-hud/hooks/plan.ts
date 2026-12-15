@@ -94,10 +94,15 @@ export const mergeOwners = (
 export const inTree = (all: Record<string, string>, ids: Set<string>) =>
 	Object.fromEntries(Object.entries(all).filter(([id]) => ids.has(id)));
 
+const APP_TOO_OLD: ReadonlySet<string | undefined> = new Set([
+	"unknown_tool",
+	"version_mismatch",
+]);
+
 // Why Go to app did nothing, in words: an app or a plugin from before revealNode says so.
 // A plugin's server without the tool answers "no connected MCP tool" while the polls work.
 export function revealFailure(detail: string, isOnline: boolean) {
-	if (codeOf(detail) === "unknown_tool")
+	if (APP_TOO_OLD.has(codeOf(detail)))
 		return "RoadRaven · Go to app needs a newer app: update the RoadRaven app";
 	if (isOnline && connKind(detail) === "connecting")
 		return "RoadRaven · Go to app needs a newer plugin: update the RoadRaven plugin";

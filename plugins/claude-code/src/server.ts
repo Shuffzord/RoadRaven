@@ -8,6 +8,7 @@ import {
 	agentToolCallback,
 	findNodesCallback,
 	getRoadmapCallback,
+	updateNodesCallback,
 } from "./tools/agentToolCallback";
 import {
 	CreateNodeInputSchema,
@@ -179,7 +180,7 @@ server.registerTool(
 	{
 		title: "Get the currently open RoadRaven file",
 		description:
-			"Return filePath (or null if untitled), isUntitled flag, document title, and total nodeCount. Works even when no file is loaded — returns null filePath and isUntitled=false.",
+			"Return filePath (or null if untitled), isUntitled flag, document title, total nodeCount, appVersion and supportedTools (the tools the running app handles; both are missing on an app older than 0.9.3). Works even when no file is loaded — returns null filePath and isUntitled=false.",
 		inputSchema: z.object({}),
 	},
 	agentToolCallback("getOpenFile", wsClient),
@@ -259,10 +260,10 @@ server.registerTool(
 	{
 		title: "Batch-update RoadRaven nodes atomically",
 		description:
-			"Apply up to 100 node updates (status, notes, metadata patch) in ONE atomic call — the roadmap revision advances exactly once for the whole batch and the response returns the final `revision` so you can chain further writes without re-reading. All-or-nothing: every item is validated first (node exists, status id in statusConfig); any failure returns batch_validation_failed with per-item {index, nodeId, code} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.",
+			'Apply up to 100 node updates (status, notes, metadata patch) in ONE atomic call — the roadmap revision advances at most once for the whole batch (not at all when nothing changed) and the response returns the final `revision` so you can chain further writes without re-reading, plus `results`: per item { nodeId, changed } with the changed field names (status, notes, metadata.<key>) or "unchanged". notesMode "append" adds to the notes instead of replacing them, so one item can carry a whole transition: status, metadata and a progress line. All-or-nothing: every item is validated first (node exists, core status); any failure returns batch_validation_failed with per-item {index, nodeId, code, field, value} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.',
 		inputSchema: UpdateNodesInputSchema,
 	},
-	agentToolCallback("updateNodes", wsClient),
+	updateNodesCallback(wsClient),
 );
 
 server.registerTool(
