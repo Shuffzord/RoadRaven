@@ -16,7 +16,7 @@ The HUD runs inside Claude Code and talks only to the RoadRaven desktop app on y
 
 | Tool | When |
 |---|---|
-| `getRoadmap` (with `omitNotes` and `hideCompleted`) | every few seconds while RoadRaven is running (30 s while it is unreachable), and before Send, Run and Next |
+| `getRoadmap` (with `omitNotes` and `hideCompleted`) | every few seconds while RoadRaven is running (30 s while it is unreachable), before Send, Run and Next, and after a RoadRaven tool call while RoadRaven answers with this project's roadmap |
 | `findNodes` (`type: "uat"`, one `status` at a time) | when the roadmap changes, to show the notes of the in-progress and blocked UAT items |
 | `getNode` | when you first press Run on a node, to show its notes in the confirmation; when an agent's brief names a node the last poll didn't have, to check it exists |
 | `updateNodes` | when you press Send (UAT statuses) or Next (sets `metadata.priority`) |
@@ -47,7 +47,7 @@ Work the RoadRaven roadmap node "<title>" (nodeId <id>). This is a one-off task 
 
 **Hooks, and what they change.** One hook can change what Claude Code draws, and only when you switch it on; every other hook passes its event on unchanged with `next(e)`:
 - `ui.render` on `Spinner` (off by default): with the `spinner` option set to `raven` and RoadRaven connected, rewrites the spinner's props, never its whole line, so Claude Code still draws its own frames, elapsed time and tokens. The spinner word becomes a fixed raven verb for the turn's mode (Scouting, Circling, Perching, Gathering, Foraging), and ` · RR ▸ <title>` is appended to the spinner's existing suffix (` · RR` when no node is in progress; a title over 32 characters is cut with `…`). With `classic` (the default), or while RoadRaven is unreachable, the spinner is exactly Claude Code's own.
-- `tool.call`: notes which RoadRaven node a sub-agent works on and the tool it is calling, to show "current action". The orchestrator setting a status on a node a running agent owns leaves that agent the owner.
+- `tool.call`: notes which RoadRaven node a sub-agent works on and the tool it is calling, to show "current action". The orchestrator setting a status on a node a running agent owns leaves that agent the owner. After a RoadRaven tool call it refreshes the pane only while RoadRaven answers with this project's roadmap; otherwise the poll, with its back-off, decides when to ask again.
 - `agent.spawn`: records the started agent's name, type, model and effort for the pane, and reads the brief's node marker (below) to put the agent on its node. A resumed agent keeps the node it had.
 - `turn.complete`: records an agent's token use when it finishes.
 
@@ -93,7 +93,13 @@ RoadRaven node: none (<reason>)
 | `RoadRaven node: none (<reason>)` | A quiet line "no node by decision: N" with each agent's reason, not the warning |
 | no marker | As before: under "AGENTS WITHOUT A NODE" until the agent sets a node's status |
 
-The first line that starts with `RoadRaven node:` counts. The hooks never guess a node from titles or paths. While RoadRaven isn't answering, the marker is ignored and nothing is called.
+The first line that starts with `RoadRaven node:` counts. The hooks never guess a node from titles or paths. While RoadRaven isn't answering, or the open roadmap is another project's, the marker is ignored and nothing is called.
+
+## Another project's roadmap
+
+The open roadmap is this session's when the roadmap file's folder is the session's project folder or a folder above it: `C:\Work\RoadRaven\v.0.3.json` belongs to a session in `C:\Work\RoadRaven` or `C:\Work\RoadRaven\plugins`, not to one in `C:\Work\Road` or `C:\Work`. Windows paths compare without regard to case.
+
+With another project's roadmap open, the pane doesn't open by itself; `/roadraven` opens it on one quiet line naming that file, with none of its nodes. The hooks leave it alone: no agent is put on a node, no note goes to the session, no call is made per event, and nothing is saved under that file. The poll keeps asking, so opening this project's roadmap brings the pane back. An untitled roadmap has no folder and counts as this session's.
 
 ## UAT convention
 

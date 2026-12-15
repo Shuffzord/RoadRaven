@@ -1,7 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import { BAR_CELLS, barGlyphs, eased, progressText } from "./bar";
-import { NODE_MARKER, parseMarker } from "./plan";
+import { isInScope, NODE_MARKER, parseMarker } from "./plan";
 import {
 	type Frame,
 	frameAt,
@@ -381,4 +381,45 @@ test("parseMarker takes the first marker line, and an id that cannot be a node i
 	expect(parseMarker(`${NODE_MARKER} two words`)).toBeUndefined();
 	expect(parseMarker(`${NODE_MARKER}`)).toBeUndefined();
 	expect(parseMarker(`${NODE_MARKER} ${"x".repeat(65)}`)).toBeUndefined();
+});
+
+test("isInScope: the roadmap's folder is the session's directory or an ancestor of it", () => {
+	// Windows: drive-letter and path case, either separator, trailing separators.
+	expect(
+		isInScope("C:\\Work\\RoadRaven\\v.0.3.json", "C:\\Work\\RoadRaven"),
+	).toBe(true);
+	expect(
+		isInScope("c:\\work\\roadraven\\v.0.3.json", "C:\\Work\\RoadRaven\\"),
+	).toBe(true);
+	expect(
+		isInScope(
+			"C:/Work/RoadRaven/v.0.3.json",
+			"C:\\Work\\RoadRaven\\plugins\\roadraven-hud",
+		),
+	).toBe(true);
+	expect(isInScope("C:\\Work\\plans\\all.json", "C:\\Work\\RoadRaven")).toBe(
+		false,
+	);
+	expect(
+		isInScope("C:\\Work\\RoadRaven\\docs\\plan.json", "C:\\Work\\RoadRaven"),
+	).toBe(false);
+	expect(isInScope("C:\\Work\\plan.json", "C:\\Work\\RoadRaven")).toBe(true);
+	expect(
+		isInScope("D:\\Work\\RoadRaven\\plan.json", "C:\\Work\\RoadRaven"),
+	).toBe(false);
+	// A sibling whose name is a prefix is another project.
+	expect(isInScope("C:\\Work\\Road\\plan.json", "C:\\Work\\RoadRaven")).toBe(
+		false,
+	);
+	expect(isInScope("C:\\Work\\RoadRaven\\plan.json", "C:\\Work\\Road")).toBe(
+		false,
+	);
+	// POSIX: case counts, trailing separators don't.
+	expect(isInScope("/home/u/app/plan.json", "/home/u/app")).toBe(true);
+	expect(isInScope("/home/u/app/plan.json", "/home/u/app/src/")).toBe(true);
+	expect(isInScope("/home/u/plan.json", "/home/u/app")).toBe(true);
+	expect(isInScope("/home/u/App/plan.json", "/home/u/app")).toBe(false);
+	expect(isInScope("/home/u/ap/plan.json", "/home/u/app")).toBe(false);
+	expect(isInScope("/home/u/app2/plan.json", "/home/u/app")).toBe(false);
+	expect(isInScope("/plan.json", "/home/u/app")).toBe(true);
 });

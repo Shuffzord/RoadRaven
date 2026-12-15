@@ -83,6 +83,7 @@ declare module "claude-code" {
 			openNotes: Record<string, true>;
 			sent: HudSent | null;
 			roadmapPath: string;
+			elsewhere: string;
 			isSending: boolean;
 			confirmRun: string;
 			runNotes: string;

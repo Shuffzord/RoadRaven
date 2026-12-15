@@ -16,7 +16,7 @@ import {
 	type MarkMode,
 	type MarkProps,
 } from "./raven-mark";
-import { kTokens, lastFailure, shortModel, since } from "./roadmap";
+import { clean, kTokens, lastFailure, shortModel, since } from "./roadmap";
 
 const NOTES_LONG = 80;
 // Below this many body columns the header drops the raven mark rather than wrap around it.
@@ -292,6 +292,22 @@ export function drawFullNotes({ els, P }: View, notes: string) {
 
 export const notReady = (v: View, waiting: number) =>
 	waiting > 0 && quiet(v, `${waiting} not ready yet`);
+
+// Another project's roadmap is open in RoadRaven: one quiet line names it, none of its nodes are drawn.
+export function drawElsewhere({ els, P }: View, path: string) {
+	return (
+		<els.Box
+			borderStyle="round"
+			borderColor={P.border}
+			backgroundColor={P.bg}
+			paddingX={1}
+		>
+			<els.Text color={P.tertiary}>
+				RoadRaven · the open roadmap is another project's: {clean(path)}
+			</els.Text>
+		</els.Box>
+	);
+}
 
 // An agent on the node: one starting from here, or one linked that hasn't finished.
 export const isBusy = (d: Data, id: string) => {

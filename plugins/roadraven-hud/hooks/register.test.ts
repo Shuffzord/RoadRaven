@@ -1567,3 +1567,133 @@ test("RoadRaven closed: a spawn with a marker makes no call, no note and no erro
 	expect(r.calls.length).toBe(before);
 	expect(r.session.appended()).toEqual([]);
 });
+
+// --- scope and silence: hk-scope ----------------------------------------------------------------
+
+// The session runs in /work/app; /work/plan.roadraven.json is this project's, /other's is not.
+const OTHER_FILE = "/other/plan.roadraven.json";
+const elsewhere = { ...roadmap, filePath: OTHER_FILE };
+const answerElsewhere: Answer = (c) =>
+	c.tool === "getRoadmap"
+		? JSON.stringify(ANSWERS.getRoadmap?.(c, elsewhere))
+		: answerKnown(c);
+const answerClosed: Answer = () =>
+	new Error("Error (app_not_running): RoadRaven is not running.");
+
+function scopeRig(on: On, answer: Answer) {
+	const r = markerRig(on, { current: answer });
+	on("session.root", () => ({ value: "/work/app" }));
+	on("session.cwd", () => ({ value: "/work/app" }));
+	const logs: string[] = [];
+	on("ui.log", (_$, e) => {
+		logs.push(String((e as { text?: unknown }).text ?? e));
+		return { value: undefined };
+	});
+	return { ...r, logs };
+}
+
+// 50 spawns (marker n1, marker ghost, none), 500 RoadRaven tool calls, 50 finished runs.
+async function burst($: Engine) {
+	for (let i = 0; i < 50; i++) {
+		const prompt =
+			[`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`, "no marker"][i % 3] ?? "";
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+		await finishRun($);
+	}
+	for (let i = 0; i < 500; i++)
+		await callTool($, "updateNodeStatus", {
+			agentId: "z1",
+			nodeId: "n1",
+			status: "in-progress",
+		});
+}
+
+test("another project's roadmap: the pane names it in one quiet line and draws none of its nodes", async ($, on) => {
+	scopeRig(on, answerElsewhere);
+	await open($);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(
+		await ui.find({ text: /\/other\/plan\.roadraven\.json/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: /Wire auth/ })).toBeUndefined();
+	expect(await ui.find({ text: /Login works/ })).toBeUndefined();
+	expect(await ui.find({ text: /BACKLOG/ })).toBeUndefined();
+});
+
+test("another project's roadmap: a spawn with a marker links nothing, notes nothing and calls nothing", async ($, on) => {
+	const answer = { current: answerElsewhere };
+	const r = scopeRig(on, (c) => answer.current(c));
+	await open($);
+	const before = r.calls.length;
+	for (const prompt of [`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`])
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	expect(r.calls.slice(before)).toEqual([]);
+	expect(r.session.appended()).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeUndefined();
+	// This project's roadmap opens: the agent was never put on n1.
+	answer.current = answerKnown;
+	await open($);
+	expect(await ui.find({ text: /Wire auth/ })).toBeDefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("another project's roadmap: the pane does not open by itself", async ($, on) => {
+	const clock = mock.clock(on);
+	const r = scopeRig(on, answerElsewhere);
+	on("command.register", () => ({ value: { command: "roadraven" } }));
+	on("session.start", (_$, e) => ({ cwd: e.cwd }));
+	await $.session.start({
+		cwd: "/work/app",
+		surface: "terminal",
+		isInteractive: true,
+	} as never);
+	await clock.advance(8000);
+	expect(r.writes("getRoadmap").length).toBeGreaterThan(0);
+	expect(r.opens).toEqual([]);
+});
+
+test("acceptance 6: RoadRaven closed, 50 spawns and 500 tool calls make no MCP call, no note, no error", async ($, on) => {
+	const r = scopeRig(on, answerClosed);
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	await burst($);
+	expect(r.calls.length - before).toBe(0);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.toasts).toEqual([]);
+	expect(r.logs).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+test("acceptance 7: another project's roadmap, 50 spawns and 500 tool calls make no MCP call, no note, no error", async ($, on) => {
+	const r = scopeRig(on, answerElsewhere);
+	await open($);
+	const before = r.calls.length;
+	await burst($);
+	expect(r.calls.length - before).toBe(0);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.toasts).toEqual([]);
+	expect(r.logs).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+test("this project's roadmap, connected: a RoadRaven tool call still refreshes the pane", async ($, on) => {
+	const r = scopeRig(on, answerKnown);
+	await open($);
+	const before = r.writes("getRoadmap").length;
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await new Promise<void>((done) => later(done, 20));
+	expect(r.writes("getRoadmap").length - before).toBe(1);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /Wire auth/ })).toBeDefined();
+});

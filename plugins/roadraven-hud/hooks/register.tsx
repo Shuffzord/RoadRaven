@@ -16,6 +16,7 @@ import type {
 import {
 	type Data,
 	drawAgent,
+	drawElsewhere,
 	drawFixing,
 	drawFullNotes,
 	drawHeader,
@@ -41,6 +42,7 @@ import {
 	framed,
 	goneToast,
 	inTree,
+	isInScope,
 	isNotStarted,
 	itemNote,
 	keptAgents,
@@ -120,6 +122,8 @@ const sent = atom({ ...S, key: "sent" } as const, null);
 const openNotes = atom({ ...S, key: "openNotes" } as const, {});
 // The roadmap whose attribution the atoms hold; "" until the first refresh, or while untitled.
 const roadmapPath = atom({ ...S, key: "roadmapPath" } as const, "");
+// The file of another project's roadmap open in RoadRaven; "" while the open one is this session's.
+const elsewhere = atom({ ...S, key: "elsewhere" } as const, "");
 const isSending = atom({ ...S, key: "isSending" } as const, false);
 // The backlog node whose Run waits for its confirm; "" for none.
 const confirmRun = atom({ ...S, key: "confirmRun" } as const, "");
@@ -431,11 +435,41 @@ async function isUnchanged($: EngineInterface, key: string) {
 	return seen === key && !(await read($, uatNotes)).isFailing;
 }
 
-async function markOnline($: EngineInterface) {
+async function clearOffline($: EngineInterface) {
 	if ((await read($, error)) !== null) await update($, error, () => null);
 	if ((await read($, offlineSince)) !== 0)
 		await update($, offlineSince, () => 0);
+}
+
+async function markOnline($: EngineInterface) {
+	await clearOffline($);
 	await openOnce($);
+}
+
+// The session's project root; "" where the host can't say, and then every roadmap counts as its own.
+async function sessionDir($: EngineInterface) {
+	try {
+		return await $.session.root();
+	} catch {
+		return "";
+	}
+}
+
+// An untitled roadmap has no folder to compare: it is drawn, as before.
+async function isOurs($: EngineInterface, filePath: unknown) {
+	if (typeof filePath !== "string" || filePath === "") return true;
+	const dir = await sessionDir($);
+	return dir === "" || isInScope(filePath, dir);
+}
+
+// Another project's roadmap: nothing of it is adopted, drawn or counted, and the pane doesn't open.
+// The poll keeps asking, so opening this project's roadmap brings the pane back.
+async function markElsewhere($: EngineInterface, path: string) {
+	await clearOffline($);
+	if ((await read($, elsewhere)) === path) return;
+	await update($, elsewhere, () => path);
+	await update($, seenRevision, () => "");
+	$.ui.status(undefined);
 }
 
 async function syncSnapshot($: EngineInterface) {
@@ -444,6 +478,8 @@ async function syncSnapshot($: EngineInterface) {
 		filePath,
 		revision,
 	} = await callRR($, "getRoadmap", LEAN);
+	if (!(await isOurs($, filePath))) return markElsewhere($, String(filePath));
+	if ((await read($, elsewhere)) !== "") await update($, elsewhere, () => "");
 	await adoptRoadmap($, filePath);
 	const key = `${filePath}@${revision}`;
 	if (!(await isUnchanged($, key))) await applySnapshot($, schema, key);
@@ -647,6 +683,18 @@ async function linkOwner($: EngineInterface, e: ToolCallInput) {
 		e.agentId,
 	);
 	if (owner) await setOwner($, nodeId, owner);
+}
+
+// After a RoadRaven call: link its writer, then refresh. Another project's roadmap: nothing.
+// Not answering: no refresh here; the poll, with its back-off, asks again.
+async function afterRoadRavenCall(
+	$: EngineInterface,
+	e: ToolCallInput,
+	themeChoice: string,
+) {
+	if ((await read($, elsewhere)) !== "") return;
+	await linkOwner($, e);
+	if (await isConnected($)) void refresh($, themeChoice).catch(() => undefined);
 }
 
 // --- what the pane's buttons do ---------------------------------------------------------------
@@ -1365,7 +1413,8 @@ async function readData($: EngineInterface): Promise<Data> {
 	};
 }
 
-// Answering now: a snapshot is drawn (`seenRevision` is empty before the first and after a failed read).
+// Answering now: a snapshot is drawn (`seenRevision` is empty before the first, after a failed read
+// and while another project's roadmap is open).
 async function isConnected($: EngineInterface) {
 	return (
 		(await read($, error)) === null && (await read($, seenRevision)) !== ""
@@ -1438,8 +1487,7 @@ export const register: Register = (on, options) => {
 		}
 		if (!RR_TOOL.test(e.tool)) return next(e);
 		const ran = await next(e);
-		await linkOwner($, e).catch(() => undefined);
-		void refresh($, themeChoice).catch(() => undefined);
+		await afterRoadRavenCall($, e, themeChoice).catch(() => undefined);
 		return ran;
 	});
 
@@ -1472,6 +1520,8 @@ export const register: Register = (on, options) => {
 			columns: e.props.bodyColumns,
 		};
 		const err = await read($, error);
-		return err ? drawError($, v, err) : drawPane($, v, await readData($));
+		if (err) return drawError($, v, err);
+		const other = await read($, elsewhere);
+		return other ? drawElsewhere(v, other) : drawPane($, v, await readData($));
 	});
 };
