@@ -71,7 +71,7 @@ https://github.com/user-attachments/assets/404a1f7d-094d-42a4-b930-6e8f31a17b6a
 
 - **Plan-as-file.** The roadmap is plain JSON in your repo. Diffable, reviewable, yours. No database, no proprietary format.
 - **Live status from anything.** Any process that can open a WebSocket updates a node. A GitHub Action finishes, the node turns green. Claude Code completes a task, the node updates.
-- **Built for agent supervision.** The MCP server exposes 21 tools so an agent can create, edit, move, delete nodes and push status as it works. You watch; it keeps the plan current.
+- **Built for agent supervision.** The MCP server exposes 22 tools so an agent can create, edit, move, delete nodes and push status as it works. You watch; it keeps the plan current.
 - **Local-first.** Binds to `127.0.0.1`, works air-gapped. Nothing leaves your machine.
 - **Keyboard-first.** Navigate and edit the whole tree without the mouse.
 - **Zero-opinion schema.** You define the statuses, types, and hierarchy. The app stays dumb; your tools do the talking.
