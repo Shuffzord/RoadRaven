@@ -1,4 +1,9 @@
 import { useState } from "react";
+import {
+	METADATA_ADD_ROW_LABEL,
+	METADATA_KEY_PLACEHOLDER,
+	METADATA_VALUE_PLACEHOLDER,
+} from "../lib/domContract";
 
 interface MetadataEditorProps {
 	metadata: Record<string, unknown>;
@@ -32,12 +37,32 @@ function toRecord(rows: Row[]): Record<string, unknown> {
 	return out;
 }
 
+/** The same keys with the same values, in any order. */
+function sameRecord(
+	a: Record<string, unknown>,
+	b: Record<string, unknown>,
+): boolean {
+	const keys = Object.keys(a);
+	return (
+		keys.length === Object.keys(b).length &&
+		keys.every((k) => Object.hasOwn(b, k) && a[k] === b[k])
+	);
+}
+
 // Component owns rows state for the lifetime of its mount. Parent (SidePanel)
-// uses key={selectedNode.id} to force remount when the selected node changes,
-// which is the only legitimate moment to re-seed from props. This avoids the
-// mid-edit-row-wipe class of bugs from external-sync useEffects.
+// uses key={selectedNode.id} to remount when the selected node changes. A
+// metadata change made elsewhere (a link edit, Unlink, undo, an agent's write)
+// re-seeds the rows; the editor's own writes come back equal to its rows and
+// leave them alone, so an empty row and the focused input survive a keystroke.
 export function MetadataEditor({ metadata, onChange }: MetadataEditorProps) {
 	const [rows, setRows] = useState<Row[]>(() => toRows(metadata));
+	const [seenMetadata, setSeenMetadata] = useState(metadata);
+	if (metadata !== seenMetadata) {
+		setSeenMetadata(metadata);
+		if (!sameRecord(toRecord(toRows(metadata)), toRecord(rows))) {
+			setRows(toRows(metadata));
+		}
+	}
 
 	const persist = (next: Row[]) => {
 		setRows(next);
@@ -102,14 +127,14 @@ function RowControls({
 				type="text"
 				value={row.key}
 				onChange={(e) => onKeyChange(e.target.value)}
-				placeholder="key"
+				placeholder={METADATA_KEY_PLACEHOLDER}
 				className="text-[13px] bg-rv-bg-input border border-rv-border rounded px-2 py-1 text-rv-text-primary focus:border-rv-border-focus outline-none"
 			/>
 			<input
 				type="text"
 				value={row.value}
 				onChange={(e) => onValueChange(e.target.value)}
-				placeholder="value"
+				placeholder={METADATA_VALUE_PLACEHOLDER}
 				className="text-[13px] bg-rv-bg-input border border-rv-border rounded px-2 py-1 text-rv-text-primary focus:border-rv-border-focus outline-none"
 			/>
 			<button
@@ -142,7 +167,7 @@ function AddButton({ onClick }: { onClick: () => void }) {
 			onClick={onClick}
 			className="inline-flex items-center gap-1 text-[11px] font-normal text-rv-text-secondary hover:text-rv-text-primary self-start"
 		>
-			+ Add row
+			{METADATA_ADD_ROW_LABEL}
 		</button>
 	);
 }

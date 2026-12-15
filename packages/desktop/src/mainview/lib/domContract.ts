@@ -292,3 +292,13 @@ export const NODE_GIT_CHIP_ATTR = "data-git-chip";
 export function openPullRequestLabel(repo: string, pr: number): string {
 	return `Open pull request #${pr} of ${repo} on GitHub`;
 }
+
+// -- Side panel metadata editor ---------------------------------------------
+// Rendered by MetadataEditor.tsx; read by
+// tests/unit/ui/SidePanel.metadataEditor.test.tsx.
+
+/** Placeholders of a metadata row's key and value inputs. */
+export const METADATA_KEY_PLACEHOLDER = "key";
+export const METADATA_VALUE_PLACEHOLDER = "value";
+/** Visible text of the button that adds an empty metadata row. */
+export const METADATA_ADD_ROW_LABEL = "+ Add row";
