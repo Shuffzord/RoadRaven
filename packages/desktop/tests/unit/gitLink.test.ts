@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyGitPatch,
-	legacyGitMetadataPatch,
 	readGitLink,
 } from "../../../../packages/core/src/gitLink";
 
@@ -99,43 +98,6 @@ describe("readGitLink", () => {
 	});
 });
 
-describe("legacyGitMetadataPatch", () => {
-	it("nulls every legacy key present, usable or not, and nothing else", () => {
-		const metadata = {
-			branch: "b",
-			pr: "abc",
-			head: "bb7a311e",
-			pr_url: PR_URL,
-			phase2_branch: "x",
-			commit: "bb7a311e",
-			tests: 12,
-		};
-		expect(legacyGitMetadataPatch({ metadata })).toEqual({
-			branch: null,
-			pr: null,
-			head: null,
-			pr_url: null,
-		});
-	});
-
-	it("names only the keys that are present", () => {
-		expect(legacyGitMetadataPatch({ metadata: { pr: 1, tests: 2 } })).toEqual({
-			pr: null,
-		});
-	});
-
-	it("is empty when there is nothing to remove", () => {
-		expect(legacyGitMetadataPatch({})).toEqual({});
-		expect(legacyGitMetadataPatch({ metadata: { tests: 2 } })).toEqual({});
-	});
-
-	it("does not modify the node", () => {
-		const node = { metadata: { pr: 1 } };
-		legacyGitMetadataPatch(node);
-		expect(node).toEqual({ metadata: { pr: 1 } });
-	});
-});
-
 describe("applyGitPatch — which legacy metadata keys go", () => {
 	it("drops the legacy keys whose values made up the link", () => {
 		const metadata = { branch: "feat/x", pr: "209", pr_url: PR_URL, other: 1 };
@@ -168,6 +130,13 @@ describe("applyGitPatch — which legacy metadata keys go", () => {
 			git: { pr: 12 },
 			metadata,
 		});
+	});
+
+	it("does not modify the node it reads", () => {
+		const node = { metadata: { pr: 1, other: 2 } };
+		applyGitPatch(node, { head: "abcdef1" });
+		applyGitPatch(node, null);
+		expect(node).toEqual({ metadata: { pr: 1, other: 2 } });
 	});
 
 	it("unlinking a legacy link drops only the readable keys", () => {

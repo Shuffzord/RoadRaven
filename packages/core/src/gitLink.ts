@@ -3,9 +3,6 @@ import { GitLinkSchema } from "./schema.ts";
 
 type LinkSource = Pick<RoadmapNode, "git" | "metadata">;
 
-/** Metadata keys that held the link before nodes had a `git` field. */
-const LEGACY_KEYS = ["branch", "pr", "head", "pr_url"] as const;
-
 const PR_URL =
 	/^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 
@@ -92,13 +89,4 @@ export function applyGitPatch(
 			Object.entries(node.metadata).filter(([k, v]) => !wasRead(k, v)),
 		);
 	return { ok: true, git: readGitLink({ git: parsed.data }), metadata };
-}
-
-/**
- * Metadata PATCH (null deletes the key) that removes the legacy link keys
- * present on the node. For writers that store the link in `node.git`.
- */
-export function legacyGitMetadataPatch(node: LinkSource): Record<string, null> {
-	const present = LEGACY_KEYS.filter((key) => key in (node.metadata ?? {}));
-	return Object.fromEntries(present.map((key) => [key, null]));
 }
