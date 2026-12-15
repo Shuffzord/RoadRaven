@@ -235,3 +235,80 @@ describe.each(listSkillDirs())("skill %s", (skill) => {
 		}
 	});
 });
+
+// Fix round 2 (proof run of both skills on a sandbox roadmap): each test pins
+// the sentence that closed one finding, F1-F10.
+describe("proof-run fixes", () => {
+	const flat = (skill: string, file = "SKILL.md") =>
+		read(join(SKILLS_DIR, skill, file)).replace(/\s+/g, " ");
+	const orchestrate = () => flat("orchestrate");
+	const workNode = () => flat("work-node");
+
+	it("F1: lets a uat child carry type uat when the document defines no types", () => {
+		expect(orchestrate()).toContain(
+			"except `uat`, which the app and the pane know without it",
+		);
+	});
+
+	it("F2: says when the goal and the stage nodes change status", () => {
+		expect(orchestrate()).toContain(
+			"A stage is `in-progress` while its phases run",
+		);
+		expect(orchestrate()).toContain(
+			"the goal is `in-progress` from the first brief until you close it",
+		);
+	});
+
+	it("F3: puts the round heading on the reopened task node", () => {
+		expect(workNode()).toContain(
+			"append `## Round <n>` to the task node's notes",
+		);
+		expect(workNode()).not.toContain("to that node's notes");
+	});
+
+	it("F4: a send-back leaves the phase status as it is", () => {
+		expect(orchestrate()).toContain(
+			"| Sent back (fix round) | stays `in-progress` |",
+		);
+	});
+
+	it("F5: an agent finishes in one updateNodes call, with a fallback", () => {
+		const text = workNode();
+		expect(text).toContain("`updateNodes({ updates })`");
+		expect(text).toContain('notesMode: "append"');
+		expect(text).toContain("`version_mismatch`");
+	});
+
+	it("F6: resumes after getOpenFile with a sweep of the plan, not the roadmap", () => {
+		const text = orchestrate();
+		expect(text).not.toContain('findNodes({ status: "in-progress" })');
+		expect(text).toContain("right after `getOpenFile()`");
+		expect(text).toContain(
+			"`getRoadmap({ rootId, depth })` with the goal's id",
+		);
+		expect(text).toContain("`updatedAt`");
+	});
+
+	it("F7: says an append needs no expectedRevision", () => {
+		expect(orchestrate()).toContain("an append never needs it");
+		expect(workNode()).toContain("Appends need no `expectedRevision`");
+	});
+
+	it("F8: has a fallback for a project that is not a git repository", () => {
+		expect(orchestrate()).toContain("not a git repository");
+	});
+
+	it("F9: fits the view in the loop step that builds the tree", () => {
+		const text = orchestrate();
+		const fit = text.indexOf("`cameraFitView()`");
+		expect(fit).toBeGreaterThan(-1);
+		expect(fit).toBeLessThan(text.indexOf("## The roadmap shape"));
+	});
+
+	it("F10: tells work that fixes no bug what to write under tests", () => {
+		expect(workNode()).toContain("fixes no bug");
+		expect(flat("orchestrate", "references/brief-template.md")).toContain(
+			"fixes no bug",
+		);
+	});
+});

@@ -12,10 +12,9 @@ you found. Keep both honest and current.
 ## 1. Check the app
 
 Call `getOpenFile()` first. If it fails or shows nothing loaded, follow the
-orchestrate skill's
-[app-unavailable.md](../orchestrate/references/app-unavailable.md): what to
-ask the human, and the markdown worklog that replaces the node until the app
-is back.
+orchestrate skill's [app-unavailable.md](../orchestrate/references/app-unavailable.md):
+what to ask the human, and the markdown worklog that replaces the node until
+the app is back.
 
 ## 2. Claim your node
 
@@ -28,17 +27,17 @@ is back.
 - **`RoadRaven node: none (<reason>)`** means you write to no node:
   checkpoints go to the worklog your brief names, or into your report.
 - **Fix round** (the brief sends back work already reported on that node):
-  create no second task node; append `## Round <n>` to that node's notes and
-  put this round's checkpoints there.
+  create no second task node. Reopen the task node of the earlier round
+  (`getNode({ nodeId })` on the phase lists it): set it `in-progress`, append
+  `## Round <n>` to the task node's notes and checkpoint there.
 - **Given a node to work on directly:** set it with
   `updateNodeStatus({ nodeId, status: "in-progress" })`.
 - **Asked to pick the next task yourself:** use
   `findNodes({ status: "not-started" })` (add `parentId` to stay inside one
   branch), tell the human which node you picked, then set it in progress.
-  A node whose metadata has `priority: "next"` (set by the human from the
-  RoadRaven pane) is taken before other not-started work; once started,
-  clear the flag with `updateNodeMetadata({ nodeId, patch: { priority: null
-  } })`.
+  A node with `priority: "next"` in its metadata (set from the pane) goes
+  first; once started, clear it with
+  `updateNodeMetadata({ nodeId, patch: { priority: null } })`.
 
 Start the notes with a two-line summary of the task and a `## Checkpoints`
 heading. Statuses are always one of `not-started`, `in-progress`,
@@ -58,7 +57,8 @@ in metadata with `updateNodeMetadata({ nodeId, patch })`.
 A cause in a brief, or one you found by reading code, is a hypothesis until
 a test fails on it. Write the failing test first and keep its output: it is
 the only proof the test was ever red. If the cause will not reproduce, stop
-and report it; do not fix what is not proven.
+and report it; do not fix what is not proven. Work that fixes no bug has no
+failing test: name the test that covers it, or say why there is none.
 
 ## 5. Stay inside your lane
 
@@ -71,31 +71,33 @@ and report it; do not fix what is not proven.
   may be editing the same working tree, and a stash or reset destroys their
   work.
 - **Only write to your own node**, or the one you were given. The rest of
-  the roadmap belongs to the human. Pass `expectedRevision` from your last
-  `getNode({ nodeId })` when a write must not clobber an edit; on
-  `stale_write`, read again and redo it.
+  the roadmap belongs to the human. Appends need no `expectedRevision`; pass
+  it, from your last `getNode({ nodeId })`, only to a write that replaces
+  what you read, and on `stale_write` read again and redo it.
 - **Temporary instrumentation goes away** before you report. Show the
   search that proves no debug logging or timers are left.
 
 ## 6. Run the project's checks
 
-Use the commands the brief names. If it names none, find the project's own
-test, lint, type-check and build commands in the README, the package
-manifest or the CI config, or ask. Paste real output, not a summary of it.
-If a check fails because of files that are not yours, say so and leave them
-alone.
+Use the commands the brief names; if none, find the project's own test,
+lint, type-check and build commands in the README, the package manifest or
+the CI config, or ask. Paste real output, not a summary of it. If a check
+fails because of files that are not yours, say so and leave them alone.
 
 ## 7. Report and finish
 
 Write the report using
 [references/report-template.md](references/report-template.md), every
 heading in order, to the path the brief names or as your final message.
-Then set the status with `updateNodeStatus({ nodeId, status })`:
+Then finish in one `updateNodes({ updates })` call, one item per node you
+touch, each with a last note and `notesMode: "append"`. If it answers
+`version_mismatch`, use `updateNodeNotes()` with `mode: "append"` and
+`updateNodeStatus()` for each node instead.
 
-- **A task node you created:** `completed` when the checks pass.
-- **A phase node you were given:** leave it `in-progress` and append a last
-  note that links the report. The orchestrator completes it after its own run
-  of the checks.
+- **A task node you created:** `status: "completed"` when the checks pass.
+- **A phase node you were given:** no `status` (it stays `in-progress`); its
+  note links the report. The orchestrator completes it after its own run of
+  the checks.
 - **A node you work on for the human, with no orchestrator:** `completed` when
   the checks pass and, where the project uses pull requests, the change is
   merged. Then set its `uat` child, if it has one, `in-progress`; the human

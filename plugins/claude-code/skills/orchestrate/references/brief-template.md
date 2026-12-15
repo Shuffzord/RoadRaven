@@ -32,7 +32,8 @@ state, which interface callers use.
 Things you will probably notice and must leave alone: report, don't fix.
 
 ## Tests (failing first)
-- The failing test to write first, per cause, and where it lives.
+- The failing test to write first, per cause, and where it lives. For work
+  that fixes no bug: the test that covers the new behaviour, or "none" and why.
 - Strings the test depends on (selectors, labels, event names): import them
   from the code, never retype them.
 - Existing tests expected to change, and why.
