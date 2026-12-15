@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
 import { useRoadmapStore } from "../store/roadmapStore";
@@ -516,10 +517,14 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 						{isEditing ? (
 							<div className="mb-4">
 								<MetadataEditor
-									// A link write drops the legacy link keys from the metadata;
-									// remount when the node gains or loses `git`, or the
-									// editor's rows would write them back.
-									key={[selectedNode.id, Boolean(selectedNode.git)].join(":")}
+									// A link write drops the legacy link keys from the metadata
+									// only when the node gains `git` or loses its legacy link;
+									// remount then, or the editor's rows would write them back.
+									key={[
+										selectedNode.id,
+										Boolean(selectedNode.git),
+										Boolean(readGitLink(selectedNode)),
+									].join(":")}
 									metadata={metadata}
 									onChange={handleMetadataChange}
 								/>

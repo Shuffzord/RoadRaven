@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	applyGitPatch,
 	legacyGitMetadataPatch,
 	readGitLink,
 } from "../../../../packages/core/src/gitLink";
@@ -132,5 +133,49 @@ describe("legacyGitMetadataPatch", () => {
 		const node = { metadata: { pr: 1 } };
 		legacyGitMetadataPatch(node);
 		expect(node).toEqual({ metadata: { pr: 1 } });
+	});
+});
+
+describe("applyGitPatch — which legacy metadata keys go", () => {
+	it("drops the legacy keys whose values made up the link", () => {
+		const metadata = { branch: "feat/x", pr: "209", pr_url: PR_URL, other: 1 };
+		expect(applyGitPatch({ metadata }, { head: "abcdef1" })).toEqual({
+			ok: true,
+			git: { repo: REPO, branch: "feat/x", pr: 209, head: "abcdef1" },
+			metadata: { other: 1 },
+		});
+	});
+
+	it("keeps every metadata key when the node already has git", () => {
+		const metadata = { branch: "release-train", head: "Alice", other: 1 };
+		expect(
+			applyGitPatch({ git: { pr: 5 }, metadata }, { head: "abcdef1" }),
+		).toEqual({
+			ok: true,
+			git: { pr: 5, head: "abcdef1" },
+			metadata,
+		});
+	});
+
+	it("keeps legacy-named keys whose values could not be read", () => {
+		const metadata = {
+			pr: "PR-12",
+			branch: "my feature branch",
+			pr_url: "https://gitlab.example/x/y/-/merge_requests/3",
+		};
+		expect(applyGitPatch({ metadata }, { pr: 12 })).toEqual({
+			ok: true,
+			git: { pr: 12 },
+			metadata,
+		});
+	});
+
+	it("unlinking a legacy link drops only the readable keys", () => {
+		const metadata = { branch: "feat/x", head: "Alice", owner: "ann" };
+		expect(applyGitPatch({ metadata }, null)).toEqual({
+			ok: true,
+			git: undefined,
+			metadata: { head: "Alice", owner: "ann" },
+		});
 	});
 });

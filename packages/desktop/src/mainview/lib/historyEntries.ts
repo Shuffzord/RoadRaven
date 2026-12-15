@@ -36,10 +36,14 @@ type FieldEdit<K extends string, V> = Stamp & {
 	after: V;
 };
 
-/** A node's link and its metadata: a link edit also drops legacy metadata keys. */
+/**
+ * A node's link, plus the legacy metadata keys the link edit removed as a
+ * patch: their old values on the `before` side, null (delete) on `after`.
+ * Absent when the edit removed none; other metadata keys are never touched.
+ */
 export type LinkState = {
 	git: GitLink | undefined;
-	metadata: Record<string, unknown> | undefined;
+	metadata?: Record<string, unknown>;
 };
 
 /** Running it inserts `subtree` under `parentId` at `index`. */

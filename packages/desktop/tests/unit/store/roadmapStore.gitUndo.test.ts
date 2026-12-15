@@ -78,3 +78,53 @@ describe("updateNodeGit — undo and redo", () => {
 		expect(node().git).toEqual({ pr: 11 });
 	});
 });
+
+describe("updateNodeGit — undo keeps metadata written by others", () => {
+	it("undo and redo keep a key an agent wrote after the edit", () => {
+		seed({ metadata: { owner: "ann" } });
+		store().updateNodeGit("n1", { pr: 6 });
+		withoutHistory(() =>
+			store().updateNodeMetadata("n1", { ...node().metadata, agentStep: 1 }),
+		);
+		store().undo();
+		expect(linkOf(node())).toEqual({
+			git: undefined,
+			metadata: { owner: "ann", agentStep: 1 },
+		});
+		store().redo();
+		expect(linkOf(node())).toEqual({
+			git: { pr: 6 },
+			metadata: { owner: "ann", agentStep: 1 },
+		});
+	});
+
+	it("undo brings back only the legacy keys the edit removed", () => {
+		seed({ metadata: { branch: "feat/x", pr: "5", owner: "ann" } });
+		store().updateNodeGit("n1", { pr: 6 });
+		withoutHistory(() =>
+			store().updateNodeMetadata("n1", { ...node().metadata, agentStep: 1 }),
+		);
+		store().undo();
+		expect(linkOf(node())).toEqual({
+			git: undefined,
+			metadata: { branch: "feat/x", pr: "5", owner: "ann", agentStep: 1 },
+		});
+		store().redo();
+		expect(linkOf(node())).toEqual({
+			git: { branch: "feat/x", pr: 6 },
+			metadata: { owner: "ann", agentStep: 1 },
+		});
+	});
+
+	it("an edit that changed no metadata stores none in its entry", () => {
+		seed({ git: { pr: 9 }, metadata: { owner: "ann" } });
+		store().updateNodeGit("n1", { pr: 10 });
+		expect(history().past).toEqual([
+			expect.objectContaining({
+				kind: "git",
+				before: { git: { pr: 9 } },
+				after: { git: { pr: 10 } },
+			}),
+		]);
+	});
+});

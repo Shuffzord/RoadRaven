@@ -61,8 +61,13 @@ export type GitLinkWrite =
 /**
  * The node's link and metadata after `patch` (null removes the link). The
  * patch lands on readGitLink(node), so a link held only in legacy metadata
- * keeps its values; those legacy keys are dropped from the metadata. Fails on
- * the first value GitLinkSchema refuses, named as `git.<key>`.
+ * keeps its values. Fails on the first value GitLinkSchema refuses, named as
+ * `git.<key>`.
+ *
+ * Metadata rule: a legacy key is removed only when its value was read into
+ * the link — the node has no `git` (so the link came from metadata) and the
+ * value parses on its own. Every other key, including a legacy-named key with
+ * an unusable value or one on a node that already has `git`, stays as it was.
  */
 export function applyGitPatch(
 	node: LinkSource,
@@ -79,11 +84,12 @@ export function applyGitPatch(
 		const key = String(parsed.error.issues[0].path[0]);
 		return { ok: false, field: `git.${key}`, value: next[key] };
 	}
-	const legacy = legacyGitMetadataPatch(node);
+	const wasRead = (key: string, value: unknown) =>
+		!node.git && readGitLink({ metadata: { [key]: value } }) !== undefined;
 	const metadata =
 		node.metadata &&
 		Object.fromEntries(
-			Object.entries(node.metadata).filter(([key]) => !(key in legacy)),
+			Object.entries(node.metadata).filter(([k, v]) => !wasRead(k, v)),
 		);
 	return { ok: true, git: readGitLink({ git: parsed.data }), metadata };
 }

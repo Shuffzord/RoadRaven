@@ -328,3 +328,33 @@ describe("save and load", () => {
 		expect(saved()).toBe(original);
 	});
 });
+
+describe("updateNodes git — metadata it leaves alone", () => {
+	it("keeps legacy-named keys on a node that already has git", async () => {
+		await batch([
+			{
+				nodeId: "linked",
+				metadata: { branch: "release-train", head: "Alice" },
+			},
+		]);
+		const data = await batch([{ nodeId: "linked", git: { head: "abcdef1" } }]);
+		expect(node("linked")?.metadata).toEqual({
+			branch: "release-train",
+			head: "Alice",
+		});
+		expect(data.results).toEqual([{ nodeId: "linked", changed: ["git.head"] }]);
+	});
+
+	it("keeps legacy keys whose values could not be read", async () => {
+		const metadata = {
+			pr: "PR-12",
+			branch: "my feature branch",
+			pr_url: "https://gitlab.example/x/y/-/merge_requests/3",
+		};
+		await batch([{ nodeId: "plain", metadata }]);
+		const data = await batch([{ nodeId: "plain", git: { pr: 12 } }]);
+		expect(node("plain")?.git).toEqual({ pr: 12 });
+		expect(node("plain")?.metadata).toEqual(metadata);
+		expect(data.results).toEqual([{ nodeId: "plain", changed: ["git.pr"] }]);
+	});
+});

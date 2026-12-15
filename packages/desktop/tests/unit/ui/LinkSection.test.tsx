@@ -222,3 +222,29 @@ describe("Link section — undo", () => {
 		expect(field(LINK_PR_LABEL).value).toBe("210");
 	});
 });
+
+describe("Link section — the open metadata editor", () => {
+	it("a link edit on a linked node keeps a legacy-named metadata key", () => {
+		seed({
+			git: { pr: 5 },
+			metadata: { branch: "release-train", owner: "ann" },
+		});
+		openEditor();
+		commit(LINK_HEAD_LABEL, "abcdef1");
+		expect(node().metadata).toEqual({ branch: "release-train", owner: "ann" });
+		fireEvent.change(screen.getByDisplayValue("ann"), {
+			target: { value: "bob" },
+		});
+		expect(node().metadata).toEqual({ branch: "release-train", owner: "bob" });
+	});
+
+	it("unlinking a legacy link and then editing metadata keeps the keys gone", () => {
+		seed(LEGACY);
+		openEditor();
+		fireEvent.click(screen.getByRole("button", { name: LINK_UNLINK_LABEL }));
+		fireEvent.change(screen.getByDisplayValue("ann"), {
+			target: { value: "bob" },
+		});
+		expect(node().metadata).toEqual({ owner: "bob" });
+	});
+});

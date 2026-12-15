@@ -847,10 +847,18 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		},
 	};
 
-	/** Write a node's link and metadata as one in-place batch item. */
+	/** Write a node's link and its metadata patch as one in-place batch item. */
 	function writeLink(nodeId: string, link: LinkState): string[] {
+		let metadata: Record<string, unknown> | undefined;
+		if (link.metadata) {
+			metadata = { ...get().nodeIndex.get(nodeId)?.metadata };
+			for (const [key, value] of Object.entries(link.metadata)) {
+				if (value === null) delete metadata[key];
+				else metadata[key] = value;
+			}
+		}
 		const [changed] = get().updateNodesBatch([
-			{ nodeId, git: link.git ?? null, metadata: link.metadata },
+			{ nodeId, git: link.git ?? null, metadata },
 		]);
 		return changed;
 	}
@@ -1338,8 +1346,17 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			if (!node) return { ok: false, field: "nodeId", value: nodeId };
 			const link = applyGitPatch(node, patch);
 			if (!link.ok) return link;
-			const before = { git: node.git, metadata: node.metadata };
-			const after = { git: link.git, metadata: link.metadata };
+			const removed = Object.keys(node.metadata ?? {}).filter(
+				(key) => !(key in (link.metadata ?? {})),
+			);
+			const before: LinkState = { git: node.git };
+			const after: LinkState = { git: link.git };
+			if (removed.length > 0) {
+				before.metadata = Object.fromEntries(
+					removed.map((key) => [key, node.metadata?.[key]]),
+				);
+				after.metadata = Object.fromEntries(removed.map((key) => [key, null]));
+			}
 			const changed = writeLink(nodeId, after);
 			if (changed.length > 0) record({ kind: "git", nodeId, before, after });
 			return { ok: true, changed };
