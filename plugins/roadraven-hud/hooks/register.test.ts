@@ -8,7 +8,7 @@ import {
 } from "claude-code/testing";
 import { barKey, EASE_MS } from "./bar";
 import { MARK_MIN_COLUMNS } from "./draw";
-import { CHOICE } from "./plan";
+import { CHOICE, NODE_MARKER } from "./plan";
 import { MARK_CYCLE_MS, MARK_KEY, MARK_MODE, MARK_TICK_MS } from "./raven-mark";
 import { SPINNER, SPINNER_VERBS, TITLE_MAX } from "./spinner";
 
@@ -1369,3 +1369,201 @@ for (const surface of SURFACES) {
 		},
 	);
 }
+
+// --- the brief's node marker: H1, H3, H5 --------------------------------------------------------
+
+const spawnAgent = (
+	$: Engine,
+	prompt: string,
+	more: Record<string, unknown> = {},
+) =>
+	$.agent.spawn({
+		prompt,
+		description: "build step",
+		name: "marked-worker",
+		subagentType: "general-purpose",
+		parentModel: "claude-opus-5-5",
+		tool_use_id: "t1",
+		...more,
+	} as never);
+
+// A tool call the session makes; agentId absent: the orchestrator's.
+const callTool = ($: Engine, tool: string, args: Record<string, unknown>) =>
+	$.tool.call({
+		tool: `mcp__roadraven__${tool}`,
+		tool_use_id: "t9",
+		...args,
+	} as never);
+
+// The real server's answer for an id it doesn't have.
+const answerKnown: Answer = (c) =>
+	c.tool === "getNode" &&
+	!walk(roadmap.schema.nodes).some((n) => n.id === c.args.nodeId)
+		? new Error(`Error (node_not_found): Node ${c.args.nodeId} not found`)
+		: answerOk(c);
+
+// A run of agent z1 ends, as core raises it.
+const finishRun = ($: Engine) =>
+	$.turn.complete({
+		agentId: "z1",
+		reason: "answer",
+		answer: "done",
+		durationMs: 1,
+		isAborted: false,
+		turnId: "turn-1",
+	} as never);
+
+function markerRig(
+	on: On,
+	answer: { current: Answer } = { current: answerKnown },
+) {
+	const r = rig(on, answer);
+	const session = mock.session(on);
+	on("agent.spawn", () => ({ model: "claude-haiku-5-5", agentId: "z1" }));
+	on("tool.call", () => ({ result: { content: [] } }) as never);
+	on("turn.complete", (_$, e) => ({ text: e.answer }));
+	return { ...r, session };
+}
+
+test("a brief naming its node puts the agent on that node, though it never calls RoadRaven", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `Build the login form.\n${NODE_MARKER} n1\nReport back.`);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeUndefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(r.session.appended()).toEqual([]);
+	expect(r.writes("getNode")).toEqual([]);
+});
+
+test("a brief marked none (reason) is not counted as without a node, and shows its reason", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `Review the diff.\n${NODE_MARKER} none (review only)`);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(await ui.find({ text: /no node by decision: 1/ })).toBeDefined();
+	expect(await ui.find({ text: /review only/ })).toBeDefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("the orchestrator setting a status on a node a running agent owns leaves the agent as owner", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, "No marker: the agent links itself.");
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await callTool($, "updateNodeStatus", {
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await callTool($, "updateNodes", {
+		updates: [{ nodeId: "n1", status: "in-progress" }],
+	});
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /main session/ })).toBeUndefined();
+});
+
+test("once the owner is done, the orchestrator's status write takes the node", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await callTool($, "updateNodeStatus", {
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /main session/ })).toBeDefined();
+});
+
+test("a resumed agent keeps its node and its decision, and needs no marker", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeUndefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("a resumed none (reason) agent stays out of the warning", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} none (lookup)`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(await ui.find({ text: /no node by decision: 1/ })).toBeDefined();
+});
+
+test("a marker naming a node not in the roadmap tells the orchestrator once, as context, and the agent stays loose", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} ghost`);
+	const rows = r.session.appended();
+	expect(rows).toHaveLength(1);
+	expect(rows[0]?.agentId).toBeUndefined();
+	expect(rows[0]?.message).toMatchObject({ type: "user" });
+	expect(JSON.stringify(rows[0]?.message)).toContain(
+		"node ghost not in the open roadmap",
+	);
+	expect(r.prompts).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+});
+
+test("a marker naming a node created since the last poll still links the agent", async ($, on) => {
+	const grown = JSON.parse(JSON.stringify(roadmap));
+	grown.schema.nodes[0].children.push({
+		id: "fresh",
+		title: "Fresh step",
+		status: "in-progress",
+	});
+	const answer = {
+		current: ((c) =>
+			c.tool === "getNode" ? answerRR(c, grown) : answerKnown(c)) as Answer,
+	};
+	const r = markerRig(on, answer);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} fresh`);
+	answer.current = (c) => answerRR(c, { ...grown, revision: 2 });
+	await open($);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /Fresh step/ })).toBeDefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("no marker: no note, no link, the agent is counted without a node", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, "Find where the parser lives.");
+	expect(r.session.appended()).toEqual([]);
+	expect(r.writes("getNode")).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeDefined();
+});
+
+test("RoadRaven closed: a spawn with a marker makes no call, no note and no error", async ($, on) => {
+	const r = markerRig(on, {
+		current: () =>
+			new Error("Error (app_not_running): RoadRaven is not running."),
+	});
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	for (const prompt of [`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`])
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
+});

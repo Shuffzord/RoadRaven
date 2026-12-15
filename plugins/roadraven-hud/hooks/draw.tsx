@@ -190,6 +190,22 @@ export function drawUnowned(
 	);
 }
 
+// Agents whose brief says `none (<reason>)`: a decision, so a quiet line instead of the warning pill.
+export function drawNoNode(v: View, decided: HudAgent[]) {
+	if (decided.length === 0) return null;
+	const { Box, Text } = v.els;
+	return (
+		<Box flexDirection="column">
+			{quiet(v, `no node by decision: ${decided.length}`)}
+			{decided.map((a) => (
+				<Text key={a.id} color={v.P.tertiary} wrap="truncate-end">
+					{`    ${a.label}${a.noNode ? ` · ${a.noNode}` : ""}`}
+				</Text>
+			))}
+		</Box>
+	);
+}
+
 // What a field holds, drawn under it: a surface may clear the field itself on Enter.
 export function drawSaved({ els, P }: View, text: string) {
 	if (!text) return null;

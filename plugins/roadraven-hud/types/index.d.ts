@@ -7,6 +7,8 @@ export type HudAgent = {
 	startedAt: number;
 	tokens?: number;
 	isDone: boolean;
+	// Set when the brief says `RoadRaven node: none (<reason>)`: the reason ("" when none given).
+	noNode?: string;
 };
 
 export type HudNode = {

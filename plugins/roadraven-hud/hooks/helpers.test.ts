@@ -1,6 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import { BAR_CELLS, barGlyphs, eased, progressText } from "./bar";
+import { NODE_MARKER, parseMarker } from "./plan";
 import {
 	type Frame,
 	frameAt,
@@ -329,4 +330,55 @@ test("ravenSuffix appends the active title after any existing suffix, truncated"
 	expect(ravenSuffix("", `${exact}c`)).toBe(
 		` · RR ▸ ${"b".repeat(TITLE_MAX - 1)}…`,
 	);
+});
+
+test("parseMarker reads a node id from its own line of the brief", () => {
+	expect(parseMarker(`Build it.\n${NODE_MARKER} hk-link\nReport.`)).toEqual({
+		kind: "node",
+		nodeId: "hk-link",
+	});
+	expect(parseMarker(`  ${NODE_MARKER}   n1  \r\nmore`)).toEqual({
+		kind: "node",
+		nodeId: "n1",
+	});
+	expect(parseMarker(`${NODE_MARKER} \`n1\``)).toEqual({
+		kind: "node",
+		nodeId: "n1",
+	});
+	expect(
+		parseMarker(`${NODE_MARKER} 4db52e75-0eae-405b-ab06-b568190ef8e1`),
+	).toEqual({ kind: "node", nodeId: "4db52e75-0eae-405b-ab06-b568190ef8e1" });
+});
+
+test("parseMarker reads none with its reason", () => {
+	expect(parseMarker(`${NODE_MARKER} none (review only)`)).toEqual({
+		kind: "none",
+		reason: "review only",
+	});
+	expect(parseMarker(`${NODE_MARKER} none`)).toEqual({
+		kind: "none",
+		reason: "",
+	});
+	expect(parseMarker(`${NODE_MARKER} none ( a (nested) lookup )`)).toEqual({
+		kind: "none",
+		reason: "a (nested) lookup",
+	});
+});
+
+test("parseMarker finds no marker where there is none, or where it is not a line of its own", () => {
+	expect(parseMarker("")).toBeUndefined();
+	expect(parseMarker("Work node n1 please.")).toBeUndefined();
+	expect(parseMarker(`Say "${NODE_MARKER} n1" in briefs.`)).toBeUndefined();
+	expect(parseMarker(`${NODE_MARKER.toLowerCase()} n1`)).toBeUndefined();
+});
+
+test("parseMarker takes the first marker line, and an id that cannot be a node id is no marker", () => {
+	expect(parseMarker(`${NODE_MARKER} a\n${NODE_MARKER} b`)).toEqual({
+		kind: "node",
+		nodeId: "a",
+	});
+	expect(parseMarker(`${NODE_MARKER} <node id>`)).toBeUndefined();
+	expect(parseMarker(`${NODE_MARKER} two words`)).toBeUndefined();
+	expect(parseMarker(`${NODE_MARKER}`)).toBeUndefined();
+	expect(parseMarker(`${NODE_MARKER} ${"x".repeat(65)}`)).toBeUndefined();
 });

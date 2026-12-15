@@ -1,4 +1,9 @@
-import type { EngineInterface, Register, ToolCallInput } from "claude-code";
+import type {
+	AgentSpawnInput,
+	EngineInterface,
+	Register,
+	ToolCallInput,
+} from "claude-code";
 import { atom, read, update } from "claude-code";
 
 import type {
@@ -14,6 +19,7 @@ import {
 	drawFixing,
 	drawFullNotes,
 	drawHeader,
+	drawNoNode,
 	drawProgress,
 	drawSaved,
 	drawSent,
@@ -40,6 +46,8 @@ import {
 	keptAgents,
 	mergeOwners,
 	nextPlan,
+	ownerAfter,
+	parseMarker,
 	plainError,
 	q,
 	revealFailure,
@@ -57,6 +65,8 @@ import {
 	type Update,
 	uatNoteLine,
 	uatToast,
+	unknownNodeNote,
+	withDecision,
 } from "./plan";
 import {
 	CONN,
@@ -547,6 +557,50 @@ async function setOwner($: EngineInterface, nodeId: string, agentId: string) {
 	await saveAttribution($);
 }
 
+// A resumed agent runs again as it was: its node, label, tokens and decision stay.
+async function resumeAgent($: EngineInterface, agent: HudAgent) {
+	await update($, agents, (a) => {
+		const was = a[agent.id];
+		return { ...a, [agent.id]: was ? { ...was, isDone: false } : agent };
+	});
+	await saveAttribution($);
+}
+
+// In the last snapshot, or else asked once: a node created since the last poll is in the roadmap too.
+async function isInRoadmap($: EngineInterface, nodeId: string) {
+	if ((await read($, snapshot)).nodes.some((n) => n.id === nodeId)) return true;
+	try {
+		await callRR($, "getNode", { nodeId });
+		return true;
+	} catch (err) {
+		if (codeOf(errText(err)) === "node_not_found") return false;
+		throw err;
+	}
+}
+
+// The brief names the agent's node: the agent owns it from now on. Silent while RoadRaven isn't answering.
+async function linkFromBrief(
+	$: EngineInterface,
+	agent: HudAgent,
+	nodeId: string,
+) {
+	if (!(await isConnected($))) return;
+	if (await isInRoadmap($, nodeId)) await setOwner($, nodeId, agent.id);
+	else await tell($, unknownNodeNote(agent.label, nodeId));
+}
+
+// After the agent started: record it, then act on its brief's marker. A resume carries no marker.
+async function onSpawned(
+	$: EngineInterface,
+	e: AgentSpawnInput,
+	agent: HudAgent,
+) {
+	if (e.resume) return resumeAgent($, agent);
+	const marker = parseMarker(e.prompt);
+	await recordAgent($, withDecision(agent, marker));
+	if (marker?.kind === "node") await linkFromBrief($, agent, marker.nodeId);
+}
+
 async function finishAgent($: EngineInterface, id: string, tokens: number) {
 	await update($, agents, (a) => {
 		const agent = a[id];
@@ -573,12 +627,26 @@ async function noteActivity($: EngineInterface, e: ToolCallInput) {
 		}));
 }
 
-// An agent that sets a node's status is the one working it.
-async function linkOwner($: EngineInterface, e: ToolCallInput) {
+// The node an updateNodeStatus call names; undefined for any other call.
+function statusNode(e: ToolCallInput) {
 	const nodeId = (e as { nodeId?: unknown }).nodeId;
-	if (typeof nodeId !== "string" || !e.tool.endsWith("__updateNodeStatus"))
-		return;
-	await setOwner($, nodeId, e.agentId ?? "main");
+	return typeof nodeId === "string" && e.tool.endsWith("__updateNodeStatus")
+		? nodeId
+		: undefined;
+}
+
+// An agent that sets a node's status is the one working it; the orchestrator's write
+// (no agentId) to a node a running agent owns leaves that agent the owner.
+async function linkOwner($: EngineInterface, e: ToolCallInput) {
+	const nodeId = statusNode(e);
+	if (nodeId === undefined) return;
+	const owner = ownerAfter(
+		await read($, owners),
+		await read($, agents),
+		nodeId,
+		e.agentId,
+	);
+	if (owner) await setOwner($, nodeId, owner);
 }
 
 // --- what the pane's buttons do ---------------------------------------------------------------
@@ -961,9 +1029,10 @@ function drawActive(
 	v: View,
 	d: Data,
 	active: HudNode[],
-	loose: HudAgent[],
+	unlinked: HudAgent[],
 ) {
 	const { Box } = v.els;
+	const loose = unlinked.filter((a) => a.noNode === undefined);
 	return (
 		<Box flexDirection="column">
 			{pill(v, "ACTIVE WORK", active.length)}
@@ -973,6 +1042,10 @@ function drawActive(
 			{loose.map((a) => (
 				<Box key={a.id}>{drawAgent(v, a, d.act[a.id])}</Box>
 			))}
+			{drawNoNode(
+				v,
+				unlinked.filter((a) => a.noNode !== undefined),
+			)}
 		</Box>
 	);
 }
@@ -1184,7 +1257,7 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 	).length;
 	const backlog = nodes.filter((n) => n.status === "not-started" && !isUat(n));
 	const linked = new Set(Object.values(d.owner));
-	const loose = Object.values(d.who).filter(
+	const unlinked = Object.values(d.who).filter(
 		(a) => !a.isDone && !linked.has(a.id),
 	);
 	return (
@@ -1201,7 +1274,7 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 				`${working} active · ${awaiting} awaiting UAT · ${uat.length} UAT · ${backlog.length} backlog`,
 				d,
 			)}
-			{drawActive($, v, d, active, loose)}
+			{drawActive($, v, d, active, unlinked)}
 			{drawUat($, v, d, uat, nodes.filter(isFixingUat), waiting)}
 			{drawBacklog($, v, d, backlog)}
 		</v.els.Box>
@@ -1355,29 +1428,35 @@ export const register: Register = (on, options) => {
 		return { text: "RoadRaven pane opened." };
 	});
 
+	// Every hook's own part is caught: a pane failure never fails a tool call, a spawn or a turn.
 	on("tool.call", async ($, e, next) => {
-		rememberEffort(e);
-		await noteActivity($, e);
+		try {
+			rememberEffort(e);
+			await noteActivity($, e);
+		} catch {
+			// dropped: the call goes ahead
+		}
 		if (!RR_TOOL.test(e.tool)) return next(e);
 		const ran = await next(e);
-		await linkOwner($, e);
+		await linkOwner($, e).catch(() => undefined);
 		void refresh($, themeChoice).catch(() => undefined);
 		return ran;
 	});
 
 	on("agent.spawn", async ($, e, next) => {
 		const r = await next(e);
-		if (r.agentId)
-			await recordAgent(
-				$,
-				toAgent(e, r.agentId, r.model, takeEffort(e.tool_use_id)),
-			);
+		if (r.agentId) {
+			const agent = toAgent(e, r.agentId, r.model, takeEffort(e.tool_use_id));
+			await onSpawned($, e, agent).catch(() => undefined);
+		}
 		return r;
 	});
 
 	on("turn.complete", async ($, e, next) => {
-		if (e.agentId) await finishAgent($, e.agentId, tokensOf(e.usage));
-		return next(e);
+		const r = await next(e);
+		if (e.agentId)
+			await finishAgent($, e.agentId, tokensOf(e.usage)).catch(() => undefined);
+		return r;
 	});
 
 	// Props only, never a tree: Claude Code keeps drawing its own spinner, elapsed time and tokens.

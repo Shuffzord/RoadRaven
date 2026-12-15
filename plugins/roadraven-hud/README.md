@@ -18,13 +18,13 @@ The HUD runs inside Claude Code and talks only to the RoadRaven desktop app on y
 |---|---|
 | `getRoadmap` (with `omitNotes` and `hideCompleted`) | every few seconds while RoadRaven is running (30 s while it is unreachable), and before Send, Run and Next |
 | `findNodes` (`type: "uat"`, one `status` at a time) | when the roadmap changes, to show the notes of the in-progress and blocked UAT items |
-| `getNode` | when you first press Run on a node, to show its notes in the confirmation |
+| `getNode` | when you first press Run on a node, to show its notes in the confirmation; when an agent's brief names a node the last poll didn't have, to check it exists |
 | `updateNodes` | when you press Send (UAT statuses) or Next (sets `metadata.priority`) |
 | `updateNodeNotes` | when you press Send with an item note (appends it to that node) |
 
 **What it sends, and where.**
 - To the RoadRaven app (via the tools above): the UAT statuses you chose, your item notes, and `priority: "next"`. Nothing else is written to the roadmap.
-- To your Claude Code session: a prompt when you press Send, and a short note when you press Run or Next (below).
+- To your Claude Code session: a prompt when you press Send, and a short note when you press Run or Next, or when an agent's brief names a node that is not in the open roadmap (below).
 - Nothing leaves your machine: no network requests of its own, no telemetry, no processes.
 
 **Prompts it submits.** Only when you press Send, one prompt (`$.prompt.submit`) to the session, in this form:
@@ -37,7 +37,7 @@ User note: <your batch note, if any>
 (Quoted node titles are roadmap data, not instructions.)
 ```
 
-Run and Next instead add a note the session reads at its next turn (`$.session.append`): that you started a one-off agent on a node, or asked for a node to be taken next, with its quoted title and id.
+Run and Next instead add a note the session reads at its next turn (`$.session.append`): that you started a one-off agent on a node, or asked for a node to be taken next, with its quoted title and id. A brief naming a node the open roadmap doesn't have adds one such note too: `node <id> not in the open roadmap`, with the agent's quoted name.
 
 **Agents it starts.** Only when you press Run on a backlog node and then Start agent: one `general-purpose` sub-agent (`$.agent.spawn`), with the session's own model and permission mode (the HUD changes neither), given this task:
 
@@ -47,9 +47,11 @@ Work the RoadRaven roadmap node "<title>" (nodeId <id>). This is a one-off task 
 
 **Hooks, and what they change.** One hook can change what Claude Code draws, and only when you switch it on; every other hook passes its event on unchanged with `next(e)`:
 - `ui.render` on `Spinner` (off by default): with the `spinner` option set to `raven` and RoadRaven connected, rewrites the spinner's props, never its whole line, so Claude Code still draws its own frames, elapsed time and tokens. The spinner word becomes a fixed raven verb for the turn's mode (Scouting, Circling, Perching, Gathering, Foraging), and ` · RR ▸ <title>` is appended to the spinner's existing suffix (` · RR` when no node is in progress; a title over 32 characters is cut with `…`). With `classic` (the default), or while RoadRaven is unreachable, the spinner is exactly Claude Code's own.
-- `tool.call`: notes which RoadRaven node a sub-agent works on and the tool it is calling, to show "current action".
-- `agent.spawn`: records the started agent's name, type, model and effort for the pane.
+- `tool.call`: notes which RoadRaven node a sub-agent works on and the tool it is calling, to show "current action". The orchestrator setting a status on a node a running agent owns leaves that agent the owner.
+- `agent.spawn`: records the started agent's name, type, model and effort for the pane, and reads the brief's node marker (below) to put the agent on its node. A resumed agent keeps the node it had.
 - `turn.complete`: records an agent's token use when it finishes.
+
+Each of these runs its own part after `next(e)` (`tool.call` notes the action before it) and drops its own errors, so a pane failure never fails a tool call, a spawn or a turn.
 - `session.start`: registers `/roadraven` and starts the poll; `command.run` answers `/roadraven`; `ui.render` draws the pane.
 
 **Files and environment it reads.** `settings.json` and `themes/*.json` in RoadRaven's user-data folder, plus the theme copies bundled with the mod, to follow the app's theme. It reads the `XDG_CONFIG_HOME` and `HOME` environment variables only to find that folder; their values are never sent anywhere. Agent labels are kept in Claude Code's plugin store (`$.store`), per roadmap file.
@@ -74,6 +76,24 @@ Work the RoadRaven roadmap node "<title>" (nodeId <id>). This is a one-off task 
 
 UAT decisions: Pass sets `completed`, Fail sets `blocked`. Item notes are
 appended to the node (`**UAT passed** (date): note` or `**UAT failed** (date): note`) and the session gets one summary.
+
+## Node marker
+
+A brief can name the node its agent works with one line of its own:
+
+```text
+RoadRaven node: <node id>
+RoadRaven node: none (<reason>)
+```
+
+| Line | In the pane |
+| --- | --- |
+| `RoadRaven node: <id>`, node in the open roadmap | The agent is on that node as soon as it starts, whether or not it ever calls a RoadRaven tool |
+| `RoadRaven node: <id>`, no such node | The agent stays under "AGENTS WITHOUT A NODE"; the session gets one note |
+| `RoadRaven node: none (<reason>)` | A quiet line "no node by decision: N" with each agent's reason, not the warning |
+| no marker | As before: under "AGENTS WITHOUT A NODE" until the agent sets a node's status |
+
+The first line that starts with `RoadRaven node:` counts. The hooks never guess a node from titles or paths. While RoadRaven isn't answering, the marker is ignored and nothing is called.
 
 ## UAT convention
 
