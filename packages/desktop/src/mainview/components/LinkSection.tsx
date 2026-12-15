@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react";
 import {
 	type GitLinkPatch,
+	pullRequestPatch,
+	pullRequestUrl,
 	readGitLink,
 } from "../../../../../packages/core/src/gitLink";
 import type {
@@ -9,13 +11,18 @@ import type {
 } from "../../../../../packages/core/src/schema";
 import {
 	LINK_BRANCH_LABEL,
+	LINK_BRANCH_OPTIONAL,
+	LINK_BRANCH_PLACEHOLDER,
 	LINK_FIELD_ERRORS,
-	LINK_HEAD_LABEL,
 	LINK_PR_LABEL,
+	LINK_PR_OPEN_HINT,
+	LINK_PR_PLACEHOLDER,
 	LINK_SECTION_LABEL,
 	LINK_UNLINK_LABEL,
+	openPullRequestLabel,
 } from "../lib/domContract";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { GitHubMark, openExternal } from "./NodeGitChip";
 
 type LinkField = keyof typeof LINK_FIELD_ERRORS;
 
@@ -23,32 +30,35 @@ const FIELDS: ReadonlyArray<{
 	key: LinkField;
 	label: string;
 	placeholder: string;
+	optional?: boolean;
 }> = [
-	{ key: "branch", label: LINK_BRANCH_LABEL, placeholder: "feat/my-change" },
-	{ key: "pr", label: LINK_PR_LABEL, placeholder: "209" },
-	{ key: "head", label: LINK_HEAD_LABEL, placeholder: "abc1234" },
+	{ key: "pr", label: LINK_PR_LABEL, placeholder: LINK_PR_PLACEHOLDER },
+	{
+		key: "branch",
+		label: LINK_BRANCH_LABEL,
+		placeholder: LINK_BRANCH_PLACEHOLDER,
+		optional: true,
+	},
 ];
 
 const INPUT_CLASS =
 	"w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 focus:border-rv-border-focus outline-none";
 
-/** A link value as the field shows it. */
+/** A link value as the field shows it: the full link when it can be built. */
 function shown(link: GitLink | undefined, key: LinkField): string {
-	const value = link?.[key];
-	return value === undefined ? "" : String(value);
+	if (key === "pr") return pullRequestUrl(link) ?? String(link?.pr ?? "");
+	return link?.branch ?? "";
 }
 
 /**
- * What a typed value sends to updateNodeGit: empty deletes the key; the
- * number field takes digits (a leading `#` allowed). Anything else goes as
- * typed, so the schema refuses it and the field shows why.
+ * What a typed value sends to updateNodeGit (empty deletes): the Pull request
+ * field goes through pullRequestPatch, null when it refuses the text; a branch
+ * goes as typed, so the schema refuses it and the field shows why.
  */
-function patchValue(key: LinkField, raw: string): unknown {
+function patchFor(key: LinkField, raw: string): GitLinkPatch | null {
+	if (key === "pr") return pullRequestPatch(raw);
 	const text = raw.trim();
-	if (text === "") return null;
-	if (key !== "pr") return text;
-	const digits = text.replace(/^#/, "");
-	return /^\d+$/.test(digits) ? Number(digits) : text;
+	return { branch: text === "" ? null : text };
 }
 
 function without<T extends object>(record: T, key: keyof T): T {
@@ -65,7 +75,7 @@ interface LinkSectionProps {
 }
 
 /**
- * The side panel's branch / pull request link (v0.9.3). Shows readGitLink, so
+ * The side panel's pull request / branch link (v0.9.3). Shows readGitLink, so
  * a node with only legacy metadata keys shows them too; every write goes
  * through updateNodeGit (the store's one link writer, undoable from here).
  */
@@ -87,12 +97,7 @@ export function LinkSection({
 }
 
 function LinkPreview({ link }: { link: GitLink | undefined }) {
-	const rows = [
-		[LINK_BRANCH_LABEL, link?.branch],
-		[LINK_PR_LABEL, link?.pr && `#${link.pr}`],
-		[LINK_HEAD_LABEL, link?.head],
-	].filter((row): row is [string, string] => !!row[1]);
-	if (rows.length === 0) {
+	if (!link?.pr && !link?.branch) {
 		return (
 			<p className="text-[13px] text-rv-text-tertiary">
 				No link for this node.
@@ -101,14 +106,56 @@ function LinkPreview({ link }: { link: GitLink | undefined }) {
 	}
 	return (
 		<div className="flex flex-col gap-1">
-			{rows.map(([label, value]) => (
-				<div key={label} className="flex items-center gap-2">
-					<span className="text-[12px] text-rv-text-tertiary">{label}</span>
+			{link.pr && <PullRequestRow repo={link.repo} pr={link.pr} />}
+			{link.branch && (
+				<div className="flex items-center gap-2">
+					<span className="text-[12px] text-rv-text-tertiary">
+						{LINK_BRANCH_LABEL}
+					</span>
 					<span className="text-[12px] text-rv-text-secondary font-mono truncate">
-						{value}
+						{link.branch}
 					</span>
 				</div>
-			))}
+			)}
+		</div>
+	);
+}
+
+/** Opens the pull request when its repository is known, else says how to. */
+function PullRequestRow({
+	repo,
+	pr,
+}: {
+	repo: string | undefined;
+	pr: number;
+}) {
+	const url = pullRequestUrl({ repo, pr });
+	return (
+		<div>
+			<div className="flex items-center gap-2 min-w-0">
+				<span className="text-[12px] text-rv-text-tertiary shrink-0">
+					{LINK_PR_LABEL}
+				</span>
+				{url && repo ? (
+					<button
+						type="button"
+						aria-label={openPullRequestLabel(repo, pr)}
+						title={url}
+						onClick={() => openExternal(url)}
+						className="inline-flex items-center gap-1 min-w-0 text-[12px] font-mono text-rv-text-primary hover:underline cursor-pointer"
+					>
+						<GitHubMark size={12} />
+						<span className="truncate">{`${repo}#${pr}`}</span>
+					</button>
+				) : (
+					<span className="text-[12px] text-rv-text-secondary font-mono">
+						{`#${pr}`}
+					</span>
+				)}
+			</div>
+			{!url && (
+				<p className="text-[11px] text-rv-text-tertiary">{LINK_PR_OPEN_HINT}</p>
+			)}
 		</div>
 	);
 }
@@ -147,11 +194,8 @@ function LinkEditor({
 			cancelling.current = false;
 			return;
 		}
-		const refused = writeLink(
-			nodeId,
-			{ [key]: patchValue(key, draft) },
-			onCommitted,
-		);
+		const patch = patchFor(key, draft);
+		const refused = patch ? writeLink(nodeId, patch, onCommitted) : key;
 		if (refused) {
 			setErrors((e) => ({ ...e, [refused]: LINK_FIELD_ERRORS[refused] }));
 			return;
@@ -172,6 +216,7 @@ function LinkEditor({
 				<LinkInput
 					key={field.key}
 					label={field.label}
+					optional={field.optional}
 					placeholder={field.placeholder}
 					value={drafts[field.key] ?? shown(link, field.key)}
 					error={errors[field.key]}
@@ -197,6 +242,7 @@ function LinkEditor({
 /** One labelled field; Enter and blur commit, Escape cancels (edit mode ends). */
 function LinkInput({
 	label,
+	optional,
 	placeholder,
 	value,
 	error,
@@ -205,6 +251,7 @@ function LinkInput({
 	onCancel,
 }: {
 	label: string;
+	optional?: boolean;
 	placeholder: string;
 	value: string;
 	error: string | undefined;
@@ -217,6 +264,9 @@ function LinkInput({
 		<div>
 			<span className="block text-[11px] text-rv-text-tertiary mb-0.5">
 				{label}
+				{optional && (
+					<span className="ml-1 italic opacity-70">{LINK_BRANCH_OPTIONAL}</span>
+				)}
 			</span>
 			<input
 				type="text"

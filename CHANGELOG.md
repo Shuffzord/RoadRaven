@@ -84,8 +84,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **MCP dev checkout** (Preferences › Integrations): point the installed MCP
   server at a local RoadRaven checkout's build, for every agent at once.
 - **A node can link to its branch and pull request.** The new `git` field is
-  `{ repo, branch, pr, head }` (`repo` as `owner/name`, only when it is not the
-  roadmap's own repository; `head` is the commit a reviewer last verified, 7-40
+  `{ repo, branch, pr, head }` (`repo` as `owner/name`, the repository the
+  pull request belongs to; `head` is the commit a reviewer last verified, 7-40
   hex characters). `createNode` and `updateNodes` take a `git` patch (a
   `null` value deletes that key, `git: null` removes the link), `getNode` and
   `findNodes` return it, and `findNodes` filters by `branch` and `hasPr`. A
@@ -95,8 +95,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   removes a legacy key only when its value was read into the link; a
   legacy-named key on a node that already has `git`, or with a value that
   cannot be read, stays as it was.
-- **A side panel link section and a chip on the card** show the link. A link
-  edit is one undo step: undoing it puts back only the legacy keys it removed
+- **A side panel link section and a pill on the card** show the link. The
+  section's Pull request field takes a pasted GitHub pull request link or a
+  number; Branch is optional. The card shows the GitHub mark and `#209`, and
+  once the repository is known (from a pasted link) the pill and the side
+  panel row open the pull request in the browser. A link edit is one undo step: undoing it puts back only the legacy keys it removed
   and leaves other metadata, including keys written since, alone.
 
 ### Fixed

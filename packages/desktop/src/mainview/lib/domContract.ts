@@ -276,19 +276,24 @@ export const MENU_SELECT_CHECK_TESTID = "menu-select-check";
 /** Accessible name of the side panel's Link section (`role="region"`). */
 export const LINK_SECTION_LABEL = "Link";
 /** `aria-label` of the side panel's link inputs, and of Unlink. */
+export const LINK_PR_LABEL = "Pull request";
 export const LINK_BRANCH_LABEL = "Branch";
-export const LINK_PR_LABEL = "Pull request number";
-export const LINK_HEAD_LABEL = "Verified commit";
 export const LINK_UNLINK_LABEL = "Unlink";
+/** Muted text next to the Branch label (not part of its `aria-label`). */
+export const LINK_BRANCH_OPTIONAL = "optional";
+export const LINK_PR_PLACEHOLDER = "Paste the GitHub link or type 209";
+export const LINK_BRANCH_PLACEHOLDER = "feat/my-change";
+/** A pull request without its repository cannot be opened: read mode and card. */
+export const LINK_PR_OPEN_HINT =
+	"Paste the pull request link to open it from here.";
 /** Why a link field's value was refused, shown under that field. */
 export const LINK_FIELD_ERRORS = {
 	branch: "Branch name cannot contain spaces.",
-	pr: "Pull request number must be a whole number above 0.",
-	head: "Commit must be 7 to 40 hexadecimal characters.",
+	pr: "Paste a GitHub pull request link or type its number.",
 } as const;
-/** On the card's link line: `#209` or the branch name. */
+/** On the card's link line: the `#209` pill or the branch name. */
 export const NODE_GIT_CHIP_ATTR = "data-git-chip";
-/** `aria-label` of the card's link line when it opens the pull request. */
+/** `aria-label` of the card pill and the side panel row that open the pull request. */
 export function openPullRequestLabel(repo: string, pr: number): string {
 	return `Open pull request #${pr} of ${repo} on GitHub`;
 }

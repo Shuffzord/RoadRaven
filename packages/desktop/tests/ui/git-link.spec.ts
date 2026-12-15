@@ -6,14 +6,18 @@ import {
 	LINK_PR_LABEL,
 	NODE_CARD_ATTR,
 	NODE_GIT_CHIP_ATTR,
+	openPullRequestLabel,
 } from "../../src/mainview/lib/domContract";
 import { seedSchema } from "./helpers/seed";
 
 // v0.9.3 — fill the side panel's Link fields on a node and see the chip on
-// its card. Dev-server renderer through the __ROADRAVEN_TEST__ seam.
+// its card: a pasted pull request link becomes a clickable pill. Dev-server
+// renderer through the __ROADRAVEN_TEST__ seam.
 
 const FIXTURE = join(__dirname, "../fixtures/basic-schema.json");
 const CHILD_A = "11111111-2222-4333-8444-555555555555";
+
+const PR_LINK = "https://github.com/acme/app/pull/209";
 
 const card = (page: Page, id: string) =>
 	page.locator(`[${NODE_CARD_ATTR}="${id}"]`);
@@ -30,30 +34,58 @@ const overlaps = (a: Box, b: Box) =>
 	a.y < b.y + b.height &&
 	b.y < a.y + a.height;
 
-test("filling the Link fields shows the chip on the card", async ({ page }) => {
+test("a pasted pull request link shows a clickable pill on the card", async ({
+	page,
+}) => {
 	await seed(page);
 	const chip = card(page, CHILD_A).locator(`[${NODE_GIT_CHIP_ATTR}]`);
 	await expect(chip).toHaveCount(0);
+	const heightWithout = (await card(page, CHILD_A).boundingBox())?.height;
 
 	await card(page, CHILD_A).click();
 	await page.getByRole("button", { name: "Edit node" }).click();
 
-	// Keyboard only from here: type, Tab to the next field (the blur commits),
-	// type, Enter. The keyboard router must stay out of the text fields.
+	// Keyboard only from here: type, Enter or Tab (the blur commits). The
+	// keyboard router must stay out of the text fields.
+	const pr = page.getByRole("textbox", { name: LINK_PR_LABEL });
 	const branch = page.getByRole("textbox", { name: LINK_BRANCH_LABEL });
 	await branch.focus();
 	await page.keyboard.type("feat/link-ui");
-	await page.keyboard.press("Tab");
-	await expect(chip).toHaveText("feat/link-ui");
-	await expect(
-		page.getByRole("textbox", { name: LINK_PR_LABEL }),
-	).toBeFocused();
-	await page.keyboard.type("209");
 	await page.keyboard.press("Enter");
+	await expect(chip).toHaveText("feat/link-ui");
+	// The plain chip line: the height a card had with today's `#209` line.
+	const heightLine = (await card(page, CHILD_A).boundingBox())?.height;
 
-	await expect(chip).toHaveText("#209");
+	await pr.focus();
+	await page.keyboard.type(`${PR_LINK}/files`);
+	await page.keyboard.press("Tab");
+	await expect(branch).toBeFocused();
+	await expect(pr).toHaveValue(PR_LINK);
+
+	const pill = card(page, CHILD_A).getByRole("button", {
+		name: openPullRequestLabel("acme/app", 209),
+	});
+	await expect(pill).toHaveText("#209");
+	await expect(pill).toHaveAttribute(NODE_GIT_CHIP_ATTR, "");
+	await expect(pill).toHaveAttribute("title", PR_LINK);
+	await expect(pill.locator('svg[aria-hidden="true"]')).toHaveCount(1);
 	// Tab and Enter inside the fields did not add nodes.
 	await expect(page.locator(`[${NODE_CARD_ATTR}]`)).toHaveCount(3);
+
+	// The pill adds at most 4px over the plain line it replaces.
+	const heightPill = (await card(page, CHILD_A).boundingBox())?.height;
+	test.info().annotations.push({
+		type: "card height (px)",
+		description: `no link ${heightWithout}, line ${heightLine}, pill ${heightPill}`,
+	});
+	expect(heightPill).toBeLessThanOrEqual((heightLine ?? 0) + 4);
+
+	// Outside Electrobun there is no RPC to watch; the click must stay the
+	// pill's own (no navigation, the panel keeps the node).
+	const url = page.url();
+	await pill.click();
+	expect(page.url()).toBe(url);
+	await expect(pr).toHaveValue(PR_LINK);
 
 	// The extra line keeps the cards apart at the default layout.
 	const boxes = (await page.locator(`[${NODE_CARD_ATTR}]`).all()).map((c) =>

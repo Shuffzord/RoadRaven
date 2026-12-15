@@ -19,12 +19,10 @@ vi.mock("../../../src/mainview/rpc", () => ({
 	electroview: { rpc: { request: { openExternal } } },
 }));
 
-import {
-	gitChipText,
-	pullRequestUrl,
-} from "../../../src/mainview/components/NodeGitChip";
+import { gitChipText } from "../../../src/mainview/components/NodeGitChip";
 import { RoadmapNodeCard } from "../../../src/mainview/components/RoadmapNode";
 import {
+	LINK_PR_OPEN_HINT,
 	NODE_CARD_ATTR,
 	NODE_GIT_CHIP_ATTR,
 	openPullRequestLabel,
@@ -70,21 +68,6 @@ describe("gitChipText", () => {
 	});
 });
 
-describe("pullRequestUrl", () => {
-	it("is built from the repository and the number", () => {
-		expect(pullRequestUrl({ repo: "acme/app", pr: 209 })).toBe(
-			"https://github.com/acme/app/pull/209",
-		);
-	});
-
-	it.each<[string, GitLink]>([
-		["no repository", { pr: 209, branch: "feat/x" }],
-		["no number", { repo: "acme/app", branch: "feat/x" }],
-	])("is null with %s", (_name, link) => {
-		expect(pullRequestUrl(link)).toBeNull();
-	});
-});
-
 describe("NodeGitChip on the card", () => {
 	it("shows the number under the title", () => {
 		seed({ git: { pr: 209, branch: "feat/x" } });
@@ -92,9 +75,12 @@ describe("NodeGitChip on the card", () => {
 		expect(chip?.textContent).toBe("#209");
 	});
 
-	it("shows the branch when there is no number", () => {
+	it("shows the branch when there is no number, as plain text without the mark", () => {
 		seed({ git: { branch: "feat/x" } });
-		expect(chipOf(renderCard())?.textContent).toBe("feat/x");
+		const chip = chipOf(renderCard());
+		expect(chip?.textContent).toBe("feat/x");
+		expect(chip?.tagName).not.toBe("BUTTON");
+		expect(chip?.querySelector("svg")).toBeNull();
 	});
 
 	it("reads legacy metadata", () => {
@@ -132,10 +118,15 @@ describe("NodeGitChip on the card", () => {
 		expect(chipOf(container)).toBeNull();
 	});
 
-	it("is not clickable without a repository", () => {
+	it("is a pill with the mark, not clickable, with the hint as title without a repository", () => {
 		seed({ git: { pr: 209 } });
 		const chip = chipOf(renderCard());
 		expect(chip?.tagName).not.toBe("BUTTON");
+		expect(chip?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+		expect(chip?.textContent).toBe("#209");
+		expect(chip?.getAttribute("title")).toBe(LINK_PR_OPEN_HINT);
+		// Dimmed, so it reads as different from the pill that opens.
+		expect(chip?.className).toContain("opacity-60");
 		if (chip) fireEvent.click(chip);
 		expect(openExternal).not.toHaveBeenCalled();
 	});
@@ -153,6 +144,10 @@ describe("NodeGitChip on the card", () => {
 		);
 		const chip = chipOf(container) as HTMLElement;
 		expect(chip.tagName).toBe("BUTTON");
+		expect(chip.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+		expect(chip.textContent).toBe("#209");
+		expect(chip.className).not.toContain("opacity-60");
+		expect(chip.className).toContain("cursor-pointer");
 		expect(chip.getAttribute("aria-label")).toBe(
 			openPullRequestLabel("acme/app", 209),
 		);

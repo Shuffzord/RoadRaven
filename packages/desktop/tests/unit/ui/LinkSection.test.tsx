@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-// v0.9.3 — the side panel's Link section: branch, pull request number and
-// verified commit, written through updateNodeGit. Labels and messages come
+// v0.9.3 — the side panel's Link section: a Pull request field that takes a
+// pasted GitHub link or a number, and an optional branch, written through
+// updateNodeGit. Labels and messages come
 // from domContract.ts so a rename fails to compile instead of matching nothing.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,14 +9,27 @@ import type {
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
+
+const { openExternal } = vi.hoisted(() => ({
+	openExternal: vi.fn((_args: { url: string }) =>
+		Promise.resolve({ ok: true }),
+	),
+}));
+vi.mock("../../../src/mainview/rpc", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	electroview: { rpc: { request: { openExternal } } },
+}));
+
 import { SidePanel } from "../../../src/mainview/components/SidePanel";
 import {
 	LINK_BRANCH_LABEL,
+	LINK_BRANCH_OPTIONAL,
 	LINK_FIELD_ERRORS,
-	LINK_HEAD_LABEL,
 	LINK_PR_LABEL,
+	LINK_PR_OPEN_HINT,
 	LINK_SECTION_LABEL,
 	LINK_UNLINK_LABEL,
+	openPullRequestLabel,
 } from "../../../src/mainview/lib/domContract";
 import { useHistoryStore } from "../../../src/mainview/store/historyStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
@@ -28,6 +42,8 @@ const MIGRATED: Partial<RoadmapNode> = {
 	git: { branch: "feat/x", pr: 209, head: "abc1234" },
 	metadata: { owner: "ann" },
 };
+
+const PR_LINK = "https://github.com/acme/app/pull/209";
 
 const store = () => useRoadmapStore.getState();
 const node = () => store().nodeIndex.get("n1") as RoadmapNode;
@@ -71,6 +87,7 @@ afterEach(() => {
 	document.body.innerHTML = "";
 	resetStore();
 	useHistoryStore.getState().clear();
+	openExternal.mockClear();
 	vi.restoreAllMocks();
 });
 
@@ -83,7 +100,6 @@ describe("Link section — what it shows", () => {
 		openEditor();
 		expect(field(LINK_BRANCH_LABEL).value).toBe("feat/x");
 		expect(field(LINK_PR_LABEL).value).toBe("209");
-		expect(field(LINK_HEAD_LABEL).value).toBe("abc1234");
 	});
 
 	it.each([
@@ -95,7 +111,45 @@ describe("Link section — what it shows", () => {
 		const section = screen.getByRole("region", { name: LINK_SECTION_LABEL });
 		expect(within(section).getByText("feat/x")).toBeTruthy();
 		expect(within(section).getByText("#209")).toBeTruthy();
-		expect(within(section).getByText("abc1234")).toBeTruthy();
+		// head stays in the data but has no row.
+		expect(within(section).queryByText("abc1234")).toBeNull();
+	});
+
+	it("the edit form has two text inputs, the pull request first", () => {
+		seed(MIGRATED);
+		openEditor();
+		const section = screen.getByRole("region", { name: LINK_SECTION_LABEL });
+		const inputs = within(section).getAllByRole("textbox");
+		expect(inputs.map((i) => i.getAttribute("aria-label"))).toEqual([
+			LINK_PR_LABEL,
+			LINK_BRANCH_LABEL,
+		]);
+		expect(within(section).getByText(LINK_BRANCH_OPTIONAL)).toBeTruthy();
+	});
+
+	it("read mode opens the pull request from a button when repo is known", async () => {
+		seed({ git: { repo: "acme/app", pr: 209 } });
+		render(<SidePanel isOpen onClose={vi.fn()} />);
+		const section = screen.getByRole("region", { name: LINK_SECTION_LABEL });
+		const button = within(section).getByRole("button", {
+			name: openPullRequestLabel("acme/app", 209),
+		});
+		expect(button.textContent).toBe("acme/app#209");
+		expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+		expect(within(section).queryByText(LINK_PR_OPEN_HINT)).toBeNull();
+		fireEvent.click(button);
+		await vi.waitFor(() =>
+			expect(openExternal).toHaveBeenCalledWith({ url: PR_LINK }),
+		);
+	});
+
+	it("read mode without repo shows the number as text and the hint", () => {
+		seed({ git: { pr: 209 } });
+		render(<SidePanel isOpen onClose={vi.fn()} />);
+		const section = screen.getByRole("region", { name: LINK_SECTION_LABEL });
+		expect(within(section).queryByRole("button")).toBeNull();
+		expect(within(section).getByText("#209")).toBeTruthy();
+		expect(within(section).getByText(LINK_PR_OPEN_HINT)).toBeTruthy();
 	});
 
 	it("sits above the metadata section", () => {
@@ -106,6 +160,39 @@ describe("Link section — what it shows", () => {
 		expect(
 			link.compareDocumentPosition(metadata) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
+	});
+});
+
+describe("Link section — the Pull request field", () => {
+	it("a pasted link writes repo and pr; the field shows the link; one undo removes both", () => {
+		seed({ git: { branch: "feat/x" } });
+		openEditor();
+		commit(LINK_PR_LABEL, `${PR_LINK}/files`);
+		expect(node().git).toEqual({ branch: "feat/x", repo: "acme/app", pr: 209 });
+		expect(field(LINK_PR_LABEL).value).toBe(PR_LINK);
+		expect(useHistoryStore.getState().past).toHaveLength(1);
+		act(() => {
+			store().undo();
+		});
+		expect(node().git).toEqual({ branch: "feat/x" });
+		expect(field(LINK_PR_LABEL).value).toBe("");
+	});
+
+	it("a number keeps an existing repo", () => {
+		seed({ git: { repo: "acme/app", pr: 209 } });
+		openEditor();
+		commit(LINK_PR_LABEL, "#210");
+		expect(node().git).toEqual({ repo: "acme/app", pr: 210 });
+		expect(field(LINK_PR_LABEL).value).toBe(
+			"https://github.com/acme/app/pull/210",
+		);
+	});
+
+	it("clearing the field removes pr and repo", () => {
+		seed({ git: { repo: "acme/app", pr: 209, branch: "feat/x" } });
+		openEditor();
+		commit(LINK_PR_LABEL, "");
+		expect(node().git).toEqual({ branch: "feat/x" });
 	});
 });
 
@@ -146,9 +233,14 @@ describe("Link section — commits", () => {
 	});
 
 	it.each([
-		["number", LINK_PR_LABEL, "12a", LINK_FIELD_ERRORS.pr],
-		["number zero", LINK_PR_LABEL, "0", LINK_FIELD_ERRORS.pr],
-		["commit", LINK_HEAD_LABEL, "xyz", LINK_FIELD_ERRORS.head],
+		["pull request", LINK_PR_LABEL, "12a", LINK_FIELD_ERRORS.pr],
+		["pull request zero", LINK_PR_LABEL, "0", LINK_FIELD_ERRORS.pr],
+		[
+			"pull request on another host",
+			LINK_PR_LABEL,
+			"https://gitlab.com/acme/app/pull/7",
+			LINK_FIELD_ERRORS.pr,
+		],
 		["branch", LINK_BRANCH_LABEL, "a b", LINK_FIELD_ERRORS.branch],
 	])("an invalid %s shows the error at its field and writes nothing", (_n, label, value, message) => {
 		seed(LEGACY);
@@ -230,7 +322,7 @@ describe("Link section — the open metadata editor", () => {
 			metadata: { branch: "release-train", owner: "ann" },
 		});
 		openEditor();
-		commit(LINK_HEAD_LABEL, "abcdef1");
+		commit(LINK_PR_LABEL, "6");
 		expect(node().metadata).toEqual({ branch: "release-train", owner: "ann" });
 		fireEvent.change(screen.getByDisplayValue("ann"), {
 			target: { value: "bob" },

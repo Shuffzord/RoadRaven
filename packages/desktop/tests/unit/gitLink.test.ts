@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyGitPatch,
+	pullRequestPatch,
+	pullRequestUrl,
 	readGitLink,
 } from "../../../../packages/core/src/gitLink";
+import type { GitLink } from "../../../../packages/core/src/schema";
 
 const PR_URL = "https://github.com/Shuffzord/StockStrategiest/pull/209";
 const REPO = "Shuffzord/StockStrategiest";
@@ -189,5 +192,49 @@ describe("applyGitPatch — which legacy metadata keys go", () => {
 			git: undefined,
 			metadata: { head: "Alice", owner: "ann" },
 		});
+	});
+});
+
+describe("pullRequestPatch — the Pull request field's text", () => {
+	it.each<[string, string, unknown]>([
+		["a full link", PR_URL, { repo: REPO, pr: 209 }],
+		["a link with /files", `${PR_URL}/files`, { repo: REPO, pr: 209 }],
+		["a link with a query", `${PR_URL}?x`, { repo: REPO, pr: 209 }],
+		["a link with a fragment", `${PR_URL}#y`, { repo: REPO, pr: 209 }],
+		[
+			"an http link",
+			"http://github.com/acme/app/pull/7",
+			{ repo: "acme/app", pr: 7 },
+		],
+		[
+			"a www link",
+			"https://www.github.com/acme/app/pull/7",
+			{ repo: "acme/app", pr: 7 },
+		],
+		["a number", "60", { pr: 60 }],
+		["a number with #", "#60", { pr: 60 }],
+		["surrounding spaces", "  60 ", { pr: 60 }],
+		["empty (clears both)", "  ", { repo: null, pr: null }],
+		["another host", "https://gitlab.com/acme/app/pull/7", null],
+		["plain text", "my change", null],
+		["zero", "0", null],
+	])("%s", (_name, text, patch) => {
+		expect(pullRequestPatch(text)).toEqual(patch);
+	});
+});
+
+describe("pullRequestUrl", () => {
+	it("is built from the repository and the number", () => {
+		expect(pullRequestUrl({ repo: "acme/app", pr: 209 })).toBe(
+			"https://github.com/acme/app/pull/209",
+		);
+	});
+
+	it.each<[string, GitLink | undefined]>([
+		["no repository", { pr: 209, branch: "feat/x" }],
+		["no number", { repo: "acme/app", branch: "feat/x" }],
+		["no link", undefined],
+	])("is null with %s", (_name, link) => {
+		expect(pullRequestUrl(link)).toBeNull();
 	});
 });

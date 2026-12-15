@@ -19,6 +19,29 @@ function parsePrUrl(value: unknown): Pick<GitLink, "repo" | "pr"> {
 	return number ? { repo: repo.safeParse(match?.[1]).data, pr: number } : {};
 }
 
+/**
+ * The pull request page, built from the repository and the number only (a
+ * URL is never stored or opened as typed). Null without both.
+ */
+export function pullRequestUrl(link: GitLink | undefined): string | null {
+	if (!link?.repo || !link.pr) return null;
+	return `https://github.com/${link.repo}/pull/${link.pr}`;
+}
+
+/**
+ * The side panel's Pull request field as a link write: a GitHub pull request
+ * link sets repo and pr, a number (a leading `#` allowed) sets pr only, empty
+ * clears both. Null when the text is neither.
+ */
+export function pullRequestPatch(text: string): GitLinkPatch | null {
+	const value = text.trim();
+	if (value === "") return { repo: null, pr: null };
+	const fromUrl = parsePrUrl(value);
+	if (fromUrl.repo && fromUrl.pr) return fromUrl;
+	const number = parsePr(value.replace(/^#/, ""));
+	return number === undefined ? null : { pr: number };
+}
+
 /** Hand-typed values: an unusable one is skipped, the others still count. */
 function readLegacyLink(metadata: Record<string, unknown>): GitLink {
 	const fromUrl = parsePrUrl(metadata.pr_url);

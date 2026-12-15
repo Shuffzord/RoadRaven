@@ -32,7 +32,7 @@ export const TypeConfigSchema = z.object({
  * Link from a node to its branch, pull request and last verified commit.
  */
 export const GitLinkSchema = z.object({
-	// "owner/name", only when it differs from the roadmap's own repository.
+	// "owner/name": the repository the pull request belongs to.
 	repo: z
 		.string()
 		.regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]+$/)
