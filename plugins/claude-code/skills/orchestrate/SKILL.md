@@ -14,26 +14,10 @@ see what is planned, what is running and what is stuck.
 ## First, check the app
 
 Every RoadRaven tool talks to the desktop app on this machine. Call
-`getOpenFile()` before planning anything. If it returns `filePath` null and
-`nodeCount` 0, nothing is loaded; an untitled roadmap (`isUntitled` true,
-`nodeCount` above 0) is loaded and fine to work in. A failed call returns
-text that begins `Error (<code>):`, the code the table below means. In
-either case, stop and ask the human once:
-
-| Code | Meaning | Ask for |
-|---|---|---|
-| `app_not_running` | The desktop app is closed. | "Please start RoadRaven." |
-| `no_file_loaded` | The app is open with no roadmap. | "Please open or create a roadmap file." |
-| `path_not_permitted` | The app only opens or saves files where the human already works. | "Please open that file in the app yourself." |
-| `agent_api_disabled` | The human switched agent access off. | Whether they want to turn it back on. |
-
-If the human declines, or it still fails, keep the plan in markdown as
-[references/worklog-fallback.md](references/worklog-fallback.md) describes
-and tell the human once that there is no live tree to watch, only a markdown
-file. When nobody can be asked (a non-interactive run), go straight to that
-fallback and say so in your final message. Never work around the app: no
-other paths, no editing the roadmap file on disk (the app holds it in
-memory; its next save wins), no changing app settings.
+`getOpenFile()` before planning anything. If it fails or shows nothing
+loaded, follow [references/app-unavailable.md](references/app-unavailable.md):
+ask the human once, and if that does not help keep the plan in markdown as
+[references/worklog-fallback.md](references/worklog-fallback.md) describes.
 
 ## The loop
 
@@ -58,14 +42,21 @@ memory; its next save wins), no changing app settings.
 ## The roadmap shape
 
 ```
-<goal>                    the whole piece of work
-  Phase 1 — <name>        one reviewable step, usually one commit
-    <task>                created by the sub-agent that does it
-    D-1 <decision>        options rejected, and why, in the notes
-    <noticed item>        found during the phase, left for later
-  Phase 2 — <name>
+<goal>                    the whole piece of work; overview in the notes
+  Stage 1 — <name>        stages run in order
+    Phase A — <name>      one reviewable step, usually one commit
+      <task>              created by the sub-agent that does it
+      D-1 <decision>      options rejected, and why, in the notes
+      <noticed item>      found during the phase, left for later
+    Phase B — <name>      can run at the same time as Phase A
+  Stage 2 — <name>        starts when Stage 1 is done
 ```
 
+- **Siblings are what can run in parallel.** Phases that can run at the same
+  time share one stage node; a node that must wait for another says
+  `After: <id>` in its notes.
+- **The goal node's notes are an overview** for an agent with no earlier
+  context: what is being built, why, the decisions, where things are.
 - Put the goal node where the human says, or under the open document's top
   node (`getRoadmap({ omitNotes: true, hideCompleted: true })` shows the tree,
   `getRoadmap({ rootId, depth })` one phase; `getNode()` one node's notes; `findNodes({ titleContains })` finds by name).
@@ -75,25 +66,38 @@ memory; its next save wins), no changing app settings.
   `blocked`.
 - Create nodes with `createNode({ parentId, title, type, status, notes })`
   and keep every returned id; the phase ids go into the briefs.
-- **UAT checks for the human** are `type: "uat"` nodes, children of the
-  phase they check, created `not-started`, with **Steps** and **Expected**
-  lists in the notes.
-- Numbers (check results, counts, commit ids) go in metadata with
-  `updateNodeMetadata({ nodeId, patch })`, evidence and decisions in notes
-  with `updateNodeNotes({ nodeId, notes, mode: "append" })`, progress in
-  `updateNodeStatus({ nodeId, status })`.
+- **A `uat` child only when a human must look, click, confirm or decide:**
+  `type: "uat"` under the phase, `not-started`, with **Steps** and
+  **Expected** lists in the notes. A change no user can see gets none.
+- Numbers (check results, counts) go in metadata, evidence and decisions in
+  notes, the branch, pull request and verified commit in `git`.
+- **Two or more nodes to change, or any sweep: one `updateNodes({ updates })`
+  call,** all-or-nothing. One item is a whole transition:
+  `{ nodeId, status, notes, notesMode: "append", metadata, git }`; without
+  `notesMode` the new notes replace the old ones.
 - Call `cameraFitView()` after building the tree so the human sees all of it.
 
 ## Per phase
 
-| Step | What you do |
-|---|---|
-| Brief | Fill [references/brief-template.md](references/brief-template.md): goal, exact files the agent may touch, required outcome, the failing test to write first. |
-| Spawn | One sub-agent per phase, told to use the `work-node` skill, given the brief and the phase node id (or, without the app, its worklog path). Parallel agents only when no two can touch the same file; otherwise one at a time. |
-| Verify | Re-run the project's checks yourself and read the diff. Confirm only the briefed files changed. |
-| Decide | Accept, or send it back with a precise ask. Patching it yourself hides the defect from the agent and from the record. |
-| Record | Set the phase status and write the check results to its metadata. If the human wants commits, one per phase, after verification. |
-| UAT | Once the phase is verified, set its UAT child `in-progress`; that shows it to the human and notifies them. Never set a UAT node `completed` or `blocked` yourself. If it comes back `blocked`, read the failure note, fix, re-verify, set it `in-progress` again. |
+| When | Phase status | What you do |
+|---|---|---|
+| Brief sent | `in-progress` | Fill [references/brief-template.md](references/brief-template.md), one sub-agent per phase. Write `git: { branch }` on the phase, in its `updateNodes()` item or already in `createNode()`. |
+| Agent reports | `in-progress` | Re-run the project's checks yourself and read the diff. Confirm only the briefed files changed. |
+| Sent back (fix round) | `in-progress` | Same phase node, no new one, with a precise ask. Patching it yourself hides the defect from the agent and from the record. |
+| Pull request open | `in-progress` | Write `git: { pr, head }`. |
+| Verified and, where the project uses pull requests, merged | `completed` | Check results in metadata; set the `uat` child, if any, `in-progress`, which notifies the human. If they want commits, one per phase. |
+| Needs a decision | `blocked` | The question, as the last note. |
+
+- **Done means done.** Waiting for a human never keeps a phase `in-progress`;
+  their acceptance lives in the `uat` child.
+- **`in-progress` means someone is working on it now,** up to the merge.
+- **Every brief starts with `RoadRaven node: <id>`,** or
+  `RoadRaven node: none (<reason>)` for an agent without one, also when the
+  human will paste it into another session. A reviewer gets
+  `none (review of <id>)`; you append its verdict to that phase's notes.
+- **Never set a `uat` node `completed` or `blocked` yourself.** Back as
+  `blocked`: read the note, reopen the phase, fix, re-verify, set the `uat`
+  node `in-progress` again.
 
 ## Rules that save retries
 
@@ -105,16 +109,12 @@ memory; its next save wins), no changing app settings.
   it: `updateNodeMetadata({ nodeId, patch: { priority: null } })`.
 - **Only write to nodes you created or were given.** The rest of the roadmap
   belongs to the human. Never delete or rename their nodes.
-- **Pass `expectedRevision`** from your last read (`getNode()` or the tree)
-  when a write must not clobber the human's edits; on `stale_write`, read
-  again and redo. `updateNodes({ updates })` is one all-or-nothing write.
+- **Pass `expectedRevision`** from your last read when a write must not
+  clobber the human's edits; on `stale_write`, read again and redo.
 - **Decide with defaults.** State the decision, give a one-line reason, and
   move on. Ask the human only when the answer changes direction: scope,
   product behaviour, something irreversible.
-- **Test targets are behaviours**, never a coverage percentage, which
-  produces tests that protect nothing. Strings a test depends on (selectors,
-  labels, event names) live in constants the code and the test both import.
-- **Performance claims need interleaved runs** (A, B, A, B on one machine,
-  every sample listed): background load alone can outweigh the change.
-- **After an interruption,** read the node notes and the working tree before
-  resuming. Never assume work landed because a report said so.
+- **After an interruption or a context summary,** before anything else:
+  `findNodes({ status: "in-progress" })`, check each node against its branch,
+  its pull request and the agents running, correct the roadmap, then resume.
+  Never assume work landed because a report said so.

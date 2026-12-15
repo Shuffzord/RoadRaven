@@ -14,6 +14,7 @@ const SERVER_TS = join(PLUGIN_ROOT, "src", "server.ts");
 
 const EXPECTED_SKILLS = ["orchestrate", "work-node"];
 const SKILL_MAX_LINES = 120;
+const WORK_NODE_LINE_LIMIT = 110;
 const REFERENCE_MAX_LINES = 60;
 const DESCRIPTION_MAX_CHARS = 1024;
 
@@ -113,7 +114,47 @@ it("orchestrate links its worklog fallback reference, which exists", () => {
 	expect(existsSync(join(SKILLS_DIR, "orchestrate", reference))).toBe(true);
 });
 
+it("keeps work-node under its own, tighter line budget", () => {
+	const text = read(join(SKILLS_DIR, "work-node", "SKILL.md"));
+	expect(lineCount(text)).toBeLessThan(WORK_NODE_LINE_LIMIT);
+});
+
+it("starts the brief template with the node marker line", () => {
+	const template = read(
+		join(SKILLS_DIR, "orchestrate", "references", "brief-template.md"),
+	);
+	// Everything above the first rule is instructions for the orchestrator;
+	// the brief itself starts below it.
+	const brief = template.split(/^---$/m)[1]?.trim() ?? "";
+	expect(brief.split("\n")[0]).toBe("RoadRaven node: <id>");
+});
+
+it("links one shared app-unavailable reference from both skills", () => {
+	const shared = join(
+		SKILLS_DIR,
+		"orchestrate",
+		"references",
+		"app-unavailable.md",
+	);
+	expect(existsSync(shared)).toBe(true);
+	expect(read(shared)).toContain("`app_not_running`");
+	for (const skill of EXPECTED_SKILLS) {
+		const skillMd = join(SKILLS_DIR, skill, "SKILL.md");
+		const targets = relativeLinks(read(skillMd)).map((href) =>
+			resolve(dirname(skillMd), href),
+		);
+		expect(targets, skill).toContain(shared);
+		expect(read(skillMd), skill).not.toContain("`app_not_running`");
+	}
+});
+
 describe.each(listSkillDirs())("skill %s", (skill) => {
+	it("uses no stage metadata key", () => {
+		for (const file of skillFiles(skill)) {
+			expect(read(file), file).not.toMatch(/\bstage["'`]?\s*:|["'`]stage["'`]/);
+		}
+	});
+
 	it("has frontmatter with name equal to its directory and a bounded description", () => {
 		const text = read(join(SKILLS_DIR, skill, "SKILL.md"));
 		expect(frontmatterField(text, "name")).toBe(skill);

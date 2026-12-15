@@ -50,8 +50,8 @@ Noticed, left alone
 
 ## In the brief, instead of a node id
 
-> **Use the `work-node` skill for this task.** RoadRaven is not available,
-> so there is no node id. Append your checkpoints to `.roadraven/phase-<n>.md`
+> RoadRaven node: none (app unavailable)
+> **Use the `work-node` skill for this task.** Append your checkpoints to `.roadraven/phase-<n>.md`
 > (create it if missing) and write your report to
 > `.roadraven/phase-<n>-report.md`. Both files are always allowed and are
 > not part of the change under review.

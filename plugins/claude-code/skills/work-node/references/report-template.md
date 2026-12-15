@@ -36,5 +36,5 @@ The search that shows no temporary logging, timers or debug flags
 survived, with its output. Empty output is the point.
 
 ## Work node
-The node id and its final status, or, if the app was unavailable, the
+The node id and the status you left it in, or, if the app was unavailable, the
 reason (the error code) and the path of the markdown worklog you used.

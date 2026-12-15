@@ -11,41 +11,25 @@ you found. Keep both honest and current.
 
 ## 1. Check the app
 
-Call `getOpenFile()` first. If it returns `filePath` null and `nodeCount` 0,
-nothing is loaded; an untitled roadmap (`isUntitled` true, `nodeCount` above
-0) is loaded and fine to work in. A failed call returns text that begins
-`Error (<code>):`; the code in brackets is what the table below means. In
-either case, stop and ask the human once:
-
-| Code | Meaning | Ask for |
-|---|---|---|
-| `app_not_running` | The desktop app is closed. | "Please start RoadRaven." |
-| `no_file_loaded` | The app is open with no roadmap. | "Please open the roadmap file." |
-| `path_not_permitted` | The app only opens or saves files where the human already works. | "Please open that file in the app yourself." |
-| `agent_api_disabled` | The human switched agent access off. | Whether they want to turn it back on. |
-
-If that does not resolve it, write the same checkpoints to a markdown
-worklog: the path your brief names, or ask (the layout is in the
+Call `getOpenFile()` first. If it fails or shows nothing loaded, follow the
 orchestrate skill's
-[worklog-fallback.md](../orchestrate/references/worklog-fallback.md)). If you
-are working directly for the human, tell them once, plainly, that without
-the app there is no live tree to watch, only a markdown file; either way,
-say in your report that the roadmap was not updated and why. When the
-session cannot ask anyone (a non-interactive run, or you are a sub-agent
-without a channel to the human), skip the question, go straight to the
-worklog, and say in your report that the app was unavailable and nobody
-could be asked. The worklog is
-the sanctioned fallback. A workaround is trying other paths, editing the
-roadmap file on disk (the app's next save wins), or changing the app's
-settings to get past a refusal; never do those.
+[app-unavailable.md](../orchestrate/references/app-unavailable.md): what to
+ask the human, and the markdown worklog that replaces the node until the app
+is back.
 
 ## 2. Claim your node
 
-- **Given a phase node id:** confirm it with `getNode({ nodeId })`, check
-  `getTypeConfig()`, then create your task under it with
+- **`RoadRaven node: <id>` in your brief** names your node, usually a phase:
+  confirm it with `getNode({ nodeId })`, check `getTypeConfig()`, then create
+  your task under it with
   `createNode({ parentId, title, status: "in-progress", notes })`. Add
   `type` only if the document defines a fitting id such as `task`. Keep the
   returned id.
+- **`RoadRaven node: none (<reason>)`** means you write to no node:
+  checkpoints go to the worklog your brief names, or into your report.
+- **Fix round** (the brief sends back work already reported on that node):
+  create no second task node; append `## Round <n>` to that node's notes and
+  put this round's checkpoints there.
 - **Given a node to work on directly:** set it with
   `updateNodeStatus({ nodeId, status: "in-progress" })`.
 - **Asked to pick the next task yourself:** use
@@ -106,13 +90,18 @@ alone.
 Write the report using
 [references/report-template.md](references/report-template.md), every
 heading in order, to the path the brief names or as your final message.
-Then set the final status with
-`updateNodeStatus({ nodeId, status: "completed" })` when the checks pass,
-or `status: "blocked"` when you stopped, and append a last note pointing at
-the report.
+Then set the status with `updateNodeStatus({ nodeId, status })`:
 
-If your task has a `uat` child, set it `in-progress` after you verify,
-with Steps and Expected in its notes; never complete or block it yourself.
+- **A task node you created:** `completed` when the checks pass.
+- **A phase node you were given:** leave it `in-progress` and append a last
+  note that links the report. The orchestrator completes it after its own run
+  of the checks.
+- **A node you work on for the human, with no orchestrator:** `completed` when
+  the checks pass and, where the project uses pull requests, the change is
+  merged. Then set its `uat` child, if it has one, `in-progress`; the human
+  closes that one.
+- **You had to stop**, on any of these: `blocked`, with what you need as the
+  last note.
 
-The orchestrator or the human re-runs the checks before
-accepting it, so report what you actually saw.
+Whoever gave you the work re-runs the checks before accepting it, so report
+what you actually saw.
