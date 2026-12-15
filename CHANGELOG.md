@@ -14,6 +14,27 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has not updated the plugin. The app now installs that copy at startup even
   if the Setup Wizard never ran. Without the app, the plugin's server exits
   with a message saying to install it.
+- **The plugin refuses a server file older than itself.** RoadRaven 0.9.2 and
+  older leave their own server at the path the plugin starts, and that server
+  drops `notesMode` and `git`, so an append became a replace. The app now ends
+  every server file it installs with a version line. The plugin refuses a file
+  without it or with a lower version, and says which file, which version it
+  found and which version to update RoadRaven to. `invalid_git` joins the
+  shared list of error codes.
+- **The RoadRaven pane links agents to nodes from the brief.** A line
+  `RoadRaven node: <id>` in the brief makes the agent that is started the
+  owner of that node, without the agent calling RoadRaven; `RoadRaven node:
+  none (<reason>)` records that there is none and keeps the agent out of the
+  "agents without a node" warning. The orchestrator setting a status on a node
+  a running agent owns no longer takes the node away from that agent. A
+  marker that names an unknown node adds one note and blocks nothing, and a
+  failure inside the pane no longer fails a tool call, a start or a turn.
+- **The pane stays silent for another project's roadmap and while the app is
+  closed.** It acts only when the open roadmap's folder is the session's
+  project folder or one above it. Otherwise it does not open by itself and
+  shows one quiet line naming the other file. A RoadRaven tool call refreshes
+  the pane only while the app answers, so a closed app no longer costs an MCP
+  call per event.
 - **`updateNodes` can append notes and says what it changed.** An item's
   `notesMode: "append"` adds a blank line and your text after the existing
   notes instead of replacing them, so one item can carry a whole transition
@@ -56,9 +77,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `findNodes` return it, and `findNodes` filters by `branch` and `hasPr`. A
   value that does not fit fails with `invalid_git`, naming `field` and
   `value`. Roadmaps that kept the link in the metadata keys `branch`, `pr`,
-  `pr_url` and `head` are read as if migrated, and a write that sets `git`
-  removes those keys.
-- **A side panel link section and a chip on the card** show the link.
+  `pr_url` and `head` are read as if migrated. A write that sets `git`
+  removes a legacy key only when its value was read into the link; a
+  legacy-named key on a node that already has `git`, or with a value that
+  cannot be read, stays as it was.
+- **A side panel link section and a chip on the card** show the link. A link
+  edit is one undo step: undoing it puts back only the legacy keys it removed
+  and leaves other metadata, including keys written since, alone.
 
 ### Fixed
 

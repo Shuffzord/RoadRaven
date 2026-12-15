@@ -123,7 +123,7 @@ User edits -> store updates in-memory state -> rpc.saveFile({ schema })
 Bun saveFile handler writes JSON atomically -> response flows back
 ```
 
-Validation catches malformed JSON early while still rendering partially valid data, and the `.bak.json` backup guards against corruption. The Zustand store is an in-memory cache, so the UI stays responsive while the slower disk write happens asynchronously — if a write fails, in-memory state is intact and no work is lost mid-session.
+Validation catches malformed JSON early (a file with any schema issue is refused, not partly rendered), and the `.bak.json` backup guards against corruption. The Zustand store is an in-memory cache, so the UI stays responsive while the slower disk write happens asynchronously — if a write fails, in-memory state is intact and no work is lost mid-session.
 
 **File watching.** When the loaded file (or a `$ref`-referenced file) changes externally, `fs.watch` fires in the Bun process. After a debounce window the Bun process re-reads and validates the file and pushes the result to the webview, which calls `roadmapStore.reloadSchema(data)` — preserving the file path and incrementing `dataKey`.
 
@@ -264,9 +264,9 @@ export const RoadmapSchemaSchema = z.object({
 });
 ```
 
-`git` links a node to its work in git: `{ repo?, branch?, pr?, head?, auto? }`. `repo` is `owner/name` and only set when it is not the roadmap's own repository, `branch` has no whitespace, `pr` is a positive integer, `head` is a 7-40 character hex commit (the one a reviewer last verified, not the pull request's head), and `auto` records the last status change made by GitHub sync (written by sync, not by agents). Files from before the field kept the link in the metadata keys `branch`, `pr`, `pr_url` and `head`: `readGitLink` in `packages/core/src/gitLink.ts` reads `node.git` first and those keys otherwise, and a write through the agent tools that sets `git` removes the legacy keys.
+`git` links a node to its work in git: `{ repo?, branch?, pr?, head?, auto? }`. `repo` is `owner/name` and only set when it is not the roadmap's own repository, `branch` has no whitespace, `pr` is a positive integer, `head` is a 7-40 character hex commit (the one a reviewer last verified, not the pull request's head), and `auto` records the last status change made by GitHub sync (written by sync, not by agents). Files from before the field kept the link in the metadata keys `branch`, `pr`, `pr_url` and `head`: `readGitLink` in `packages/core/src/gitLink.ts` reads `node.git` first and those keys otherwise, and a link write, from the agent tools or the side panel, removes a legacy key only when its value was read into the link (a legacy-named key on a node that already has `git`, or with a value that cannot be read, stays).
 
-TypeScript types are inferred from the schemas (`z.infer<typeof ...>`) and re-exported through `shared/types.ts`, keeping the JSON format, validation, and types always in sync. On validation failure, the `loadFile` handler returns both the raw parsed data (for partial rendering) and the error array (for display in SchemaErrorPanel), so a file with minor violations can still be viewed.
+TypeScript types are inferred from the schemas (`z.infer<typeof ...>`) and re-exported through `shared/types.ts`, keeping the JSON format, validation, and types always in sync. On validation failure, the `loadFile` handler (`parseAndValidate` in `packages/desktop/src/bun/rpc/fileRpc.ts`) returns no data and the error array (for display in SchemaErrorPanel), so a file with any schema issue is refused, not partly rendered.
 
 Source: [`packages/core/src/schema.ts`](../packages/core/src/schema.ts)
 
