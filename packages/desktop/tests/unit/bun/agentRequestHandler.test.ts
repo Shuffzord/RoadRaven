@@ -381,17 +381,23 @@ describe("agentRequestHandler — input validation (WR-01)", () => {
 		expect(env.error.code).toBe("invalid_input");
 	});
 
-	it("rejects non-core statuses for createNode, updateNodeStatus, and updateNodes", () => {
+	it("passes any status string for createNode, updateNodeStatus, and updateNodes to the renderer, which checks it against the open roadmap; an empty one is invalid_input", () => {
 		for (const [method, params] of [
 			["createNode", { parentId: "parent", title: "Child", status: "custom" }],
 			["updateNodeStatus", { nodeId: "node", status: "custom" }],
 			["updateNodes", { updates: [{ nodeId: "node", status: "custom" }] }],
 		] as const) {
-			const result = validateToolInput(method, params);
-			expect(result.ok).toBe(false);
-			expect((result as { ok: false; code: string }).code).toBe(
-				"invalid_input",
-			);
+			expect(validateToolInput(method, params).ok).toBe(true);
+		}
+		for (const [method, params] of [
+			["createNode", { parentId: "parent", title: "Child", status: "" }],
+			["updateNodeStatus", { nodeId: "node", status: "" }],
+			["updateNodes", { updates: [{ nodeId: "node", status: "" }] }],
+		] as const) {
+			expect(validateToolInput(method, params)).toMatchObject({
+				ok: false,
+				code: "invalid_input",
+			});
 		}
 	});
 

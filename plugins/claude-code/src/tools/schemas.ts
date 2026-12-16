@@ -11,14 +11,14 @@
 //   plugin and Bun schemas in sync prevents the agent from getting a cryptic
 //   Zod error before the Bun gate layer — and is what agentToolSchemas.ts:22
 //   asks for explicitly ("IMPORTANT: keep these in sync").
-// - agent mutations use the core NodeStatusSchema. statusConfig remains a display
-//   configuration surface; it does not expand the persisted node-status union.
+// - status inputs are any string: the app checks them against the open
+//   roadmap's statusConfig (a declared id, or a category name as an alias).
 // - Cycle detection / cross-$ref / cascade gates live in the handler, not Zod (the
 //   schema only checks the input shape, not the live tree state).
 import { z } from "zod";
 import {
-	NodeStatusSchema,
-	StatusConfigSchema,
+	NewStatusConfigSchema,
+	StatusCategorySchema,
 	TypeConfigSchema,
 } from "../../../../packages/core/src/schema";
 
@@ -78,6 +78,12 @@ const GitLinkPatchInput = z
 		"Branch / pull request link patch: null value deletes that key, unlisted keys kept, null removes the link. Lands on the link legacy metadata (branch, pr, pr_url, head) held, and removes those metadata keys. Needs app 0.9.3 or newer.",
 	);
 
+// A status input: the app resolves it against the open roadmap and refuses
+// anything else with invalid_status listing the roadmap's ids.
+const STATUS_INPUT =
+	"any status id of the roadmap, or a category name (open, active, waiting, done) for the roadmap's default status of that category; getStatusConfig lists them";
+const StatusInput = z.string().min(1);
+
 // -- Read tools (only non-trivial input shapes get a schema) ------------------
 
 export const GetNodeInputSchema = z.object({
@@ -96,8 +102,11 @@ export const FindNodesInputSchema = z.object({
 		.union([z.string(), z.array(z.string()).min(1)])
 		.optional()
 		.describe(
-			'One status, or a list of statuses to match any of (e.g. ["in-progress", "blocked"] for open work)',
+			'One status id, or a list of ids to match any of (e.g. ["building", "review"]). To match every status of a kind, use category',
 		),
+	category: StatusCategorySchema.optional().describe(
+		"Nodes whose status is in this category: open, active, waiting or done",
+	),
 	type: z.string().optional(),
 	metaKey: z.string().optional(),
 	metaValue: z.unknown().optional(),
@@ -128,8 +137,8 @@ export const CreateNodeInputSchema = z.object({
 		"Optional caller-supplied node id (UUID or slug ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$). Use when recreating a node so its identity stays stable and history/metadata continuity survives file churn. Fails with duplicate_id if the id already exists anywhere in the tree. Omit to auto-generate a UUID.",
 	),
 	type: z.string().optional().describe("Node type id"),
-	status: NodeStatusSchema.optional().describe(
-		"Core node status — defaults to not-started",
+	status: StatusInput.optional().describe(
+		`Node status: ${STATUS_INPUT}. Defaults to the roadmap's first open status`,
 	),
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
@@ -141,7 +150,9 @@ export const CreateNodeInputSchema = z.object({
 // StatusConfig / TypeConfig zod schemas for downstream parse compatibility.
 export const CreateRoadmapInputSchema = z.object({
 	title: z.string().min(1).optional(),
-	statusConfig: z.array(StatusConfigSchema).optional(),
+	statusConfig: NewStatusConfigSchema.optional().describe(
+		"The roadmap's statuses; an id other than not-started, in-progress, completed or blocked needs a category. Omit for the default set: not-started, building, review, blocked, completed",
+	),
 	typeConfig: z.array(TypeConfigSchema).optional(),
 });
 
@@ -150,6 +161,18 @@ export const CreateRoadmapInputSchema = z.object({
 export const RenameNodeInputSchema = z.object({
 	nodeId: IdString,
 	title: z.string().min(1).max(200),
+	expectedRevision: ExpectedRevision,
+});
+
+export const UpdateNodeStatusInputSchema = z.object({
+	nodeId: IdString.describe("The node UUID from the roadmap"),
+	status: StatusInput.describe(`Node status: ${STATUS_INPUT}`),
+	meta: z
+		.record(z.string(), z.unknown())
+		.optional()
+		.describe(
+			"Arbitrary key-value metadata, e.g. { branch, commit, ci_run_id }",
+		),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -191,8 +214,8 @@ export const UpdateNodesInputSchema = z.object({
 			z
 				.object({
 					nodeId: IdString.describe("ID of the target node"),
-					status: NodeStatusSchema.optional().describe(
-						"New core node status id",
+					status: StatusInput.optional().describe(
+						`New status: ${STATUS_INPUT}`,
 					),
 					notes: z
 						.string()

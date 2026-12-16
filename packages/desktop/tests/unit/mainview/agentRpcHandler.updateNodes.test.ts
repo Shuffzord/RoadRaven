@@ -160,7 +160,7 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		expect(useEventLogStore.getState().rows.length).toBe(0);
 	});
 
-	it("rejects a configured custom status without mutating state or poisoning save validation", async () => {
+	it("rejects a status the roadmap does not declare without mutating state or poisoning save validation", async () => {
 		useRoadmapStore.setState((state) => ({
 			schema: state.schema
 				? {
@@ -178,7 +178,7 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		const result = await handleAgentRequest("updateNodes", {
 			updates: [
 				{ nodeId: childId(1), notes: "must not land" },
-				{ nodeId: childId(2), status: "custom" },
+				{ nodeId: childId(2), status: "blocked" },
 			],
 		});
 

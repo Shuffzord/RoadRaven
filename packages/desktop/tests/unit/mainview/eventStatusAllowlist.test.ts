@@ -46,20 +46,34 @@ async function sendEvent(status: string) {
 describe("statuses the Event API accepts", () => {
 	beforeEach(() => setNodeAllowlist.mockClear());
 
-	it("refuses a custom status, so the roadmap can still be saved", async () => {
-		useRoadmapStore
-			.getState()
-			.loadSchema(
-				roadmap([{ id: "in-review", label: "In review" }]),
-				"/r.json",
-			);
+	it("accepts a status the roadmap declares, and the roadmap can still be saved", async () => {
+		useRoadmapStore.getState().loadSchema(
+			roadmap([
+				{ id: "not-started", label: "Not Started" },
+				{ id: "in-review", label: "In review", category: "active" },
+			]),
+			"/r.json",
+		);
 
-		expect(await sendEvent("in-review")).toEqual({
+		expect(await sendEvent("in-review")).toEqual({ ok: true });
+		const { schema } = useRoadmapStore.getState();
+		expect(schema?.nodes[0].status).toBe("in-review");
+		expect(RoadmapSchemaSchema.safeParse(schema).success).toBe(true);
+	});
+
+	it("refuses a status the roadmap does not declare", async () => {
+		useRoadmapStore.getState().loadSchema(
+			roadmap([
+				{ id: "not-started", label: "Not Started" },
+				{ id: "in-review", label: "In review", category: "active" },
+			]),
+			"/r.json",
+		);
+
+		expect(await sendEvent("in-progress")).toEqual({
 			ok: false,
 			error: "invalid_status",
 		});
-		const { schema } = useRoadmapStore.getState();
-		expect(RoadmapSchemaSchema.safeParse(schema).success).toBe(true);
 	});
 
 	it.each(

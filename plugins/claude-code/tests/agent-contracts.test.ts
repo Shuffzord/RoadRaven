@@ -97,17 +97,17 @@ describe("UpdateNodeMetadataInputSchema (D-04 PATCH semantics: null = delete)", 
 });
 
 describe("agent mutation status schemas", () => {
-	it("reject configured statuses outside the persisted core union", () => {
+	it("take any non-empty status string; the app checks it against the open roadmap", () => {
 		expect(
 			CreateNodeInputSchema.safeParse({
 				parentId: "parent",
 				title: "Child",
 				status: "custom",
 			}).success,
-		).toBe(false);
+		).toBe(true);
 		expect(
 			UpdateNodesInputSchema.safeParse({
-				updates: [{ nodeId: "node", status: "custom" }],
+				updates: [{ nodeId: "node", status: "" }],
 			}).success,
 		).toBe(false);
 	});

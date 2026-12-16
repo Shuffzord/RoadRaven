@@ -184,7 +184,7 @@ describe("updateNodes failures", () => {
 		const result = await handleAgentRequest("updateNodes", {
 			updates: [
 				{ nodeId: "gone", status: "completed" },
-				{ nodeId: "a", status: "done" },
+				{ nodeId: "a", status: "not-a-status" },
 			],
 		});
 		expect(result).toMatchObject({ code: "batch_validation_failed" });
@@ -202,7 +202,7 @@ describe("updateNodes failures", () => {
 					nodeId: "a",
 					code: "invalid_status",
 					field: "status",
-					value: "done",
+					value: "not-a-status",
 				},
 			],
 		});

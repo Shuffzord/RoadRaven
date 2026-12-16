@@ -18,12 +18,21 @@ import { LIFECYCLE_NODE_ID } from "../../../../../packages/core/src/plugin";
 import type {
 	GitLink,
 	RoadmapNode,
+	RoadmapSchema,
+	StatusConfig,
 } from "../../../../../packages/core/src/schema";
 import {
-	NodeStatusSchema,
-	StatusConfigSchema,
+	NewStatusConfigSchema,
+	StatusCategorySchema,
 	TypeConfigSchema,
 } from "../../../../../packages/core/src/schema";
+import {
+	categoryOf,
+	defaultStatusFor,
+	isDeclaredStatus,
+	STATUS_CATEGORIES,
+	statusListOf,
+} from "../../../../../packages/core/src/statusCategory";
 import type { IntegrationEvent } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { isDescendantOf } from "../lib/treeWalk";
@@ -149,6 +158,7 @@ function appendAgentDrawerEvent(
 interface FindNodesFilter {
 	titleContains?: string;
 	status?: string;
+	category?: string;
 	type?: string;
 	metaKey?: string;
 	metaValue?: unknown;
@@ -196,6 +206,37 @@ function matchesFilter(
 		if (filter.metaValue === undefined && v === undefined) return false;
 	}
 	return true;
+}
+
+type StatusSource = Pick<RoadmapSchema, "statusConfig">;
+
+/**
+ * st-mcp: the status an agent's input means in this roadmap. A declared id is
+ * itself (it wins over a category name of the same spelling); a category name
+ * means the roadmap's default status of that category. Undefined when the
+ * roadmap has no such status. The Event API allowlist (rpc.ts) takes the same
+ * statusListOf ids.
+ */
+function resolveStatus(schema: StatusSource, input: string) {
+	if (isDeclaredStatus(schema, input)) return input;
+	const category = StatusCategorySchema.safeParse(input);
+	if (!category.success) return undefined;
+	const status = defaultStatusFor(schema, category.data);
+	return isDeclaredStatus(schema, status) ? status : undefined;
+}
+
+function statusHint(schema: StatusSource): string {
+	const ids = statusListOf(schema).map((e) => e.id);
+	return `Use one of: ${ids.join(", ")}, or a category name: ${STATUS_CATEGORIES.join(", ")}.`;
+}
+
+function invalidStatus(schema: StatusSource, input: unknown): AgentResult {
+	return {
+		ok: false,
+		error: `Status '${String(input)}' is not a status of this roadmap.`,
+		code: "invalid_status",
+		hint: statusHint(schema),
+	};
 }
 
 function walkNodes(
@@ -379,6 +420,7 @@ function handleUpdateNodesBatch(
 	eventLog: LogStoreState,
 ): AgentResult {
 	const updates = args.updates as BatchUpdateItem[];
+	const schema = { statusConfig: store.schema?.statusConfig };
 	const failures: Array<{
 		index: number;
 		nodeId: string;
@@ -401,10 +443,9 @@ function handleUpdateNodesBatch(
 			});
 			return;
 		}
-		if (
-			u.status !== undefined &&
-			!NodeStatusSchema.safeParse(u.status).success
-		) {
+		const status =
+			u.status === undefined ? undefined : resolveStatus(schema, u.status);
+		if (u.status !== undefined && status === undefined) {
 			failures.push({
 				index,
 				nodeId: u.nodeId,
@@ -414,7 +455,7 @@ function handleUpdateNodesBatch(
 			});
 		}
 		const current = staged.get(u.nodeId) ?? node;
-		const item = resolveBatchItem(u, current);
+		const item = resolveBatchItem({ ...u, status }, current);
 		if ("ok" in item) {
 			const { field, value } = item;
 			failures.push({
@@ -434,7 +475,9 @@ function handleUpdateNodesBatch(
 			ok: false,
 			error: `Batch rejected: ${failures.length} of ${updates.length} item(s) failed validation. Nothing was applied.`,
 			code: "batch_validation_failed",
-			hint: "Fix the listed items and resend the whole batch.",
+			hint: failures.some((f) => f.code === "invalid_status")
+				? `Fix the listed items and resend the whole batch. ${statusHint(schema)}`
+				: "Fix the listed items and resend the whole batch.",
 			data: { failures },
 		};
 	}
@@ -541,6 +584,8 @@ export async function handleAgentRequest(
 	const store = useRoadmapStore.getState();
 	const eventLog = useEventLogStore.getState();
 	const schema = store.schema;
+	// st-mcp: the open roadmap's statuses, for the status inputs and reads.
+	const statuses = { statusConfig: schema?.statusConfig };
 
 	// Tools that don't require a loaded schema. openFile MUST be here (v0.7
 	// Phase 4 dogfood fix): with no schema loaded, no_file_loaded's hint says
@@ -656,15 +701,17 @@ export async function handleAgentRequest(
 			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
 			walkNodes(schema!.nodes, null, (n, parentId) => {
 				const mergedNode = mergeLiveStatus(n, liveEventMeta);
-				if (matchesFilter(mergedNode, parentId, filter))
+				const inCategory =
+					filter.category === undefined ||
+					categoryOf(statuses, mergedNode.status) === filter.category;
+				if (inCategory && matchesFilter(mergedNode, parentId, filter))
 					out.push({ node: withGitLink(mergedNode), parentId });
 			});
 			return { ok: true, data: { nodes: out } };
 		}
 
 		case "getStatusConfig":
-			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
-			return { ok: true, data: { statusConfig: schema!.statusConfig ?? [] } };
+			return { ok: true, data: { statusConfig: statusListOf(statuses) } };
 
 		case "getTypeConfig":
 			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
@@ -690,18 +737,12 @@ export async function handleAgentRequest(
 		case "createNode": {
 			const parentId = args.parentId as string;
 			const title = args.title as string;
-			const parsedStatus =
+			const status =
 				args.status === undefined
 					? undefined
-					: NodeStatusSchema.safeParse(args.status);
-			if (parsedStatus && !parsedStatus.success) {
-				return {
-					ok: false,
-					error: `Invalid node status '${String(args.status)}'.`,
-					code: "invalid_status",
-					hint: `Use one of: ${NodeStatusSchema.options.join(", ")}.`,
-				};
-			}
+					: resolveStatus(statuses, String(args.status));
+			if (args.status !== undefined && !status)
+				return invalidStatus(statuses, args.status);
 			// v0.7 Phase 4: optional caller-supplied id (format validated by the
 			// Bun gate). Keeps node identity stable across delete/recreate.
 			const requestedId = typeof args.id === "string" ? args.id : undefined;
@@ -720,7 +761,7 @@ export async function handleAgentRequest(
 				typeof meta.source === "string" ? meta.source : "claude-code";
 			const newId = quiet(() =>
 				store.addChild(parentId, title, requestedId, {
-					status: parsedStatus?.data,
+					status,
 					type: typeof args.type === "string" ? args.type : undefined,
 					notes: typeof args.notes === "string" ? args.notes : undefined,
 					...fields,
@@ -755,18 +796,18 @@ export async function handleAgentRequest(
 			// operations that assume well-formed entries.
 			const updates: {
 				title?: string;
-				statusConfig?: z.infer<typeof StatusConfigSchema>[];
+				statusConfig?: StatusConfig[];
 				typeConfig?: z.infer<typeof TypeConfigSchema>[];
 			} = {};
 			if (typeof args.title === "string") updates.title = args.title;
 			if (Array.isArray(args.statusConfig)) {
-				const parsed = z.array(StatusConfigSchema).safeParse(args.statusConfig);
+				const parsed = NewStatusConfigSchema.safeParse(args.statusConfig);
 				if (!parsed.success) {
 					return {
 						ok: false,
 						error: `Invalid statusConfig: ${parsed.error.issues[0].message}`,
 						code: "invalid_input",
-						hint: "Each entry must have id and label.",
+						hint: `Each entry must have id and label; an id other than not-started, in-progress, completed or blocked also needs a category: ${STATUS_CATEGORIES.join(", ")}.`,
 					};
 				}
 				updates.statusConfig = parsed.data;
@@ -829,15 +870,8 @@ export async function handleAgentRequest(
 
 		case "updateNodeStatus": {
 			const nodeId = args.nodeId as string;
-			const parsedStatus = NodeStatusSchema.safeParse(args.status);
-			if (!parsedStatus.success) {
-				return {
-					ok: false,
-					error: `Invalid node status '${String(args.status)}'.`,
-					code: "invalid_status",
-					hint: `Use one of: ${NodeStatusSchema.options.join(", ")}.`,
-				};
-			}
+			const status = resolveStatus(statuses, String(args.status));
+			if (!status) return invalidStatus(statuses, args.status);
 			if (!store.nodeIndex.get(nodeId)) {
 				return {
 					ok: false,
@@ -845,7 +879,7 @@ export async function handleAgentRequest(
 					code: "node_not_found",
 				};
 			}
-			quiet(() => store.updateNodeStatus(nodeId, parsedStatus.data));
+			quiet(() => store.updateNodeStatus(nodeId, status));
 			recordAgentLive(nodeId, args, store);
 			appendAgentDrawerEvent("updateNodeStatus", nodeId, args, store, eventLog);
 			return { ok: true, data: { ok: true } };

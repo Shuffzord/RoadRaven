@@ -1,7 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { NodeStatusSchema } from "../../../packages/core/src/schema";
 import { detectInstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 import {
@@ -23,6 +22,7 @@ import {
 	SaveFileAsInputSchema,
 	UpdateNodeMetadataInputSchema,
 	UpdateNodeNotesInputSchema,
+	UpdateNodeStatusInputSchema,
 	UpdateNodesInputSchema,
 	UpdateNodeTypeInputSchema,
 } from "./tools/schemas";
@@ -52,27 +52,8 @@ server.registerTool(
 	{
 		title: "Update RoadRaven node status",
 		description:
-			"Push a status update to a node. Requires the desktop app to be running and a roadmap loaded. Routes through the agent dispatcher so the change appears in the event-log drawer (Ctrl+Shift+L).",
-		inputSchema: z.object({
-			nodeId: z.string().min(1).describe("The node UUID from the roadmap"),
-			status: NodeStatusSchema.describe("Core node status"),
-			meta: z
-				.record(z.string(), z.unknown())
-				.optional()
-				.describe(
-					"Arbitrary key-value metadata, e.g. { branch, commit, ci_run_id }",
-				),
-			// v0.7 CONC-01 — inline schema (Phase 4 predates schemas.ts) mirrors
-			// the ExpectedRevision field every write tool in schemas.ts carries.
-			expectedRevision: z
-				.number()
-				.int()
-				.min(1)
-				.optional()
-				.describe(
-					"Revision from your last getRoadmap/getNode read. If the roadmap changed since, the write fails with stale_write instead of clobbering.",
-				),
-		}),
+			"Push a status update to a node: any status id of the roadmap, or a category name (open, active, waiting, done) for the roadmap's default status of that category. Any other value fails with invalid_status listing the roadmap's ids. Requires the desktop app to be running and a roadmap loaded. Routes through the agent dispatcher so the change appears in the event-log drawer (Ctrl+Shift+L).",
+		inputSchema: UpdateNodeStatusInputSchema,
 	},
 	agentToolCallback("updateNodeStatus", wsClient),
 );
@@ -110,7 +91,7 @@ server.registerTool(
 				.boolean()
 				.optional()
 				.describe(
-					"Show a node as a stub when it and everything under it is completed. A completed node with any open descendant stays in full.",
+					"Show a node as a stub when it and everything under it is in a status of the done category. A done node with any open descendant stays in full.",
 				),
 			rootId: z
 				.string()
@@ -148,7 +129,7 @@ server.registerTool(
 	{
 		title: "Find RoadRaven nodes by structured filter",
 		description:
-			"Search nodes by AND-combined filter: titleContains (case-insensitive substring), status (one status, or a list of statuses to get e.g. all open work in one call), type, metaKey + metaValue, parentId, branch (linked branch name) and hasPr (linked to a pull request or not; both need app 0.9.3 or newer). All fields optional. Set omitNotes for a short list without notes and timestamps. Returns matching nodes (without their children; use parentId or getNode for those) with their parent IDs; each node's `git` link is read as getNode reads it.",
+			"Search nodes by AND-combined filter: titleContains (case-insensitive substring), status (one status, or a list of statuses to get e.g. all open work in one call), category (open, active, waiting or done: every status of the roadmap in it), type, metaKey + metaValue, parentId, branch (linked branch name) and hasPr (linked to a pull request or not; both need app 0.9.3 or newer). All fields optional. Set omitNotes for a short list without notes and timestamps. Returns matching nodes (without their children; use parentId or getNode for those) with their parent IDs; each node's `git` link is read as getNode reads it.",
 		inputSchema: FindNodesInputSchema,
 	},
 	findNodesCallback(wsClient),
@@ -159,7 +140,7 @@ server.registerTool(
 	{
 		title: "Get RoadRaven status configuration",
 		description:
-			"Return the loaded roadmap's statusConfig array (display labels/colors for statuses). Agent mutations accept only core node statuses.",
+			"Return the loaded roadmap's statuses: each entry { id, label, color?, category }, category one of open, active, waiting, done. A roadmap without statusConfig answers the built-in four. Status inputs take any id listed here, or a category name for the first status of that category.",
 		inputSchema: z.object({}),
 	},
 	agentToolCallback("getStatusConfig", wsClient),
@@ -194,7 +175,7 @@ server.registerTool(
 	{
 		title: "Create a new RoadRaven node",
 		description:
-			"Add a child node under parentId with the given title. Optional: id (UUID or slug — supply it when recovering/recreating a node so its identity stays stable and history/metadata continuity survives file churn; duplicate_id if it already exists), type, core status (defaults to not-started), notes (markdown), metadata, git (branch / pull request link { repo, branch, pr, head }; an invalid value fails with invalid_git naming field and value; needs app 0.9.3 or newer). Returns the new node's id. Requires a loaded roadmap.",
+			"Add a child node under parentId with the given title. Optional: id (UUID or slug — supply it when recovering/recreating a node so its identity stays stable and history/metadata continuity survives file churn; duplicate_id if it already exists), type, status (any status id of the roadmap, or a category name; defaults to the roadmap's first open status), notes (markdown), metadata, git (branch / pull request link { repo, branch, pr, head }; an invalid value fails with invalid_git naming field and value; needs app 0.9.3 or newer). Returns the new node's id. Requires a loaded roadmap.",
 		inputSchema: CreateNodeInputSchema,
 	},
 	createNodeCallback(wsClient),
@@ -205,7 +186,7 @@ server.registerTool(
 	{
 		title: "Create a new RoadRaven roadmap",
 		description:
-			"Initialize an in-memory untitled schema (mirrors File > New). Optional: title, statusConfig, typeConfig. The agent must call saveFileAs to persist the new roadmap to disk.",
+			"Initialize an in-memory untitled schema (mirrors File > New). Optional: title, statusConfig, typeConfig. Without statusConfig the roadmap gets the default statuses not-started, building, review, blocked, completed; in a statusConfig, an id other than the built-in four needs a category (open, active, waiting, done). The agent must call saveFileAs to persist the new roadmap to disk.",
 		inputSchema: CreateRoadmapInputSchema,
 	},
 	agentToolCallback("createRoadmap", wsClient),
@@ -261,7 +242,7 @@ server.registerTool(
 	{
 		title: "Batch-update RoadRaven nodes atomically",
 		description:
-			'Apply up to 100 node updates (status, notes, metadata patch, git link patch) in ONE atomic call — the roadmap revision advances at most once for the whole batch (not at all when nothing changed) and the response returns the final `revision` so you can chain further writes without re-reading, plus `results`: per item { nodeId, changed } with the changed field names (status, notes, git.<key>, metadata.<key>) or "unchanged". notesMode "append" adds to the notes instead of replacing them, so one item can carry a whole transition: status, metadata and a progress line. git sets the node\'s branch / pull request link { repo, branch, pr, head } (null value deletes that key, git: null removes the link); on a node without git, whose link is read from the legacy metadata keys branch, pr, pr_url, head, the same write removes only the keys whose values went into that link. All-or-nothing: every item is validated first (node exists, core status, git values: invalid_git); any failure returns batch_validation_failed with per-item {index, nodeId, code, field, value} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.',
+			'Apply up to 100 node updates (status, notes, metadata patch, git link patch) in ONE atomic call — the roadmap revision advances at most once for the whole batch (not at all when nothing changed) and the response returns the final `revision` so you can chain further writes without re-reading, plus `results`: per item { nodeId, changed } with the changed field names (status, notes, git.<key>, metadata.<key>) or "unchanged". notesMode "append" adds to the notes instead of replacing them, so one item can carry a whole transition: status, metadata and a progress line. git sets the node\'s branch / pull request link { repo, branch, pr, head } (null value deletes that key, git: null removes the link); on a node without git, whose link is read from the legacy metadata keys branch, pr, pr_url, head, the same write removes only the keys whose values went into that link. All-or-nothing: every item is validated first (node exists, status is any status id of the roadmap or a category name, git values: invalid_git); any failure returns batch_validation_failed with per-item {index, nodeId, code, field, value} and NOTHING is applied. Ideal for replaying a set of changes after stale_write: call getRoadmap once, rebuild all updates against the fresh tree, and resend the whole batch with expectedRevision.',
 		inputSchema: UpdateNodesInputSchema,
 	},
 	updateNodesCallback(wsClient),
