@@ -1,9 +1,11 @@
-import { STATUS_CATEGORIES } from "../../../../../packages/core/src/statusCategory";
+import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
+import { unknownStatusHint } from "../../../../../packages/core/src/statusCategory";
 import {
 	commandLine,
 	PLUGIN_UPDATE_STEPS,
 } from "../../../../../shared/claudePlugin";
 import type { MismatchRemedy } from "../../../../../shared/types";
+import { useRoadmapStore } from "../store/roadmapStore";
 import type { ActiveToast, ToastType } from "../store/toastStore";
 import { CopyCommand, openPluginDialog } from "./PluginUpdateDialog";
 
@@ -126,11 +128,16 @@ const SINGLE_BODY: Record<ToastType, string | null> = {
 
 /**
  * Build single-event body string per D-23. Returns null for disconnect (no body).
+ * An unknown status offers the category names the open roadmap takes.
  */
-function renderSingleBody(type: ToastType, detail?: string): string | null {
+function renderSingleBody(
+	type: ToastType,
+	detail: string | undefined,
+	schema: RoadmapSchema | null,
+): string | null {
 	const { ids } = invalidStatusParts(detail);
 	if (type === "invalid_status" && ids)
-		return `Use one of: ${ids}, or a category name: ${STATUS_CATEGORIES.join(", ")}.`;
+		return unknownStatusHint(ids, schema ?? {});
 	return SINGLE_BODY[type];
 }
 
@@ -188,6 +195,7 @@ function renderMergedBody(type: ToastType): string | null {
  * No Retry button per D-22.
  */
 export function EventToast({ toast, onDismiss }: Props) {
+	const schema = useRoadmapStore((s) => s.schema);
 	const isMerged = toast.count > 1;
 	const headline = isMerged
 		? renderMergedHeadline(toast.type, toast.source, toast.count)
@@ -202,7 +210,7 @@ export function EventToast({ toast, onDismiss }: Props) {
 		remedy?.body ??
 		(isMerged
 			? renderMergedBody(toast.type)
-			: renderSingleBody(toast.type, toast.detail));
+			: renderSingleBody(toast.type, toast.detail, schema));
 	const isInfo = toast.type === "disconnect";
 	const stripe = isInfo
 		? "var(--rv-text-tertiary)"

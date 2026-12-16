@@ -22,6 +22,7 @@ import type {
 	StatusConfig,
 } from "../../../../../packages/core/src/schema";
 import {
+	NEW_STATUS_CONFIG_HINT,
 	NewStatusConfigSchema,
 	StatusCategorySchema,
 	TypeConfigSchema,
@@ -30,8 +31,8 @@ import {
 	categoryOf,
 	defaultStatusFor,
 	isDeclaredStatus,
-	STATUS_CATEGORIES,
 	statusListOf,
+	unknownStatusHint,
 } from "../../../../../packages/core/src/statusCategory";
 import type { IntegrationEvent } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
@@ -227,7 +228,7 @@ function resolveStatus(schema: StatusSource, input: string) {
 
 function statusHint(schema: StatusSource): string {
 	const ids = statusListOf(schema).map((e) => e.id);
-	return `Use one of: ${ids.join(", ")}, or a category name: ${STATUS_CATEGORIES.join(", ")}.`;
+	return unknownStatusHint(ids.join(", "), schema);
 }
 
 function invalidStatus(schema: StatusSource, input: unknown): AgentResult {
@@ -237,6 +238,30 @@ function invalidStatus(schema: StatusSource, input: unknown): AgentResult {
 		code: "invalid_status",
 		hint: statusHint(schema),
 	};
+}
+
+type RoadmapUpdates = {
+	title?: string;
+	statusConfig?: StatusConfig[];
+	typeConfig?: z.infer<typeof TypeConfigSchema>[];
+};
+
+/**
+ * createRoadmap's overrides on the new roadmap. A status list of its own moves
+ * the root to that list's default open status, so the root holds a status the
+ * roadmap declares. The root is edited in place, as the store edits nodes, so
+ * the node index stays right.
+ */
+function withRoadmapUpdates(
+	schema: RoadmapSchema,
+	updates: RoadmapUpdates,
+): RoadmapSchema {
+	const { statusConfig } = updates;
+	if (statusConfig) {
+		const status = defaultStatusFor({ statusConfig }, "open");
+		for (const root of schema.nodes) root.status = status;
+	}
+	return { ...schema, ...updates };
 }
 
 function walkNodes(
@@ -794,11 +819,7 @@ export async function handleAgentRequest(
 			// them — the prior `as typeof ...` cast let malformed configs
 			// (missing required `id`/`label`) through, breaking subsequent
 			// operations that assume well-formed entries.
-			const updates: {
-				title?: string;
-				statusConfig?: StatusConfig[];
-				typeConfig?: z.infer<typeof TypeConfigSchema>[];
-			} = {};
+			const updates: RoadmapUpdates = {};
 			if (typeof args.title === "string") updates.title = args.title;
 			if (Array.isArray(args.statusConfig)) {
 				const parsed = NewStatusConfigSchema.safeParse(args.statusConfig);
@@ -807,7 +828,7 @@ export async function handleAgentRequest(
 						ok: false,
 						error: `Invalid statusConfig: ${parsed.error.issues[0].message}`,
 						code: "invalid_input",
-						hint: `Each entry must have id and label; an id other than not-started, in-progress, completed or blocked also needs a category: ${STATUS_CATEGORIES.join(", ")}.`,
+						hint: NEW_STATUS_CONFIG_HINT,
 					};
 				}
 				updates.statusConfig = parsed.data;
@@ -834,7 +855,7 @@ export async function handleAgentRequest(
 				useRoadmapStore.getState().newUntitledSchema();
 				if (Object.keys(updates).length > 0) {
 					useRoadmapStore.setState((s) => ({
-						schema: s.schema ? { ...s.schema, ...updates } : s.schema,
+						schema: s.schema ? withRoadmapUpdates(s.schema, updates) : s.schema,
 					}));
 				}
 				const post = useRoadmapStore.getState();

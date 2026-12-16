@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { isKnownStatus, STATUS_CATEGORIES } from "./statusCategory.ts";
+import {
+	categoryOf,
+	isKnownStatus,
+	STATUS_CATEGORIES,
+} from "./statusCategory.ts";
 
 /**
  * The four built-in status ids. A node's status is no longer limited to these
@@ -26,22 +30,139 @@ export const StatusConfigSchema = z.object({
 	category: StatusCategorySchema.optional(),
 });
 
+/** The rules of a new status list, by name (statusListProblem). */
+export const STATUS_LIST_RULE = {
+	category: "category",
+	unknownKey: "unknown-key",
+	idCharacter: "id-character",
+	duplicateId: "duplicate-id",
+	noOpen: "no-open",
+} as const;
+
+/** The first thing wrong with a new status list; index is the entry's 0-based position. */
+export type StatusListProblem =
+	| {
+			rule: "category" | "id-character" | "duplicate-id";
+			index: number;
+			id: string;
+	  }
+	| { rule: "unknown-key"; index: number; key: string }
+	| { rule: "no-open" };
+
+/** A status entry as the write check reads it: unknown keys kept, so a rule can see them. */
+const NewStatusEntrySchema = StatusConfigSchema.loose();
+type NewStatusEntry = z.infer<typeof NewStatusEntrySchema>;
+type Entries = readonly NewStatusEntry[];
+
+/** The keys a status entry may have. */
+const ENTRY_KEYS = Object.keys(StatusConfigSchema.shape);
+
+function unknownKeyProblem(entries: Entries): StatusListProblem | null {
+	for (const [index, entry] of entries.entries()) {
+		const key = Object.keys(entry).find((k) => !ENTRY_KEYS.includes(k));
+		if (key !== undefined) return { rule: "unknown-key", index, key };
+	}
+	return null;
+}
+
+function categoryProblem(entries: Entries): StatusListProblem | null {
+	// isKnownStatus with no config = one of the four built-in ids.
+	const index = entries.findIndex(
+		(e) => e.category === undefined && !isKnownStatus({}, e.id),
+	);
+	return index < 0 ? null : { rule: "category", index, id: entries[index].id };
+}
+
+// They separate the ids in the "unknown status" message.
+const ID_SEPARATORS = /[|,]/;
+
+function idCharacterProblem(entries: Entries): StatusListProblem | null {
+	const index = entries.findIndex((e) => ID_SEPARATORS.test(e.id));
+	return index < 0
+		? null
+		: { rule: "id-character", index, id: entries[index].id };
+}
+
+function duplicateIdProblem(entries: Entries): StatusListProblem | null {
+	const index = entries.findIndex(
+		(e, i) => entries.findIndex((f) => f.id === e.id) < i,
+	);
+	return index < 0
+		? null
+		: { rule: "duplicate-id", index, id: entries[index].id };
+}
+
+function noOpenProblem(entries: Entries): StatusListProblem | null {
+	// An empty list means the built-in four, which have an open status.
+	if (entries.length === 0) return null;
+	const schema = { statusConfig: entries };
+	const hasOpen = entries.some((e) => categoryOf(schema, e.id) === "open");
+	return hasOpen ? null : { rule: "no-open" };
+}
+
+const RULE_CHECKS = [
+	unknownKeyProblem,
+	categoryProblem,
+	idCharacterProblem,
+	duplicateIdProblem,
+	noOpenProblem,
+];
+
 /**
- * Write-side check for a NEW statusConfig (createRoadmap, the app's editors):
- * every id other than the four built-in ones must name its category.
+ * The rules of a NEW status list (createRoadmap, the app's editor), in one
+ * place: the first problem as data, or null. Loading never asks: a file that
+ * breaks them still opens (StatusConfigSchema, RoadmapSchemaSchema).
+ */
+export function statusListProblem(entries: Entries): StatusListProblem | null {
+	for (const check of RULE_CHECKS) {
+		const problem = check(entries);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+/** The sentence an agent gets for a problem (createRoadmap hands it on). */
+export function statusListProblemMessage(problem: StatusListProblem): string {
+	switch (problem.rule) {
+		case "category":
+			return `Status "${problem.id}" needs a category: one of ${STATUS_CATEGORIES.join(", ")}`;
+		case "unknown-key":
+			return `Status entry ${problem.index + 1} has the key "${problem.key}", which a status does not have: use only ${ENTRY_KEYS.join(", ")}`;
+		case "id-character":
+			return `Status id "${problem.id}" contains "|" or ",": an id cannot hold either`;
+		case "duplicate-id":
+			return `Status id "${problem.id}" is in statusConfig more than once: give each status its own id`;
+		case "no-open":
+			return 'statusConfig has no status in category "open": add one, since a new node starts with the first open status (an empty list means the built-in four)';
+	}
+}
+
+/** Where in the list the problem sits, as an issue path. */
+function problemPath(problem: StatusListProblem): (string | number)[] {
+	if (problem.rule === "no-open") return [];
+	if (problem.rule === "unknown-key") return [problem.index, problem.key];
+	if (problem.rule === "category") return [problem.index, "category"];
+	return [problem.index, "id"];
+}
+
+/** All the rules in one line, for an agent whose status list was refused. */
+export const NEW_STATUS_CONFIG_HINT = `Each entry has id and label, and may have color and category, no other key. An id other than not-started, in-progress, completed or blocked needs a category: ${STATUS_CATEGORIES.join(", ")}. Each id is used once and holds no "|" or ",". At least one status is in category "open"; an empty list means the built-in four.`;
+
+/**
+ * Write-side check for a NEW statusConfig (createRoadmap, the app's editor):
+ * the entry shape, then statusListProblem, reported as the issue (its data in
+ * params).
  */
 export const NewStatusConfigSchema = z
-	.array(StatusConfigSchema)
+	.array(NewStatusEntrySchema)
 	.superRefine((entries, ctx) => {
-		entries.forEach((entry, i) => {
-			// isKnownStatus with no config = one of the four built-in ids.
-			if (entry.category === undefined && !isKnownStatus({}, entry.id)) {
-				ctx.addIssue({
-					code: "custom",
-					path: [i, "category"],
-					message: `Status "${entry.id}" needs a category: one of ${STATUS_CATEGORIES.join(", ")}`,
-				});
-			}
+		const problem = statusListProblem(entries);
+		if (!problem) return;
+		ctx.addIssue({
+			code: "custom",
+			path: problemPath(problem),
+			message: statusListProblemMessage(problem),
+			params: problem,
 		});
 	});
 

@@ -1,4 +1,7 @@
-import { isDone } from "../../../../../../packages/core/src/statusCategory";
+import {
+	isDone,
+	isWaiting,
+} from "../../../../../../packages/core/src/statusCategory";
 import {
 	LOGO_FX_ACTION,
 	LOGO_FX_BATCH_MIN,
@@ -41,6 +44,8 @@ export interface NodeFacts {
 	status: string;
 	/** The status is in the roadmap's `done` category. */
 	done: boolean;
+	/** The status is in the roadmap's `waiting` category. */
+	waiting: boolean;
 	updatedAt?: string;
 	parentId: string | null;
 	childIds: readonly string[];
@@ -83,6 +88,7 @@ export function snapshotNodes(
 			out.set(node.id, {
 				status: node.status,
 				done: isDone(schema, node.status),
+				waiting: isWaiting(schema, node.status),
 				updatedAt: node.updatedAt,
 				parentId,
 				childIds: children.map((c) => c.id),
@@ -142,10 +148,11 @@ function statusAction(
 	node: NodeFacts,
 ): LogoFxAction | null {
 	if (before.status === node.status) return null;
-	// The glitch means "it went wrong", which is the id `blocked` (in both
-	// built-in sets), not the waiting category: a move to any other waiting
-	// status (review by the owner, parked) is no failure.
-	if (node.status === "blocked") return LOGO_FX_ACTION.NODE_BLOCKED;
+	// The glitch means "it went wrong": the node enters the waiting category,
+	// whatever the roadmap calls that status. A move between two waiting
+	// statuses is no new failure, and an id `blocked` that the roadmap puts in
+	// another category is not one.
+	if (node.waiting && !before.waiting) return LOGO_FX_ACTION.NODE_BLOCKED;
 	if (!node.done) return null;
 	return allChildrenCompleted(nodes, node.parentId)
 		? LOGO_FX_ACTION.PHASE_COMPLETED

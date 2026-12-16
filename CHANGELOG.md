@@ -83,6 +83,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   after an interruption, `findNodes` for active and waiting nodes comes first.
   What to do when the app does not answer moved to one shared page.
 
+- **The logo glitch follows the waiting category.** It plays when a node
+  enters a status of the waiting category, whatever the roadmap calls it, and
+  no longer for the id `blocked` alone: a `blocked` the roadmap puts in
+  another category plays nothing, and a move between two waiting statuses
+  plays nothing.
+
 ### Added
 
 - **Edit statuses… edits a roadmap's statuses.** Change Status ▸ Edit statuses… on the node menu opens the roadmap's `statusConfig` as JSON in a text area. **Save** checks it (valid JSON list, no key a status entry does not have, a category for each status of your own, unique ids, at least one `open` status, every status a node uses still listed, colours as `#rrggbb`, `rgb()` or `rgba()`) and refuses with one sentence when something is wrong; a valid list is used at once and saved with the roadmap. Saving the list clears undo history.
@@ -159,6 +165,21 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   only the four built-in ones could be saved. Every declared status now saves
   (see Statuses per roadmap). A file with no `statusConfig` accepts events
   again; it used to refuse them all.
+
+- **An agent can no longer create a roadmap with the same status id twice.**
+- **An agent can no longer create a roadmap without an open status;** a new
+  node would have started on a status the roadmap does not have. An empty
+  list still means the built-in four.
+- **A status entry from an agent with a key a status does not have** (such as
+  `colour`) is refused with the key named, instead of being dropped.
+- **A status id with `|` or `,` is refused when a status list is written**
+  (by an agent or in the app's editor); it broke the "unknown status"
+  message. A file that already has one still opens.
+- **A roadmap an agent creates with its own status list puts the root on that
+  list's first open status**, not on `not-started`, which the list may not
+  declare.
+- **Messages about an unknown status offer only the category names that
+  work** in the open roadmap, and leave the category part out when none does.
 
 ## [0.9.2] - 2026-10-26
 

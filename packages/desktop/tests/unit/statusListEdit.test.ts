@@ -12,6 +12,7 @@ import {
 	colorMessage,
 	duplicateIdMessage,
 	entryShapeMessage,
+	idCharacterMessage,
 	inUseMessage,
 	parseStatusListText,
 	STATUS_LIST_MESSAGES,
@@ -101,6 +102,13 @@ describe("parseStatusListText", () => {
 		expect(messageOf(text([OPEN, { id: "not-started", label: "Again" }]))).toBe(
 			duplicateIdMessage("not-started"),
 		);
+	});
+
+	it('refuses an id that contains "|" or ","', () => {
+		for (const id of ["a|b", "a,b"])
+			expect(
+				messageOf(text([OPEN, { id, label: "AB", category: "active" }])),
+			).toBe(idCharacterMessage(id));
 	});
 
 	it("refuses a list without an open status", () => {

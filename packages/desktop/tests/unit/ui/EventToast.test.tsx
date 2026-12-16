@@ -14,6 +14,7 @@ import {
 	UPDATE_NOW_LABEL,
 } from "../../../src/mainview/components/EventToast";
 import { usePluginDialogStore } from "../../../src/mainview/components/PluginUpdateDialog";
+import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import type { ActiveToast } from "../../../src/mainview/store/toastStore";
 
 function makeToast(overrides: Partial<ActiveToast> = {}): ActiveToast {
@@ -82,6 +83,60 @@ describe("EventToast (D-23, D-24)", () => {
 				"Use one of: todo, review, shipped, or a category name: open, active, waiting, done.",
 			),
 		).toBeInTheDocument();
+	});
+
+	it("invalid_status offers only the category names this roadmap has a status for", () => {
+		act(() =>
+			useRoadmapStore.getState().loadSchema(
+				{
+					version: "1.0",
+					title: "T",
+					statusConfig: [
+						{ id: "doing", label: "Doing", category: "active" },
+						{ id: "fin", label: "Fin", category: "done" },
+					],
+					nodes: [{ id: "a", title: "A", status: "doing" }],
+				},
+				null,
+			),
+		);
+		render(
+			<EventToast
+				toast={makeToast({ type: "invalid_status", detail: "nope|doing, fin" })}
+				onDismiss={vi.fn()}
+			/>,
+		);
+		expect(
+			screen.getByText(
+				"Use one of: doing, fin, or a category name: active, done.",
+			),
+		).toBeInTheDocument();
+		act(() => useRoadmapStore.setState({ schema: null }));
+	});
+
+	it("invalid_status leaves the category part out when no category works", () => {
+		act(() =>
+			useRoadmapStore.getState().loadSchema(
+				{
+					version: "1.0",
+					title: "T",
+					statusConfig: [
+						{ id: "open", label: "Open", category: "open" },
+						{ id: "done", label: "Done", category: "done" },
+					],
+					nodes: [{ id: "a", title: "A", status: "open" }],
+				},
+				null,
+			),
+		);
+		render(
+			<EventToast
+				toast={makeToast({ type: "invalid_status", detail: "nope|open, done" })}
+				onDismiss={vi.fn()}
+			/>,
+		);
+		expect(screen.getByText("Use one of: open, done.")).toBeInTheDocument();
+		act(() => useRoadmapStore.setState({ schema: null }));
 	});
 
 	it("renders version_mismatch toast copy", () => {

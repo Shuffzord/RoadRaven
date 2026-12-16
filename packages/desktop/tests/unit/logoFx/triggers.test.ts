@@ -254,11 +254,36 @@ describe("detectActions — statuses per roadmap (categories)", () => {
 		).toEqual([LOGO_FX_ACTION.PHASE_COMPLETED]);
 	});
 
-	it("a waiting status other than blocked plays nothing; blocked still glitches", () => {
-		expect(detectActions(at({}), at({ a1: "parked" }))).toEqual([]);
-		expect(detectActions(at({}), at({ a1: "review" }))).toEqual([]);
+	it("entering the waiting category glitches, whatever the id", () => {
+		expect(detectActions(at({}), at({ a1: "parked" }))).toEqual([
+			LOGO_FX_ACTION.NODE_BLOCKED,
+		]);
 		expect(detectActions(at({}), at({ a1: "blocked" }))).toEqual([
 			LOGO_FX_ACTION.NODE_BLOCKED,
 		]);
+		expect(detectActions(at({}), at({ a1: "review" }))).toEqual([]);
+	});
+
+	it("a status with the id blocked in another category plays nothing", () => {
+		const active = {
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" as const },
+				{ id: "blocked", label: "Blocked", category: "active" as const },
+			],
+		};
+		const of = (statuses: Record<string, string>): LogoFxSnapshot => ({
+			...at({}),
+			nodes: snapshotNodes(
+				tree(statuses as Record<string, NodeStatus>),
+				active,
+			),
+		});
+		expect(detectActions(of({}), of({ a1: "blocked" }))).toEqual([]);
+	});
+
+	it("a move between two waiting statuses plays nothing", () => {
+		expect(detectActions(at({ a1: "parked" }), at({ a1: "blocked" }))).toEqual(
+			[],
+		);
 	});
 });

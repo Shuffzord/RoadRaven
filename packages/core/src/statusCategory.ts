@@ -118,3 +118,37 @@ export function defaultStatusFor(
 	);
 	return entry?.id ?? BUILT_IN_STATUS_FOR[category];
 }
+
+/**
+ * Category names an agent may send for a status (the MCP tools and the Event
+ * API): each maps to the roadmap's default status of that category, only when
+ * that status is declared; a category name the roadmap declares as an id
+ * stays that id.
+ */
+export function statusAliasesOf(
+	schema: WithStatusConfig,
+): Record<string, string> {
+	const aliases: Record<string, string> = {};
+	for (const category of STATUS_CATEGORIES) {
+		const status = defaultStatusFor(schema, category);
+		if (!isDeclaredStatus(schema, category) && isDeclaredStatus(schema, status))
+			aliases[category] = status;
+	}
+	return aliases;
+}
+
+/**
+ * What to send instead of an unknown status: the ids, and the category names
+ * only when this roadmap takes one (statusAliasesOf).
+ */
+export function unknownStatusHint(
+	ids: string,
+	schema: WithStatusConfig,
+): string {
+	const categories = Object.keys(statusAliasesOf(schema));
+	const names =
+		categories.length > 0
+			? `, or a category name: ${categories.join(", ")}`
+			: "";
+	return `Use one of: ${ids}${names}.`;
+}

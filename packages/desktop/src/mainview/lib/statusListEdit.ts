@@ -3,11 +3,9 @@ import {
 	type RoadmapNode,
 	type RoadmapSchema,
 	StatusConfigSchema,
+	type StatusListProblem,
 } from "../../../../../packages/core/src/schema";
-import {
-	isDeclaredStatus,
-	statusListOf,
-} from "../../../../../packages/core/src/statusCategory";
+import { isDeclaredStatus } from "../../../../../packages/core/src/statusCategory";
 import { COLOR_VALUE_PATTERN } from "../../../../../shared/themeSchema";
 
 /**
@@ -50,6 +48,10 @@ export function duplicateIdMessage(id: string): string {
 	return `The id "${id}" is in the list more than once: each status needs its own id.`;
 }
 
+export function idCharacterMessage(id: string): string {
+	return `The id "${id}" has a "|" or a ",", which an id cannot hold.`;
+}
+
 export function inUseMessage(id: string, count: number): string {
 	const nodes = count === 1 ? "1 node uses" : `${count} nodes use`;
 	return `${nodes} the status "${id}": keep it in the list or give those nodes another status first.`;
@@ -69,26 +71,39 @@ function parseJson(text: string): { value: unknown } | null {
 	}
 }
 
-/** Core's check would drop an unknown key without a word: refuse it. */
-function unknownKeyProblem(value: unknown[]): string | null {
-	for (const [i, entry] of value.entries()) {
-		if (typeof entry !== "object" || entry === null || Array.isArray(entry))
-			continue;
-		const key = Object.keys(entry).find((k) => !ENTRY_KEYS.includes(k));
-		if (key) return unknownKeyMessage(i + 1, key);
+/** A problem from core's list rules (statusListProblem) as a sentence. */
+function problemMessage(problem: StatusListProblem): string {
+	switch (problem.rule) {
+		case "unknown-key":
+			return unknownKeyMessage(problem.index + 1, problem.key);
+		case "category":
+			return categoryMessage(problem.id);
+		case "id-character":
+			return idCharacterMessage(problem.id);
+		case "duplicate-id":
+			return duplicateIdMessage(problem.id);
+		case "no-open":
+			return STATUS_LIST_MESSAGES.noOpen;
 	}
-	return null;
+}
+
+/** An entry's shape issue (path [index, field]) as a sentence. */
+function shapeMessage(path: readonly PropertyKey[], value: unknown[]): string {
+	const [index, field] = path;
+	const id = String((value[Number(index)] as { id?: unknown } | null)?.id);
+	if (field === "category") return categoryMessage(id);
+	if (field === "color") return colorMessage(id);
+	return entryShapeMessage(Number(index) + 1);
 }
 
 /** Core's write check, its first issue put as a sentence. */
 function checkEntries(value: unknown[]): StatusListParse {
 	const parsed = NewStatusConfigSchema.safeParse(value);
 	if (parsed.success) return { ok: true, list: parsed.data };
-	const [index, field] = parsed.error.issues[0]?.path ?? [];
-	const id = String((value[Number(index)] as { id?: unknown } | null)?.id);
-	if (field === "category") return fail(categoryMessage(id));
-	if (field === "color") return fail(colorMessage(id));
-	return fail(entryShapeMessage(Number(index) + 1));
+	const [issue] = parsed.error.issues;
+	if (issue.code === "custom" && issue.params)
+		return fail(problemMessage(issue.params as StatusListProblem));
+	return fail(shapeMessage(issue.path, value));
 }
 
 function countStatuses(
@@ -100,15 +115,6 @@ function countStatuses(
 		countStatuses(node.children ?? [], counts);
 	}
 	return counts;
-}
-
-function duplicateProblem(list: StatusList): string | null {
-	const seen = new Set<string>();
-	for (const { id } of list) {
-		if (seen.has(id)) return duplicateIdMessage(id);
-		seen.add(id);
-	}
-	return null;
 }
 
 function inUseProblem(
@@ -126,17 +132,11 @@ function listProblem(
 	list: StatusList,
 	nodes: readonly RoadmapNode[],
 ): string | null {
-	const hasOpen = statusListOf({ statusConfig: list }).some(
-		(e) => e.category === "open",
-	);
 	const badColor = list.find(
 		(e) => e.color !== undefined && !COLOR_VALUE_PATTERN.test(e.color),
 	);
 	return (
-		duplicateProblem(list) ??
-		(hasOpen ? null : STATUS_LIST_MESSAGES.noOpen) ??
-		inUseProblem(list, nodes) ??
-		(badColor ? colorMessage(badColor.id) : null)
+		inUseProblem(list, nodes) ?? (badColor ? colorMessage(badColor.id) : null)
 	);
 }
 
@@ -151,8 +151,6 @@ export function parseStatusListText(
 	const json = parseJson(text);
 	if (!json) return fail(STATUS_LIST_MESSAGES.notJson);
 	if (!Array.isArray(json.value)) return fail(STATUS_LIST_MESSAGES.notArray);
-	const unknownKey = unknownKeyProblem(json.value);
-	if (unknownKey) return fail(unknownKey);
 	const entries = checkEntries(json.value);
 	if (!entries.ok) return entries;
 	const problem = listProblem(entries.list, schema.nodes);

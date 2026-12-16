@@ -2,8 +2,14 @@
 // statusConfig (any declared id, or a category name as an alias); reads report
 // categories; createRoadmap checks a new statusConfig with NewStatusConfigSchema.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
-import { NEW_ROADMAP_STATUS_CONFIG } from "../../../../../packages/core/src/statusCategory";
+import {
+	NEW_STATUS_CONFIG_HINT,
+	type RoadmapSchema,
+} from "../../../../../packages/core/src/schema";
+import {
+	isDeclaredStatus,
+	NEW_ROADMAP_STATUS_CONFIG,
+} from "../../../../../packages/core/src/statusCategory";
 import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
 import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
@@ -179,6 +185,40 @@ describe("a category name is an alias for the roadmap's default status of it", (
 	});
 });
 
+describe("an unknown-status hint offers only category names that work", () => {
+	const withStatuses = (statusConfig: RoadmapSchema["statusConfig"]) => {
+		const schema = customRoadmap();
+		schema.statusConfig = statusConfig;
+		schema.nodes[0].status = statusConfig?.[0]?.id ?? "not-started";
+		schema.nodes[0].children = [];
+		load(schema);
+	};
+	const hintFor = async (status: string) =>
+		(
+			(await handleAgentRequest("updateNodeStatus", { nodeId: A, status })) as {
+				hint?: string;
+			}
+		).hint ?? "";
+
+	it("lists a category only when the roadmap has a declared status for it", async () => {
+		withStatuses([
+			{ id: "todo", label: "To do", category: "open" },
+			{ id: "fin", label: "Fin", category: "done" },
+		]);
+		expect(await hintFor("nope")).toBe(
+			"Use one of: todo, fin, or a category name: open, done.",
+		);
+	});
+
+	it("leaves the category part out when no category works", async () => {
+		withStatuses([
+			{ id: "open", label: "Open", category: "open" },
+			{ id: "done", label: "Done", category: "done" },
+		]);
+		expect(await hintFor("nope")).toBe("Use one of: open, done.");
+	});
+});
+
 describe("reads speak in categories", () => {
 	it("getStatusConfig returns the category of each entry", async () => {
 		const legacy = customRoadmap();
@@ -226,12 +266,42 @@ describe("createRoadmap checks a new statusConfig", () => {
 	});
 
 	it("takes a custom id with a category", async () => {
-		const statusConfig = [{ id: "qa", label: "QA", category: "active" }];
+		const statusConfig = [
+			{ id: "todo", label: "To do", category: "open" },
+			{ id: "qa", label: "QA", category: "active" },
+		];
 		const r = await handleAgentRequest("createRoadmap", { statusConfig });
 		expect(r.ok).toBe(true);
 		expect(useRoadmapStore.getState().schema?.statusConfig).toEqual(
 			statusConfig,
 		);
+	});
+
+	it("puts the root on the new list's default open status, a declared one", async () => {
+		const statusConfig = [
+			{ id: "todo", label: "Todo", category: "open" as const },
+			{ id: "done", label: "Done", category: "done" as const },
+		];
+		const r = await handleAgentRequest("createRoadmap", { statusConfig });
+		expect(r.ok).toBe(true);
+		const schema = useRoadmapStore.getState().schema;
+		expect(schema?.nodes[0].status).toBe("todo");
+		expect(isDeclaredStatus({ statusConfig }, "todo")).toBe(true);
+	});
+
+	it("the invalid-statusConfig hint names the rules that exist now", async () => {
+		const r = await handleAgentRequest("createRoadmap", {
+			statusConfig: [
+				{ id: "todo", label: "Todo", category: "open" },
+				{ id: "todo", label: "Again", category: "done" },
+			],
+		});
+		expect(r).toMatchObject({
+			ok: false,
+			code: "invalid_input",
+			hint: NEW_STATUS_CONFIG_HINT,
+		});
+		expect((r as { error: string }).error).toContain('"todo"');
 	});
 
 	it("gives a roadmap without statusConfig the five-status set", async () => {
