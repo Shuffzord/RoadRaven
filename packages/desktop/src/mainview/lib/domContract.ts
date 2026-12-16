@@ -5,13 +5,10 @@
  *
  * Dependency-free on purpose: Playwright loads this file outside Vite, so it
  * must import nothing that reaches a store, `../rpc` or `electrobun/*`. The
- * schema package is neither, so `NodeStatus`/`NodeStatusSchema` are fine.
+ * core package is neither, so its status helpers are fine.
  */
 
-import {
-	type NodeStatus,
-	NodeStatusSchema,
-} from "../../../../../packages/core/src/schema";
+import { statusListOf } from "../../../../../packages/core/src/statusCategory";
 
 /** Node card: value is the node id (RoadmapNode.tsx). */
 export const NODE_CARD_ATTR = "data-source-id";
@@ -176,13 +173,17 @@ export const INDENT_LABEL = "Indent";
 /** Context-menu item: move the focused node out to right after its parent. */
 export const OUTDENT_LABEL = "Outdent";
 
-/** `1`-`4` set node status, in `NodeStatusSchema.options` order. */
-export const STATUS_HOTKEYS: Record<"1" | "2" | "3" | "4", NodeStatus> = {
-	"1": NodeStatusSchema.options[0],
-	"2": NodeStatusSchema.options[1],
-	"3": NodeStatusSchema.options[2],
-	"4": NodeStatusSchema.options[3],
-};
+/**
+ * `1`-`9` set node status: the nth entry of the open roadmap's status list
+ * (the built-in four without statusConfig). Undefined past the list's end.
+ */
+export function statusForHotkey(
+	schema: Parameters<typeof statusListOf>[0],
+	key: string,
+): string | undefined {
+	if (!/^[1-9]$/.test(key)) return undefined;
+	return statusListOf(schema)[Number(key) - 1]?.id;
+}
 
 // -- Undo / redo (v0.8.4 Phase 6) ---------------------------------------------
 // Rendered by ContextMenu.tsx (canvas-empty menu); selected on by

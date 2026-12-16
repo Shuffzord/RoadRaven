@@ -2,11 +2,9 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
+import { NEW_ROADMAP_STATUS_CONFIG } from "../../../../../packages/core/src/statusCategory";
 import { useKeyboardRouter } from "../../../src/mainview/hooks/useKeyboardRouter";
-import {
-	STATUS_HOTKEYS,
-	STRUCTURE_KEYS,
-} from "../../../src/mainview/lib/domContract";
+import { STRUCTURE_KEYS } from "../../../src/mainview/lib/domContract";
 import {
 	FOCUS_NODE_EVENT,
 	type NodeFocusRequest,
@@ -682,18 +680,6 @@ describe("useKeyboardRouter", () => {
 			expect(isCollapsed(CHILD_A_ID)).toBe(false);
 		});
 
-		it.each(
-			Object.entries(STATUS_HOTKEYS) as Array<
-				[keyof typeof STATUS_HOTKEYS, string]
-			>,
-		)("%s sets status to %s via updateNodeStatus", (key, status) => {
-			useRoadmapStore.getState().setFocusedNode(CHILD_A_ID);
-			const spy = vi.spyOn(useRoadmapStore.getState(), "updateNodeStatus");
-			renderRouter();
-			fireEvent.keyDown(document, { key });
-			expect(spy).toHaveBeenCalledWith(CHILD_A_ID, status);
-		});
-
 		it("a status digit inside a text input does nothing", () => {
 			useRoadmapStore.getState().setFocusedNode(CHILD_A_ID);
 			// mockClear: a spy on a store action can carry call history forward
@@ -815,5 +801,53 @@ describe("undo / redo keys (Phase 6)", () => {
 		expect(useRoadmapStore.getState().nodeIndex.get(CHILD_A_ID)?.status).toBe(
 			"completed",
 		);
+	});
+});
+
+describe("status number keys follow the roadmap's status list", () => {
+	function loadWith(statusConfig: RoadmapSchema["statusConfig"]): void {
+		useRoadmapStore
+			.getState()
+			.loadSchema({ ...makeTestSchema(), statusConfig }, "/tmp/t.json");
+		useRoadmapStore.getState().setFocusedNode(CHILD_A_ID);
+	}
+
+	it.each([
+		["1", "not-started"],
+		["2", "building"],
+		["3", "review"],
+		["4", "blocked"],
+		["5", "completed"],
+	])("with the five-status set, %s sets %s", (key, status) => {
+		loadWith(NEW_ROADMAP_STATUS_CONFIG.map((e) => ({ ...e })));
+		const spy = vi
+			.spyOn(useRoadmapStore.getState(), "updateNodeStatus")
+			.mockClear();
+		renderRouter();
+		fireEvent.keyDown(document, { key });
+		expect(spy).toHaveBeenCalledWith(CHILD_A_ID, status);
+	});
+
+	it("a digit past the end of the list does nothing", () => {
+		loadWith([
+			{ id: "todo", label: "To do", category: "open" },
+			{ id: "done", label: "Done", category: "done" },
+		]);
+		const spy = vi
+			.spyOn(useRoadmapStore.getState(), "updateNodeStatus")
+			.mockClear();
+		renderRouter();
+		fireEvent.keyDown(document, { key: "3" });
+		expect(spy).not.toHaveBeenCalled();
+	});
+
+	it("a roadmap without statusConfig keeps 1-4 = the built-in four", () => {
+		loadWith(undefined);
+		const spy = vi
+			.spyOn(useRoadmapStore.getState(), "updateNodeStatus")
+			.mockClear();
+		renderRouter();
+		fireEvent.keyDown(document, { key: "2" });
+		expect(spy).toHaveBeenCalledWith(CHILD_A_ID, "in-progress");
 	});
 });

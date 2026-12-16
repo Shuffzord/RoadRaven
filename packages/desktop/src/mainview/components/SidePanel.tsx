@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	defaultStatusFor,
+	statusListOf,
+} from "../../../../../packages/core/src/statusCategory";
 import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
 import { useRoadmapStore } from "../store/roadmapStore";
@@ -51,13 +55,6 @@ interface SidePanelProps {
 	isOpen: boolean;
 	onClose: () => void;
 }
-
-const DEFAULT_STATUSES = [
-	{ id: "not-started", label: "Not Started" },
-	{ id: "in-progress", label: "In Progress" },
-	{ id: "completed", label: "Completed" },
-	{ id: "blocked", label: "Blocked" },
-] as const;
 
 function formatDate(dateStr: string | undefined): string {
 	if (!dateStr) return "N/A";
@@ -259,13 +256,12 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 		[flash],
 	);
 
-	const status = selectedNode?.status ?? "not-started";
+	const status = selectedNode?.status ?? defaultStatusFor(schema ?? {}, "open");
 	const tokens =
 		STATUS_TOKEN_MAP[status as keyof typeof STATUS_TOKEN_MAP] ??
 		STATUS_TOKEN_MAP["not-started"];
-	const statuses = schema?.statusConfig?.length
-		? schema.statusConfig
-		: DEFAULT_STATUSES;
+	// The roadmap's statuses in config order (the built-in four without one).
+	const statuses = statusListOf(schema ?? {});
 	const types = schema?.typeConfig ?? [];
 	const metadata = selectedNode?.metadata ?? {};
 
@@ -405,7 +401,10 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							<MenuSelect
 								label="Status"
 								value={status}
-								options={statuses.map((s) => ({ value: s.id, label: s.label }))}
+								options={statuses.map((s) => ({
+									value: s.id,
+									label: s.label ?? s.id,
+								}))}
 								onChange={handleStatusChange}
 								className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
 							/>

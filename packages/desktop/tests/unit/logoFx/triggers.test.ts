@@ -220,3 +220,45 @@ describe("detectActions — edges", () => {
 		]);
 	});
 });
+
+describe("detectActions — statuses per roadmap (categories)", () => {
+	const schema = {
+		statusConfig: [
+			{ id: "todo", label: "To do", category: "open" as const },
+			{ id: "review", label: "Review", category: "active" as const },
+			{ id: "parked", label: "Parked", category: "waiting" as const },
+			{ id: "blocked", label: "Blocked", category: "waiting" as const },
+			{ id: "shipped", label: "Shipped", category: "done" as const },
+		],
+	};
+	const at = (statuses: Record<string, string>): LogoFxSnapshot => ({
+		nodes: snapshotNodes(tree(statuses as Record<string, NodeStatus>), schema),
+		baseline: 0,
+		opened: 0,
+		saveState: "saved",
+		connectedCount: 0,
+	});
+
+	it("a custom done status plays node-completed", () => {
+		expect(detectActions(at({}), at({ a1: "shipped" }))).toEqual([
+			LOGO_FX_ACTION.NODE_COMPLETED,
+		]);
+	});
+
+	it("the last child reaching a done status plays phase-completed", () => {
+		expect(
+			detectActions(
+				at({ a1: "shipped" }),
+				at({ a1: "shipped", a2: "shipped" }),
+			),
+		).toEqual([LOGO_FX_ACTION.PHASE_COMPLETED]);
+	});
+
+	it("a waiting status other than blocked plays nothing; blocked still glitches", () => {
+		expect(detectActions(at({}), at({ a1: "parked" }))).toEqual([]);
+		expect(detectActions(at({}), at({ a1: "review" }))).toEqual([]);
+		expect(detectActions(at({}), at({ a1: "blocked" }))).toEqual([
+			LOGO_FX_ACTION.NODE_BLOCKED,
+		]);
+	});
+});

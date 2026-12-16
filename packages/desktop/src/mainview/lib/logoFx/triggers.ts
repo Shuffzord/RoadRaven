@@ -1,3 +1,4 @@
+import { isDone } from "../../../../../../packages/core/src/statusCategory";
 import {
 	LOGO_FX_ACTION,
 	LOGO_FX_BATCH_MIN,
@@ -38,6 +39,8 @@ const PRECEDENCE: readonly LogoFxAction[] = [
 /** What a node looked like when the snapshot was taken. */
 export interface NodeFacts {
 	status: string;
+	/** The status is in the roadmap's `done` category. */
+	done: boolean;
 	updatedAt?: string;
 	parentId: string | null;
 	childIds: readonly string[];
@@ -65,9 +68,13 @@ interface TreeNode {
 	children?: readonly TreeNode[];
 }
 
-/** O(n) copy of every node's status, updatedAt and place in the tree. */
+/**
+ * O(n) copy of every node's status, updatedAt and place in the tree.
+ * `schema` gives the status categories; without it the built-in four decide.
+ */
 export function snapshotNodes(
 	roots: readonly TreeNode[],
+	schema: Parameters<typeof isDone>[0] = {},
 ): Map<string, NodeFacts> {
 	const out = new Map<string, NodeFacts>();
 	const walk = (list: readonly TreeNode[], parentId: string | null) => {
@@ -75,6 +82,7 @@ export function snapshotNodes(
 			const children = node.children ?? [];
 			out.set(node.id, {
 				status: node.status,
+				done: isDone(schema, node.status),
 				updatedAt: node.updatedAt,
 				parentId,
 				childIds: children.map((c) => c.id),
@@ -124,7 +132,7 @@ function allChildrenCompleted(
 ): boolean {
 	const parent = parentId === null ? undefined : nodes.get(parentId);
 	if (!parent) return false;
-	return parent.childIds.every((id) => nodes.get(id)?.status === "completed");
+	return parent.childIds.every((id) => nodes.get(id)?.done === true);
 }
 
 /** The action a node's status change performs, if any. */
@@ -134,8 +142,11 @@ function statusAction(
 	node: NodeFacts,
 ): LogoFxAction | null {
 	if (before.status === node.status) return null;
+	// The glitch means "it went wrong", which is the id `blocked` (in both
+	// built-in sets), not the waiting category: a move to any other waiting
+	// status (review by the owner, parked) is no failure.
 	if (node.status === "blocked") return LOGO_FX_ACTION.NODE_BLOCKED;
-	if (node.status !== "completed") return null;
+	if (!node.done) return null;
 	return allChildrenCompleted(nodes, node.parentId)
 		? LOGO_FX_ACTION.PHASE_COMPLETED
 		: LOGO_FX_ACTION.NODE_COMPLETED;

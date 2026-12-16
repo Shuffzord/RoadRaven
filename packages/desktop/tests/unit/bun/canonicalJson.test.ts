@@ -301,4 +301,23 @@ describe("canonicalizeSchemaJson (v0.7 phase 3)", () => {
 		const loaded = RoadmapSchemaSchema.parse(JSON.parse(file));
 		expect(canonicalizeSchemaJson(loaded)).toBe(file);
 	});
+
+	it("#11 statusConfig entries write category right after color, before unknown keys", () => {
+		const out = canonicalizeSchemaJson({
+			version: "1.0",
+			title: "t",
+			statusConfig: [
+				{ abc: 1, category: "active", color: "#fff", label: "R", id: "r" },
+			],
+			nodes: [],
+		});
+		const entry = (parse(out).statusConfig as Record<string, unknown>[])[0];
+		expect(Object.keys(entry)).toEqual([
+			"id",
+			"label",
+			"color",
+			"category",
+			"abc",
+		]);
+	});
 });

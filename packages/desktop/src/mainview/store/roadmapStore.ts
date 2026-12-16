@@ -6,11 +6,14 @@ import {
 } from "../../../../../packages/core/src/gitLink";
 import type {
 	GitLink,
-	NodeStatus,
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
-import { NodeStatusSchema } from "../../../../../packages/core/src/schema";
+import {
+	defaultStatusFor,
+	isDeclaredStatus,
+	NEW_ROADMAP_STATUS_CONFIG,
+} from "../../../../../packages/core/src/statusCategory";
 import {
 	focusTargetOf,
 	type HistoryDirection,
@@ -137,7 +140,7 @@ export function getAncestorPath(
 // ----------------------------------------------------------------------------
 
 type NewNodeOptions = {
-	status?: NodeStatus;
+	status?: string;
 	type?: string;
 	notes?: string;
 	metadata?: Record<string, unknown>;
@@ -157,6 +160,7 @@ export type GitWriteResult =
 // Conditional fields keep node creation atomic without follow-up mutations.
 // fallow-ignore-next-line complexity
 function makeNewNode(
+	schema: RoadmapSchema,
 	title = "Untitled",
 	id?: string,
 	options?: NewNodeOptions,
@@ -165,7 +169,7 @@ function makeNewNode(
 	const node: RoadmapNode = {
 		id: id ?? crypto.randomUUID(),
 		title,
-		status: options?.status ?? "not-started",
+		status: options?.status ?? defaultStatusFor(schema, "open"),
 		...(options?.type === undefined ? {} : { type: options.type }),
 		...(options?.notes === undefined ? {} : { notes: options.notes }),
 		...(options?.metadata === undefined ? {} : { metadata: options.metadata }),
@@ -807,7 +811,7 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		const nodes = schema.nodes;
 		const found = findParentAndIndex(nodes, nodeId);
 		if (!found) return null;
-		const newNode = makeNewNode();
+		const newNode = makeNewNode(schema);
 		const parentId = found.parent ? found.parent.id : null;
 		const index = found.index + offset;
 		bumpStructural(insertAt(nodes, parentId, index, newNode));
@@ -837,7 +841,9 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		},
 		move: (e) => get().moveNode(e.nodeId, e.toParentId, e.toIndex),
 		rename: (e) => get().renameNode(e.nodeId, e.after),
-		status: (e) => get().updateNodeStatus(e.nodeId, e.after),
+		// Straight to the field: undo restores what the node had, also a status
+		// the roadmap's list does not declare (lenient on load).
+		status: (e) => editField(e.nodeId, "status", e.after),
 		// An `undefined` after removes the field again (writeField).
 		type: (e) => get().updateNodeType(e.nodeId, e.after),
 		metadata: (e) => get().updateNodeMetadata(e.nodeId, e.after),
@@ -1023,20 +1029,16 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			// useAutosave's flushNow → saveFileAs RPC.
 			const rootId = crypto.randomUUID();
 			const now = new Date().toISOString();
+			const statusConfig = NEW_ROADMAP_STATUS_CONFIG.map((e) => ({ ...e }));
 			const schema: RoadmapSchema = {
 				version: "1.0",
 				title: "Untitled Roadmap",
-				statusConfig: [
-					{ id: "not-started", label: "Not Started" },
-					{ id: "in-progress", label: "In Progress" },
-					{ id: "completed", label: "Completed" },
-					{ id: "blocked", label: "Blocked" },
-				],
+				statusConfig,
 				nodes: [
 					{
 						id: rootId,
 						title: "Untitled",
-						status: "not-started",
+						status: defaultStatusFor({ statusConfig }, "open"),
 						createdAt: now,
 						updatedAt: now,
 					},
@@ -1059,7 +1061,7 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			if (!found) return null;
 			// v0.7 Phase 4: caller-supplied id (uniqueness is the caller's gate —
 			// agentRpcHandler rejects collisions with duplicate_id before this).
-			const newNode = makeNewNode(title, id, options);
+			const newNode = makeNewNode(schema, title, id, options);
 			const index = childCount(parentId);
 			const nextNodes = insertAt(nodes, parentId, index, newNode);
 			bumpStructural(
@@ -1311,9 +1313,11 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 
 		// --- In-place mutations --------------------------------------------------
 
+		// Strict on write: only a status the open roadmap declares (statusListOf).
 		updateNodeStatus: (nodeId, status) => {
-			const parsed = NodeStatusSchema.safeParse(status);
-			if (parsed.success) editField(nodeId, "status", parsed.data);
+			const schema = get().schema;
+			if (schema && isDeclaredStatus(schema, status))
+				editField(nodeId, "status", status);
 		},
 
 		updateNodeType: (nodeId, type) => editField(nodeId, "type", type),

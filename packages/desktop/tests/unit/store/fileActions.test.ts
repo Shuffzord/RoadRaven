@@ -58,11 +58,17 @@ describe("newUntitledSchema (EDIT-17)", () => {
 		expect(useRoadmapStore.getState().filePath).toBeNull();
 	});
 
-	it("4. schema.statusConfig populated with 4 defaults", () => {
+	it("4. schema.statusConfig populated with the five-status set (D-2)", () => {
 		useRoadmapStore.getState().newUntitledSchema();
 		const { schema } = useRoadmapStore.getState();
 		const ids = (schema?.statusConfig ?? []).map((s) => s.id);
-		expect(ids).toEqual(["not-started", "in-progress", "completed", "blocked"]);
+		expect(ids).toEqual([
+			"not-started",
+			"building",
+			"review",
+			"blocked",
+			"completed",
+		]);
 	});
 
 	it("5. root node has a valid UUID v4", () => {

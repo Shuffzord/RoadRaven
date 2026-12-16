@@ -14,8 +14,8 @@
  *   alphabetically.
  * - git objects: repo, branch, pr, head, auto (at, from, to) — then unknown
  *   alphabetically.
- * - statusConfig/typeConfig entries: id, label, color — then unknown
- *   alphabetically.
+ * - statusConfig/typeConfig entries: id, label, color, category — then
+ *   unknown alphabetically.
  * - metadata objects: keys alphabetically at every depth (agents write
  *   arbitrary keys; alpha = deterministic).
  * - Other values (plugin, themeConfig, unknown-key values) keep their
@@ -53,7 +53,7 @@ const GIT_KEYS = ["repo", "branch", "pr", "head", "auto"] as const;
 
 const GIT_AUTO_KEYS = ["at", "from", "to"] as const;
 
-const CONFIG_KEYS = ["id", "label", "color"] as const;
+const CONFIG_KEYS = ["id", "label", "color", "category"] as const;
 
 type Rec = Record<string, unknown>;
 

@@ -3,6 +3,7 @@ import type { CustomNodeElementProps, TreeLinkDatum } from "react-d3-tree";
 import Tree from "react-d3-tree";
 import { useShallow } from "zustand/react/shallow";
 import type { NodeStatus } from "../../../../../packages/core/src/schema";
+import { defaultStatusFor } from "../../../../../packages/core/src/statusCategory";
 import ravenLogo from "../assets/raven-logo.svg";
 import { useCanvasFocusController } from "../hooks/useCanvasFocusController";
 import { useCanvasViewport } from "../hooks/useCanvasViewport";
@@ -383,7 +384,11 @@ export function Canvas() {
 
 	const renderNode = useCallback(
 		({ nodeDatum }: CustomNodeElementProps) => {
-			const status = (nodeDatum.attributes?.status as string) ?? "not-started";
+			// Missing status = the roadmap's default open status. Read on demand
+			// so renderNode does not change identity with every schema edit.
+			const status =
+				(nodeDatum.attributes?.status as string) ??
+				defaultStatusFor(useRoadmapStore.getState().schema ?? {}, "open");
 			const nodeId = nodeDatum.attributes?.id as string;
 			const childCount = shownChildCount(nodeDatum);
 			const rd3t = nodeDatum.__rd3t;

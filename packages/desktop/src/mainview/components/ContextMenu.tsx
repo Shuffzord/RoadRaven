@@ -1,6 +1,7 @@
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import { type ReactNode, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { statusListOf } from "../../../../../packages/core/src/statusCategory";
 import { parentIds } from "../lib/collapseTree";
 import {
 	CHEVRON_COLLAPSE_LABEL,
@@ -30,13 +31,6 @@ import {
 	MENU_SURFACE_CLASS,
 	SEP_CLASS,
 } from "./menuStyles";
-
-const DEFAULT_STATUSES: ReadonlyArray<{ id: string; label: string }> = [
-	{ id: "not-started", label: "Not Started" },
-	{ id: "in-progress", label: "In Progress" },
-	{ id: "completed", label: "Completed" },
-	{ id: "blocked", label: "Blocked" },
-];
 
 /** "Collapse to depth N" items on the canvas-empty menu. */
 const COLLAPSE_DEPTHS = [1, 2] as const;
@@ -145,10 +139,8 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 
 	// Paste enabled when the in-memory buffer has content. System clipboard
 	// is tried inside pasteFromClipboard (try/catch) — Pitfall 6.
-	const statuses =
-		schema?.statusConfig && schema.statusConfig.length > 0
-			? schema.statusConfig
-			: DEFAULT_STATUSES;
+	// The roadmap's statuses in config order (the built-in four without one).
+	const statuses = statusListOf(schema ?? {});
 
 	return (
 		<>
@@ -289,7 +281,7 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 								className={ITEM_CLASS}
 								onSelect={() => updateNodeStatus(nodeId, s.id)}
 							>
-								<span>{s.label}</span>
+								<span>{s.label ?? s.id}</span>
 							</ContextMenuPrimitive.Item>
 						))}
 					</ContextMenuPrimitive.SubContent>

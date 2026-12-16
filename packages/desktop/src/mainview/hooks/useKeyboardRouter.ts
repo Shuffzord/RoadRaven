@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import {
 	MENU_TRIGGER_SELECTOR,
-	STATUS_HOTKEYS,
 	STRUCTURE_KEYS,
+	statusForHotkey,
 } from "../lib/domContract";
 import { type FileCommandId, getFileCommand } from "../lib/fileCommands";
 import { requestNodeFocus } from "../lib/focusRequest";
@@ -336,21 +336,16 @@ export function useKeyboardRouter(deps: RouterDeps): void {
 				return;
 			}
 
-			// 1..4 — set status by number (v0.8.4 Phase 5), in
-			// NodeStatusSchema.options order (domContract.ts derives the map).
-			// Modifier-free, like C.
-			if (
-				!e.ctrlKey &&
-				!e.metaKey &&
-				!e.altKey &&
-				focusedId &&
-				e.key in STATUS_HOTKEYS
-			) {
+			// 1..9 — set status by number (v0.8.4 Phase 5): the nth status of
+			// the open roadmap (domContract.ts statusForHotkey). Modifier-free,
+			// like C.
+			const hotkeyStatus =
+				!e.ctrlKey && !e.metaKey && !e.altKey && focusedId
+					? statusForHotkey(store.schema ?? {}, e.key)
+					: undefined;
+			if (focusedId && hotkeyStatus) {
 				e.preventDefault();
-				store.updateNodeStatus(
-					focusedId,
-					STATUS_HOTKEYS[e.key as keyof typeof STATUS_HOTKEYS],
-				);
+				store.updateNodeStatus(focusedId, hotkeyStatus);
 				return;
 			}
 

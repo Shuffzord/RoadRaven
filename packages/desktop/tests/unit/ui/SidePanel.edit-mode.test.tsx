@@ -175,6 +175,23 @@ describe("SidePanel — edit mode", () => {
 		);
 	});
 
+	it("lists a custom roadmap's statuses by label in config order, and picking one sets it", () => {
+		seedStore({
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" },
+				{ id: "review", label: "In Review", category: "active" },
+				{ id: "shipped", label: "Shipped", category: "done" },
+			],
+		});
+		render(<SidePanel isOpen onClose={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("Edit node"));
+		expect(menuOptions("Status")).toEqual(["To do", "In Review", "Shipped"]);
+		fireEvent.click(screen.getByRole("menuitemradio", { name: "In Review" }));
+		expect(useRoadmapStore.getState().nodeIndex.get(ROOT_ID)?.status).toBe(
+			"review",
+		);
+	});
+
 	it("type dropdown renders typeConfig options when present", () => {
 		seedStore();
 		render(<SidePanel isOpen onClose={vi.fn()} />);
