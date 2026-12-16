@@ -108,9 +108,16 @@ describe("Event API integration", () => {
 		ws.close();
 
 		expect(flushes.flat().map((u) => u.status)).toEqual(["building"]);
-		expect(shown.map((e) => e.status)).toEqual(["building", "nope"]);
+		// Order between the two frames is not asserted: the server awaits each
+		// frame's sidecar append before onEvent, and Bun runs the two message
+		// handlers concurrently, so whichever append finishes first is shown and
+		// logged first (behaviour that predates category names).
+		expect(shown.map((e) => e.status).sort()).toEqual(["building", "nope"]);
 		const lines = readFileSync(sidecar, "utf8").trim().split("\n");
-		expect(JSON.parse(lines[0]).status).toBe("building");
+		expect(lines.map((l) => JSON.parse(l).status).sort()).toEqual([
+			"building",
+			"nope",
+		]);
 		expect(errors).toEqual([
 			{
 				type: "invalid_status",
