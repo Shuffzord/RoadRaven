@@ -1,9 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import pkg from "../package.json" with { type: "json" };
 import { getUserDataDir } from "../src/userData";
 
 const LAUNCHER = join(__dirname, "..", "launcher.mjs");
@@ -37,8 +42,25 @@ describe("launcher.mjs (plugin MCP entry)", () => {
 		rmSync(sandbox, { recursive: true, force: true });
 	});
 
-	const run = () =>
-		spawnSync(process.execPath, [LAUNCHER], { env, encoding: "utf8" });
+	const run = (launcher = LAUNCHER) =>
+		spawnSync(process.execPath, [launcher], { env, encoding: "utf8" });
+
+	// A copy of the launcher in a plugin folder whose package.json says
+	// `version`, as a plugin update that reached the user before the app's.
+	const runAsPlugin = (version: string) => {
+		const plugin = join(sandbox, "plugin");
+		mkdirSync(join(plugin, "src"), { recursive: true });
+		copyFileSync(LAUNCHER, join(plugin, "launcher.mjs"));
+		copyFileSync(
+			join(__dirname, "..", "src", "userData.ts"),
+			join(plugin, "src", "userData.ts"),
+		);
+		writeFileSync(
+			join(plugin, "package.json"),
+			JSON.stringify({ type: "module", version }),
+		);
+		return run(join(plugin, "launcher.mjs"));
+	};
 
 	const install = (version?: string) => {
 		mkdirSync(join(serverPath, ".."), { recursive: true });
@@ -47,7 +69,7 @@ describe("launcher.mjs (plugin MCP entry)", () => {
 	};
 
 	it("runs the server the app installed in its user data folder", () => {
-		install(pkg.version);
+		install("0.9.3");
 		const res = run();
 		expect(res.status).toBe(0);
 		expect(res.stdout).toBe("app server ran");
@@ -67,17 +89,30 @@ describe("launcher.mjs (plugin MCP entry)", () => {
 		expect(res.stdout).toBe("");
 		expect(res.stderr).toContain(serverPath);
 		expect(res.stderr).toContain("version unknown");
-		expect(res.stderr).toContain(`update RoadRaven to ${pkg.version} or later`);
+		expect(res.stderr).toContain("install RoadRaven 0.9.3 or later");
 	});
 
-	it("refuses a server older than this plugin", () => {
-		install("0.0.1");
-		const res = run();
+	it.each([
+		"0.9.2",
+		"0.9.4",
+	])("refuses a server written by RoadRaven 0.9.2, naming the minimum (plugin %s)", (plugin) => {
+		install("0.9.2");
+		const res = runAsPlugin(plugin);
 		expect(res.status).toBe(1);
 		expect(res.stdout).toBe("");
 		expect(res.stderr).toContain(serverPath);
-		expect(res.stderr).toContain("version 0.0.1");
-		expect(res.stderr).toContain(`update RoadRaven to ${pkg.version} or later`);
+		expect(res.stderr).toContain("version 0.9.2");
+		expect(res.stderr).toContain("install RoadRaven 0.9.3 or later");
+	});
+
+	it.each([
+		"0.9.4",
+		"0.10.0",
+	])("runs a server written by RoadRaven 0.9.3 under a later plugin (%s)", (plugin) => {
+		install("0.9.3");
+		const res = runAsPlugin(plugin);
+		expect(res.status).toBe(0);
+		expect(res.stdout).toBe("app server ran");
 	});
 
 	it("runs a server newer than this plugin", () => {

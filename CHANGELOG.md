@@ -14,12 +14,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has not updated the plugin. The app now installs that copy at startup even
   if the Setup Wizard never ran. Without the app, the plugin's server exits
   with a message saying to install it.
-- **The plugin refuses a server file older than itself.** RoadRaven 0.9.2 and
-  older leave their own server at the path the plugin starts, and that server
-  drops `notesMode` and `git`, so an append became a replace. The app now ends
-  every server file it installs with a version line. The plugin refuses a file
-  without it or with a lower version, and says which file, which version it
-  found and which version to update RoadRaven to. `invalid_git` joins the
+- **The plugin refuses a server file from an app that is too old.** RoadRaven
+  0.9.2 and older leave their own server at the path the plugin starts, and
+  that server drops `notesMode` and `git`, so an append became a replace. The
+  app now ends every server file it installs with a version line. The plugin
+  refuses a file without it or from an app older than a fixed minimum, now
+  0.9.3, and says which file, which version it found and to install RoadRaven
+  0.9.3 or later. The minimum moves only when the server changes in a way the
+  plugin depends on, so a plugin update that arrives before the app update
+  keeps working. `invalid_git` joins the
   shared list of error codes.
 - **The RoadRaven pane links agents to nodes from the brief.** A line
   `RoadRaven node: <id>` in the brief makes the agent that is started the

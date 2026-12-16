@@ -7,8 +7,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import pkg from "./package.json" with { type: "json" };
 import { getUserDataDir } from "./src/userData.ts";
+
+// The oldest RoadRaven app whose installed server this plugin runs. It moves
+// only when the server contract changes (a tool or an option this plugin's
+// skills rely on), never with an ordinary release, so a plugin update that
+// reaches a user before the app update keeps working.
+const MIN_APP_VERSION = "0.9.3";
 
 const server = join(getUserDataDir(), "mcp", "roadraven-mcp.mjs");
 
@@ -24,7 +29,7 @@ if (!existsSync(server)) {
 
 // The app ends every server file it installs with this line (mcpInstaller.ts).
 // A file without it came from RoadRaven 0.9.2 or older, whose server drops
-// options this plugin's skills use, so it counts as too old.
+// options this plugin's skills use, so it counts as older than MIN_APP_VERSION.
 const found = readFileSync(server, "utf8").match(
 	/\n\/\/ roadraven-mcp-version: (\S+)\s*$/,
 )?.[1];
@@ -34,10 +39,10 @@ const older = (a, b) => {
 	const i = [0, 1, 2].find((k) => x[k] !== y[k]);
 	return i !== undefined && x[i] < y[i];
 };
-if (!found || older(found, pkg.version)) {
+if (!found || older(found, MIN_APP_VERSION)) {
 	console.error(
 		`RoadRaven: the MCP server at ${server} is version ${found ?? "unknown"}, ` +
-			`older than this plugin needs, so update RoadRaven to ${pkg.version} or later, ` +
+			`older than this plugin needs, so install RoadRaven ${MIN_APP_VERSION} or later, ` +
 			"launch it once, then restart Claude Code.",
 	);
 	process.exit(1);

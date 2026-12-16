@@ -55,3 +55,4 @@ layout: default
 - Plugin `update` does not install newly added dependencies; call it out in the notes when a release adds one.
 - `raw.githubusercontent.com` caches up to 5 minutes; a marketplace FAIL right after merge may just need a retry.
 - The npm publish is stage-only by design: until step 8, `release-verify` reports npm FAIL.
+- The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. `bump-version.ts` does not touch it: raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.
