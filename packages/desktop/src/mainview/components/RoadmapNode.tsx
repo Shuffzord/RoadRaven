@@ -185,7 +185,9 @@ function readCardLive(
 	typeChip: string | null;
 } {
 	const live = nodeId ? s.nodeIndex.get(nodeId)?.status : undefined;
-	const status = live ?? propStatus;
+	// A custom status has no token family yet; the card falls back to the
+	// not-started colours (STATUS_TOKEN_MAP lookup below).
+	const status = (live ?? propStatus) as NodeStatus;
 	return {
 		status,
 		pluginGlyph: pluginIdOf(s, nodeId),

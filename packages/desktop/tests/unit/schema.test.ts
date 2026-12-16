@@ -327,13 +327,17 @@ describe("Schema validation — negative cases", () => {
 		expect(result.success).toBe(false);
 	});
 
+	// A node alone accepts any status string; the roadmap checks it against
+	// its statusConfig (status categories, st-core).
 	it("rejects node with invalid status", () => {
-		const node = {
-			id: crypto.randomUUID(),
+		const schema = {
+			version: "1.0",
 			title: "Test",
-			status: "invalid-status",
+			nodes: [
+				{ id: crypto.randomUUID(), title: "Test", status: "invalid-status" },
+			],
 		};
-		const result = RoadmapNodeSchema.safeParse(node);
+		const result = RoadmapSchemaSchema.safeParse(schema);
 		expect(result.success).toBe(false);
 	});
 

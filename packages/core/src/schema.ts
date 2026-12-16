@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { isKnownStatus, STATUS_CATEGORIES } from "./statusCategory.ts";
 
 /**
- * Valid node status values.
- * Used for both schema validation and TypeScript union type.
+ * The four built-in status ids. A node's status is no longer limited to these
+ * (see RoadmapSchemaSchema); kept for code that still works with the four.
  */
 export const NodeStatusSchema = z.enum([
 	"not-started",
@@ -11,14 +12,38 @@ export const NodeStatusSchema = z.enum([
 	"blocked",
 ]);
 
+export const StatusCategorySchema = z.enum(STATUS_CATEGORIES);
+
 /**
- * Status configuration entry — user-defined label + optional color.
+ * Status configuration entry — user-defined label, optional color, and the
+ * category the app reasons with. Optional here so every file written before
+ * categories still loads (categoryOf reads a missing one as built-in or open).
  */
 export const StatusConfigSchema = z.object({
 	id: z.string(),
 	label: z.string(),
 	color: z.string().optional(),
+	category: StatusCategorySchema.optional(),
 });
+
+/**
+ * Write-side check for a NEW statusConfig (createRoadmap, the app's editors):
+ * every id other than the four built-in ones must name its category.
+ */
+export const NewStatusConfigSchema = z
+	.array(StatusConfigSchema)
+	.superRefine((entries, ctx) => {
+		entries.forEach((entry, i) => {
+			// isKnownStatus with no config = one of the four built-in ids.
+			if (entry.category === undefined && !isKnownStatus({}, entry.id)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [i, "category"],
+					message: `Status "${entry.id}" needs a category: one of ${STATUS_CATEGORIES.join(", ")}`,
+				});
+			}
+		});
+	});
 
 /**
  * Type configuration entry — user-defined node type label.
@@ -67,7 +92,9 @@ export const NodeIdSchema = z
 export const RoadmapNodeSchema = z.object({
 	id: NodeIdSchema,
 	title: z.string().min(1),
-	status: NodeStatusSchema,
+	// Any id of the roadmap's statuses: RoadmapSchemaSchema checks it, since a
+	// node alone cannot see the roadmap's statusConfig.
+	status: z.string(),
 	type: z.string().optional(),
 	notes: z.string().optional(),
 	createdAt: z.string().datetime().optional(),
@@ -82,24 +109,44 @@ export const RoadmapNodeSchema = z.object({
 	$ref: z.string().optional(),
 });
 
+type NodeWithStatus = { status: string; children?: NodeWithStatus[] };
+
 /**
  * Top-level roadmap schema — the shape of a `.roadmap.json` file.
  */
-export const RoadmapSchemaSchema = z.object({
-	version: z.string(),
-	title: z.string(),
-	// Persisted document mutation counter. Files written before v0.7 may omit it;
-	// the desktop store keeps its agent optimistic-lock token separately.
-	revision: z.number().int().min(1).optional(),
-	// Deprecated (v0.8.3 Phase 4, A3): per-file theme overrides never shipped —
-	// `statusConfig[].color` is the per-status colour, themes are user files.
-	// Kept as an opaque optional key so a file written with one still parses
-	// and round-trips; nothing reads it.
-	themeConfig: z.unknown().optional(),
-	statusConfig: z.array(StatusConfigSchema).optional(),
-	typeConfig: z.array(TypeConfigSchema).optional(),
-	nodes: z.array(RoadmapNodeSchema),
-});
+export const RoadmapSchemaSchema = z
+	.object({
+		version: z.string(),
+		title: z.string(),
+		// Persisted document mutation counter. Files written before v0.7 may omit it;
+		// the desktop store keeps its agent optimistic-lock token separately.
+		revision: z.number().int().min(1).optional(),
+		// Deprecated (v0.8.3 Phase 4, A3): per-file theme overrides never shipped —
+		// `statusConfig[].color` is the per-status colour, themes are user files.
+		// Kept as an opaque optional key so a file written with one still parses
+		// and round-trips; nothing reads it.
+		themeConfig: z.unknown().optional(),
+		statusConfig: z.array(StatusConfigSchema).optional(),
+		typeConfig: z.array(TypeConfigSchema).optional(),
+		nodes: z.array(RoadmapNodeSchema),
+	})
+	.superRefine((doc, ctx) => {
+		const check = (node: NodeWithStatus, path: (string | number)[]) => {
+			if (!isKnownStatus(doc, node.status)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [...path, "status"],
+					message: `Status "${node.status}" of node ${path.join(".")} is not in this roadmap's statusConfig`,
+				});
+			}
+			node.children?.forEach((child, i) => {
+				check(child, [...path, "children", i]);
+			});
+		};
+		doc.nodes.forEach((node, i) => {
+			check(node, ["nodes", i]);
+		});
+	});
 
 // Inferred TypeScript types from Zod schemas
 export type RoadmapNode = z.infer<typeof RoadmapNodeSchema>;

@@ -184,7 +184,9 @@ const OutlineRow = memo(function OutlineRow({
 	const status = useRoadmapStore(
 		(s) => s.nodeIndex.get(node.id)?.status ?? node.status,
 	);
-	const dotToken = STATUS_TOKEN_MAP[status]?.color ?? FALLBACK_DOT_TOKEN;
+	const dotToken =
+		STATUS_TOKEN_MAP[status as keyof typeof STATUS_TOKEN_MAP]?.color ??
+		FALLBACK_DOT_TOKEN;
 	const rowRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
