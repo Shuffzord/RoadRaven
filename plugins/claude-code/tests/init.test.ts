@@ -26,6 +26,8 @@ describe("resolveClaudeMdPath", () => {
 });
 
 describe("CLAUDE_MD_SNIPPET", () => {
+	const flatSnippet = () => CLAUDE_MD_SNIPPET.replace(/\s+/g, " ");
+
 	it("tells agents to read the roadmap with omitNotes: true and hideCompleted: true", () => {
 		expect(CLAUDE_MD_SNIPPET).toContain(
 			"`getRoadmap` with `omitNotes: true` and `hideCompleted: true`",
@@ -36,12 +38,37 @@ describe("CLAUDE_MD_SNIPPET", () => {
 		expect(CLAUDE_MD_SNIPPET).toContain("Done means done");
 		expect(CLAUDE_MD_SNIPPET).toContain("`RoadRaven node: <id>`");
 		expect(CLAUDE_MD_SNIPPET).toContain("`RoadRaven node: none (<reason>)`");
-		expect(CLAUDE_MD_SNIPPET).toContain(
-			'`findNodes` with\n  `status: "in-progress"`',
+		expect(flatSnippet()).toContain(
+			"`findNodes` with `status` set to the ids of the active and waiting statuses",
 		);
-		for (const status of ["in-progress", "completed", "blocked"]) {
-			expect(CLAUDE_MD_SNIPPET).toContain(`| \`${status}\` |`);
+	});
+
+	it("reads the statuses once and writes the lifecycle in categories", () => {
+		const text = flatSnippet();
+		expect(text).toContain("`getStatusConfig` once and use its ids");
+		expect(text).not.toContain("| `in-progress` |");
+		for (const cell of [
+			"| active (`building`) |",
+			"| active (`review` if the roadmap has it) |",
+			"| done (`completed`) |",
+			"| waiting (`blocked`) |",
+		]) {
+			expect(text).toContain(cell);
 		}
+	});
+
+	it("still reads for a roadmap with the older four statuses", () => {
+		expect(flatSnippet()).toContain("`in-progress` as its active status");
+	});
+
+	it("an agent finishes at review or active; only the sender or the human sets done", () => {
+		const text = flatSnippet();
+		expect(text).toContain(
+			"An agent given a node sets it `review` when the roadmap has it, otherwise leaves it active",
+		);
+		expect(text).toContain(
+			"only whoever sent the brief, or the human, sets a done status",
+		);
 	});
 
 	it("names no single project's file and no stage key", () => {

@@ -21,24 +21,29 @@ the app holds it in memory and its next save wins.
 - Before multi-step work, call \`getRoadmap\` with \`omitNotes: true\` and \`hideCompleted: true\`
   and find the node for the task (\`getNode\` reads its notes). If none exists, create
   one with \`createNode\` under the right parent.
+- Call \`getStatusConfig\` once and use its ids. Each status has a category: open,
+  active, waiting or done. The table names the category with the default id; a
+  roadmap with the older four statuses has \`in-progress\` as its active status.
 - Set the status with \`updateNodeStatus\` at each event below, not at the end:
 
 | Event | Status |
 |---|---|
-| Work starts, or is sent back for a fix round | \`in-progress\` |
-| Pull request open | \`in-progress\` |
-| Verified and, where the project uses pull requests, merged | \`completed\` |
-| Needs a decision (the question is the last note) | \`blocked\` |
+| Work starts, or is sent back for a fix round | active (\`building\`) |
+| An agent hands its work back | active (\`review\` if the roadmap has it) |
+| Pull request open | stays active |
+| Verified and, where the project uses pull requests, merged | done (\`completed\`) |
+| Needs a decision (the question is the last note) | waiting (\`blocked\`) |
 
-- Done means done: waiting for a human never keeps a node \`in-progress\`. Only when a
+- Done means done: waiting for a human never keeps a node active. Only when a
   human must look, click, confirm or decide, add a \`uat\` child with Steps and Expected
-  and set it \`in-progress\` when the work is \`completed\`; only the human closes it.
+  and set it active when the work is done; only the human closes it.
 - Every brief for another agent starts with \`RoadRaven node: <id>\`, or
-  \`RoadRaven node: none (<reason>)\`. An agent given a node leaves it \`in-progress\`;
-  whoever sent the brief verifies and completes it.
+  \`RoadRaven node: none (<reason>)\`. An agent given a node sets it \`review\` when the
+  roadmap has it, otherwise leaves it active; only whoever sent the brief, or the
+  human, sets a done status.
 - At session start and after a context summary, before other work: \`findNodes\` with
-  \`status: "in-progress"\`, check each node against its branch, its pull request and the
-  agents running, correct the roadmap, then resume.
+  \`status\` set to the ids of the active and waiting statuses, check each node against
+  its branch, its pull request and the agents running, correct the roadmap, then resume.
 - Record discovered sub-tasks as child nodes. Put decisions and findings in the
   node's notes with \`updateNodeNotes\` and \`mode: "append"\`.
 - If a tool returns \`app_not_running\`, tell the user to start RoadRaven, keep working

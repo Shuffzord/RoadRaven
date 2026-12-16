@@ -51,22 +51,23 @@ ask the human once, and if that does not help keep the plan in markdown as
 - **Siblings are what can run in parallel.** Phases that can run at the same
   time share one stage node; a node that must wait for another says
   `After: <id>` in its notes.
-- **A stage is `in-progress` while its phases run** and `completed` in the
-  call that completes its last phase; the goal is `in-progress` from the
-  first brief until you close it (step 5).
+- **A stage is active while its phases run** and done in the call that
+  completes its last phase; the goal is active from the first brief until
+  you close it (step 5).
 - **The goal node's notes are an overview** for an agent with no earlier
   context: what is being built, why, the decisions, where things are.
 - Put the goal node where the human says, or under the open document's top
   node (`getRoadmap({ omitNotes: true, hideCompleted: true })` shows the tree,
   `getRoadmap({ rootId, depth })` one phase; `getNode()` one node's notes; `findNodes({ titleContains })` finds by name).
-- Call `getTypeConfig()` and `getStatusConfig()` first. Use a `type` id only
-  if the document defines it, except `uat`, which the app and the pane know
-  without it; otherwise leave `type` out. Statuses are always `not-started`,
-  `in-progress`, `completed` or `blocked`.
+- Call `getTypeConfig()` first, and `getStatusConfig()` once and use its ids.
+  Use a `type` id only if the document defines it, except `uat`, which the
+  app and the pane know without it; otherwise leave `type` out. A status is
+  named below by its category (open, active, waiting, done), default id in
+  brackets; a roadmap with the older four has `in-progress` as its active status.
 - Create nodes with `createNode({ parentId, title, type, status, notes })`
   and keep every returned id; the phase ids go into the briefs.
 - **A `uat` child only when a human must look, click, confirm or decide:**
-  `type: "uat"` under the phase, `not-started`, with **Steps** and
+  `type: "uat"` under the phase, open, with **Steps** and
   **Expected** lists in the notes. A change no user can see gets none.
 - Numbers (check results, counts) go in metadata, evidence and decisions in
   notes, the branch, pull request and verified commit in `git`.
@@ -79,22 +80,21 @@ ask the human once, and if that does not help keep the plan in markdown as
 
 | When | Phase status | What you do |
 |---|---|---|
-| Brief sent | `in-progress` | Fill [references/brief-template.md](references/brief-template.md), one sub-agent per phase. Write `git: { branch }` on the phase, in its `updateNodes()` item or already in `createNode()`; if the project is not a git repository, leave `git` out. |
-| Agent reports | `in-progress` | Re-run the project's checks yourself and read the diff. Confirm only the briefed files changed. |
-| Sent back (fix round) | stays `in-progress` | Brief the same phase node again, saying `Fix round <n>`, with a precise ask; the agent reopens its task node. Patching it yourself hides the defect from the agent and from the record. |
-| Pull request open | `in-progress` | Write `git: { pr, head }`. |
-| Verified and, where the project uses pull requests, merged | `completed` | Check results in metadata; set the `uat` child, if any, `in-progress`, which notifies the human. If they want commits, one per phase. |
-| Needs a decision | `blocked` | The question, as the last note. |
+| Brief sent | active (`building`) | Fill [references/brief-template.md](references/brief-template.md), one sub-agent per phase. Write `git: { branch }` on the phase, in its `updateNodes()` item or already in `createNode()`; if the project is not a git repository, leave `git` out. |
+| Agent reports | active (`review` if the roadmap has it) | Re-run the project's checks yourself and read the diff. Confirm only the briefed files changed. |
+| Sent back (fix round) | stays active | Brief the same phase node again, saying `Fix round <n>`, with a precise ask; the agent reopens its task node. Patching it yourself hides the defect from the agent and from the record. |
+| Pull request open | stays active | Write `git: { pr, head }`. |
+| Verified and, where the project uses pull requests, merged | done (`completed`) | Only you or the human set a done status. Set the phase and its task nodes done, check results in metadata; set the `uat` child, if any, active, which notifies the human. If they want commits, one per phase. |
+| Needs a decision | waiting (`blocked`) | The question, as the last note. |
 
-- **Done means done.** `in-progress` means someone works on it now; waiting
-  for a human never keeps a phase there: their acceptance is the `uat` child.
+- **Done means done.** Active means someone works on it now; waiting for a
+  human never keeps a phase there: their acceptance is the `uat` child.
 - **Every brief starts with `RoadRaven node: <id>`,** or
   `RoadRaven node: none (<reason>)` for an agent without one, also when the
   human will paste it into another session. A reviewer gets
   `none (review of <id>)`; you append its verdict to that phase's notes.
-- **Never set a `uat` node `completed` or `blocked` yourself.** Back as
-  `blocked`: read the note, set the phase `in-progress` and send it back as a
-  fix round, re-verify, set the `uat` node `in-progress` again.
+- **Never set a `uat` node done or waiting yourself.** Back waiting: read the
+  note, send the phase back as a fix round, re-verify, set the `uat` active.
 
 ## Rules that save retries
 
@@ -113,8 +113,8 @@ ask the human once, and if that does not help keep the plan in markdown as
   when the answer changes scope, product behaviour or something irreversible.
 - **After an interruption, a context summary or in a new session on a plan,**
   right after `getOpenFile()`: `getRoadmap({ rootId, depth })` with the
-  goal's id and `depth` 3, not the whole roadmap. Check each `in-progress` or
-  `blocked` node against its branch, pull request and your running agents. A
+  goal's id and `depth` 3, not the whole roadmap. Check each active or
+  waiting node against its branch, pull request and your running agents. A
   task node none of them holds and not updated for 20 minutes (`updatedAt`)
   has stopped: send its phase back as a fix round. Fix the roadmap, then
   resume; never assume work landed because a report said so.

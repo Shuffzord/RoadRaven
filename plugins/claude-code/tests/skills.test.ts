@@ -251,11 +251,9 @@ describe("proof-run fixes", () => {
 	});
 
 	it("F2: says when the goal and the stage nodes change status", () => {
+		expect(orchestrate()).toContain("A stage is active while its phases run");
 		expect(orchestrate()).toContain(
-			"A stage is `in-progress` while its phases run",
-		);
-		expect(orchestrate()).toContain(
-			"the goal is `in-progress` from the first brief until you close it",
+			"the goal is active from the first brief until you close it",
 		);
 	});
 
@@ -267,9 +265,7 @@ describe("proof-run fixes", () => {
 	});
 
 	it("F4: a send-back leaves the phase status as it is", () => {
-		expect(orchestrate()).toContain(
-			"| Sent back (fix round) | stays `in-progress` |",
-		);
+		expect(orchestrate()).toContain("| Sent back (fix round) | stays active |");
 	});
 
 	it("F5: an agent finishes in one updateNodes call, with a fallback", () => {
@@ -310,5 +306,50 @@ describe("proof-run fixes", () => {
 		expect(flat("orchestrate", "references/brief-template.md")).toContain(
 			"fixes no bug",
 		);
+	});
+});
+
+// Statuses per roadmap (st-skills): the lifecycle is written in categories,
+// with the default set's ids as the example and the older four still read.
+describe("status categories", () => {
+	const flat = (skill: string) =>
+		read(join(SKILLS_DIR, skill, "SKILL.md")).replace(/\s+/g, " ");
+
+	it.each(
+		EXPECTED_SKILLS,
+	)("%s reads the statuses once and uses their ids", (skill) => {
+		const text = flat(skill);
+		expect(text).not.toContain("Statuses are always");
+		expect(text).toContain("`getStatusConfig()` once and use its ids");
+	});
+
+	it.each(
+		EXPECTED_SKILLS,
+	)("%s still reads for a roadmap with the older four", (skill) => {
+		expect(flat(skill)).toContain("`in-progress` as its active status");
+	});
+
+	it("orchestrate writes the phase lifecycle in categories with default ids", () => {
+		const text = flat("orchestrate");
+		for (const row of [
+			"| Brief sent | active (`building`) |",
+			"| Agent reports | active (`review` if the roadmap has it) |",
+			"| Verified and, where the project uses pull requests, merged | done (`completed`) |",
+			"| Needs a decision | waiting (`blocked`) |",
+		]) {
+			expect(text).toContain(row);
+		}
+		expect(text).toContain("Only you or the human set a done status.");
+	});
+
+	it("work-node finishes at review, or leaves the node active, and never sets done for a phase", () => {
+		const text = flat("work-node");
+		expect(text).toContain(
+			"`review` when the checks pass and the roadmap has it; otherwise no `status` (it stays active)",
+		);
+		expect(text).toContain(
+			"Only the orchestrator or the human sets a done status",
+		);
+		expect(text).not.toContain('status: "completed"');
 	});
 });

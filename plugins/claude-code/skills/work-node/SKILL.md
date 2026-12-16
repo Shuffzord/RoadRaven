@@ -20,28 +20,28 @@ the app is back.
 
 - **`RoadRaven node: <id>` in your brief** names your node, usually a phase:
   confirm it with `getNode({ nodeId })`, check `getTypeConfig()`, then create
-  your task under it with
-  `createNode({ parentId, title, status: "in-progress", notes })`. Add
-  `type` only if the document defines a fitting id such as `task`. Keep the
-  returned id.
+  your task under it in an active status with
+  `createNode({ parentId, title, status, notes })`. Add `type` only if the
+  document defines a fitting id such as `task`. Keep the returned id.
 - **`RoadRaven node: none (<reason>)`** means you write to no node:
   checkpoints go to the worklog your brief names, or into your report.
 - **Fix round** (the brief sends back work already reported on that node):
   create no second task node. Reopen the task node of the earlier round
-  (`getNode({ nodeId })` on the phase lists it): set it `in-progress`, append
+  (`getNode({ nodeId })` on the phase lists it): set it active, append
   `## Round <n>` to the task node's notes and checkpoint there.
-- **Given a node to work on directly:** set it with
-  `updateNodeStatus({ nodeId, status: "in-progress" })`.
+- **Given a node to work on directly:** set it active with `updateNodeStatus()`.
 - **Asked to pick the next task yourself:** use
-  `findNodes({ status: "not-started" })` (add `parentId` to stay inside one
+  `findNodes({ status })` with the open status (add `parentId` to stay inside one
   branch), tell the human which node you picked, then set it in progress.
   A node with `priority: "next"` in its metadata (set from the pane) goes
   first; once started, clear it with
   `updateNodeMetadata({ nodeId, patch: { priority: null } })`.
 
 Start the notes with a two-line summary of the task and a `## Checkpoints`
-heading. Statuses are always one of `not-started`, `in-progress`,
-`completed`, `blocked`; `getStatusConfig()` only shows their display labels.
+heading. Call `getStatusConfig()` once and use its ids. Each status has a
+category: open (`not-started`), active (`building`, `review`), waiting
+(`blocked`) or done (`completed`), default ids in brackets; a roadmap with
+the older four statuses has `in-progress` as its active status.
 
 ## 3. Checkpoint as you go
 
@@ -94,16 +94,16 @@ touch, each with a last note and `notesMode: "append"`. If it answers
 `version_mismatch`, use `updateNodeNotes()` with `mode: "append"` and
 `updateNodeStatus()` for each node instead.
 
-- **A task node you created:** `status: "completed"` when the checks pass.
-- **A phase node you were given:** no `status` (it stays `in-progress`); its
-  note links the report. The orchestrator completes it after its own run of
-  the checks.
-- **A node you work on for the human, with no orchestrator:** `completed` when
-  the checks pass and, where the project uses pull requests, the change is
-  merged. Then set its `uat` child, if it has one, `in-progress`; the human
-  closes that one.
-- **You had to stop**, on any of these: `blocked`, with what you need as the
-  last note.
+- **A task node you created, and a phase node you were given:** `review`
+  when the checks pass and the roadmap has it; otherwise no `status` (it
+  stays active). The phase's note links the report. Only the orchestrator or
+  the human sets a done status, after their own run of the checks.
+- **A node you work on for the human, with no orchestrator:** done
+  (`completed`) when the checks pass and, where the project uses pull
+  requests, the change is merged. Then set its `uat` child, if it has one,
+  active; the human closes that one.
+- **You had to stop**, on any of these: waiting (`blocked`), with what you
+  need as the last note.
 
 Whoever gave you the work re-runs the checks before accepting it, so report
 what you actually saw.
