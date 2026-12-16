@@ -26,6 +26,7 @@ import {
 	drawSent,
 	drawUatTitle,
 	drawUnowned,
+	drawWaitingTitle,
 	hasMoreNotes,
 	isBusy,
 	notReady,
@@ -44,7 +45,7 @@ import {
 	goneToast,
 	inTree,
 	isInScope,
-	isNotStarted,
+	isOpen,
 	itemNote,
 	keptAgents,
 	mergeOwners,
@@ -85,10 +86,12 @@ import {
 	isFixingUat,
 	isReadyUat,
 	isUat,
+	isWaitingNode,
 	notesById,
 	parseReply,
 	type RawNode,
 	roadmapTitle,
+	type StatusEntry,
 	shownKind,
 	uatQueries,
 	withNotes,
@@ -192,20 +195,25 @@ async function callRR(
 // Claude Code's tool-result limit. A server older than 0.9.2 drops hideCompleted and answers as before.
 const LEAN = { omitNotes: true, hideCompleted: true };
 
+// The roadmap's own statuses come with the tree; a file without them has the four built-in ones.
 async function freshRead($: EngineInterface) {
 	const { revision, schema = {} } = await callRR($, "getRoadmap", LEAN);
+	const statuses = (schema.statusConfig ?? []) as StatusEntry[];
 	return {
 		revision: revision as number,
-		nodes: flatten((schema.nodes ?? []) as RawNode[]),
+		nodes: flatten((schema.nodes ?? []) as RawNode[], statuses),
+		statuses,
 	};
 }
 
+type Plan<T> = (nodes: HudNode[], statuses: StatusEntry[]) => T;
+
 async function batchOnce<T extends { updates: Update[] }>(
 	$: EngineInterface,
-	plan: (nodes: HudNode[]) => T,
+	plan: Plan<T>,
 ) {
-	const { revision, nodes } = await freshRead($);
-	const p = plan(nodes);
+	const { revision, nodes, statuses } = await freshRead($);
+	const p = plan(nodes, statuses);
 	if (p.updates.length > 0)
 		await callRR($, "updateNodes", {
 			updates: p.updates,
@@ -217,7 +225,7 @@ async function batchOnce<T extends { updates: Update[] }>(
 // One atomic updateNodes built from a fresh read; a stale revision re-reads and rebuilds it once.
 async function batch<T extends { updates: Update[] }>(
 	$: EngineInterface,
-	plan: (nodes: HudNode[]) => T,
+	plan: Plan<T>,
 ) {
 	try {
 		return await batchOnce($, plan);
@@ -419,10 +427,14 @@ async function pruneOwners($: EngineInterface, nodes: HudNode[]) {
 	await saveAttribution($);
 }
 
-type Schema = { nodes?: RawNode[]; title?: unknown };
+type Schema = {
+	nodes?: RawNode[];
+	title?: unknown;
+	statusConfig?: StatusEntry[];
+};
 
 async function applySnapshot($: EngineInterface, schema: Schema, key: string) {
-	const lean = flatten(schema.nodes ?? []);
+	const lean = flatten(schema.nodes ?? [], schema.statusConfig ?? []);
 	const nodes = withNotes(lean, await uatNotesFor($, lean, key));
 	await update($, snapshot, () => ({
 		title: roadmapTitle(schema.nodes ?? [], schema.title),
@@ -430,10 +442,7 @@ async function applySnapshot($: EngineInterface, schema: Schema, key: string) {
 	}));
 	await update($, seenRevision, () => key);
 	await pruneOwners($, nodes);
-	await announceUat(
-		$,
-		nodes.filter((n) => isUat(n) && n.status === "in-progress"),
-	);
+	await announceUat($, nodes.filter(isReadyUat));
 	const { working, awaiting } = workCounts(nodes);
 	$.ui.status(
 		`RR ${working} active · ${awaiting} awaiting · ${nodes.filter(isReadyUat).length} UAT`,
@@ -859,17 +868,14 @@ async function reportPartial(
 	const missing = plan.items.filter((n) => left[n.id]).map((n) => q(n.title));
 	await tell(
 		$,
-		`${reviewedText(plan.items.length, lines)}\nThe UAT note(s) of ${missing.join(", ")} could not be appended (${errText(err)}); the user may send them again.`,
+		`${reviewedText(plan, lines)}\nThe UAT note(s) of ${missing.join(", ")} could not be appended (${errText(err)}); the user may send them again.`,
 	);
 }
 
 async function finishSend($: EngineInterface, plan: SendPlan, lines: string[]) {
 	const text = await read($, note);
 	const userNote = text ? `\nUser note: ${text}` : "";
-	const isAwake = await wake(
-		$,
-		`${reviewedText(plan.items.length, lines)}${userNote}`,
-	);
+	const isAwake = await wake($, `${reviewedText(plan, lines)}${userNote}`);
 	await update($, sent, () => ({
 		count: plan.items.length,
 		at: Date.now(),
@@ -885,7 +891,9 @@ async function writeStatuses(
 	marked: HudNode[],
 	chosen: Record<string, Decision>,
 ) {
-	const plan = await batch($, (nodes) => sendPlan(marked, chosen, nodes));
+	const plan = await batch($, (nodes, statuses) =>
+		sendPlan(marked, chosen, nodes, statuses),
+	);
 	const reasons = await read($, itemNotes);
 	const why = Object.fromEntries(
 		plan.items.map((n) => [n.id, itemNote(reasons, n.id)]),
@@ -1012,7 +1020,7 @@ async function claimStart($: EngineInterface, id: string) {
 
 async function runIfStillNew($: EngineInterface, n: HudNode) {
 	const { nodes } = await freshRead($);
-	if (!isNotStarted(nodes, n.id)) return $.ui.toast(goneToast(n));
+	if (!isOpen(nodes, n.id)) return $.ui.toast(goneToast(n));
 	await runNode($, n);
 }
 
@@ -1267,7 +1275,7 @@ function drawUat(
 	d: Data,
 	uat: HudNode[],
 	fixing: HudNode[],
-	waiting: number,
+	notYet: number,
 ) {
 	const { Box } = v.els;
 	return (
@@ -1276,10 +1284,38 @@ function drawUat(
 			{uat.length === 0 && quiet(v, "nothing waiting for acceptance")}
 			{uat.map((n) => drawUatItem($, v, d, n))}
 			{fixing.map((n) => drawFixing(v, n))}
-			{notReady(v, waiting)}
+			{notReady(v, notYet)}
 			{uat.length > 0 && drawUatSend($, v, d, uat)}
 			{drawSent(v, d.lastSent)}
 		</Box>
+	);
+}
+
+function drawWaitingRow($: EngineInterface, v: View, n: HudNode) {
+	const { Box } = v.els;
+	return (
+		<Box key={n.id}>
+			<Box flexGrow={1}>{drawWaitingTitle(v, n)}</Box>
+			{drawGoTo($, v, n)}
+		</Box>
+	);
+}
+
+// The user's inbox: nodes in a waiting status, plus the UAT items ready below. Drawn only while a
+// node waits, so a roadmap with none looks as before.
+function drawWaiting(
+	$: EngineInterface,
+	v: View,
+	waiting: HudNode[],
+	ready: number,
+) {
+	if (waiting.length === 0) return null;
+	return (
+		<v.els.Box flexDirection="column">
+			{pill(v, "WAITING FOR YOU", waiting.length + ready)}
+			{waiting.map((n) => drawWaitingRow($, v, n))}
+			{ready > 0 && quiet(v, `+ ${ready} UAT check(s) below`)}
+		</v.els.Box>
 	);
 }
 
@@ -1411,10 +1447,8 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 	const nodes = d.snap.nodes;
 	const { active, working, awaiting } = workCounts(nodes);
 	const uat = nodes.filter(isReadyUat);
-	const waiting = nodes.filter(
-		(n) => isUat(n) && n.status === "not-started",
-	).length;
-	const backlog = nodes.filter((n) => n.status === "not-started" && !isUat(n));
+	const notYet = nodes.filter((n) => isUat(n) && n.category === "open").length;
+	const backlog = nodes.filter((n) => n.category === "open" && !isUat(n));
 	const linked = new Set(Object.values(d.owner));
 	const unlinked = Object.values(d.who).filter(
 		(a) => !a.isDone && !linked.has(a.id),
@@ -1434,7 +1468,8 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 				d,
 			)}
 			{drawActive($, v, d, active, unlinked)}
-			{drawUat($, v, d, uat, nodes.filter(isFixingUat), waiting)}
+			{drawWaiting($, v, nodes.filter(isWaitingNode), uat.length)}
+			{drawUat($, v, d, uat, nodes.filter(isFixingUat), notYet)}
 			{drawBacklog($, v, d, backlog)}
 		</v.els.Box>
 	);

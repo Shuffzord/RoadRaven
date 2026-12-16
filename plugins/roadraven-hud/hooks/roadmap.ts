@@ -1,4 +1,48 @@
-import type { HudConnKind, HudNode } from "../types";
+import type { HudCategory, HudConnKind, HudNode } from "../types";
+
+// --- statuses: the roadmap's own, each in one of four fixed categories ---------------------------
+// A copy of core's rule (packages/core/src/statusCategory.ts): the mod is installed on its own and
+// cannot import core, so status.test.ts pins this copy to core's constants.
+
+export const STATUS_CATEGORIES = [
+	"open",
+	"active",
+	"waiting",
+	"done",
+] as const satisfies readonly HudCategory[];
+
+// A statusConfig entry as getRoadmap sends it; an app from before categories sends none.
+export type StatusEntry = { id: string; category?: string };
+
+// The status of each category in a roadmap without statusConfig.
+const BUILT_IN_FOR: Record<HudCategory, string> = {
+	open: "not-started",
+	active: "in-progress",
+	waiting: "blocked",
+	done: "completed",
+};
+const BUILT_IN = new Map(
+	STATUS_CATEGORIES.map((c) => [BUILT_IN_FOR[c], c] as const),
+);
+const isCategory = (c: unknown): c is HudCategory =>
+	STATUS_CATEGORIES.includes(c as HudCategory);
+
+// A status's category: its entry's own, else the built-in one of the four ids, else open.
+export function categoryOf(
+	statuses: readonly StatusEntry[],
+	id: string,
+): HudCategory {
+	const own = statuses.find((e) => e.id === id)?.category;
+	return isCategory(own) ? own : (BUILT_IN.get(id) ?? "open");
+}
+
+// The status a write uses for a category: the roadmap's first entry in it, else the built-in one.
+export const defaultStatusFor = (
+	statuses: readonly StatusEntry[],
+	category: HudCategory,
+) =>
+	statuses.find((e) => categoryOf(statuses, e.id) === category)?.id ??
+	BUILT_IN_FOR[category];
 
 export type RawNode = {
 	id: string;
@@ -30,10 +74,12 @@ export function lastFailure(notes = "") {
 }
 
 export const isUat = (n: { type?: string }) => n.type?.toLowerCase() === "uat";
-// Ready to test: in-progress. A blocked one failed and is the agent's to fix; it comes back in-progress.
-export const isReadyUat = (n: HudNode) =>
-	isUat(n) && n.status === "in-progress";
-export const isFixingUat = (n: HudNode) => isUat(n) && n.status === "blocked";
+// Ready to test: in an active status. A waiting one failed and is the agent's to fix; it comes back active.
+export const isReadyUat = (n: HudNode) => isUat(n) && n.category === "active";
+export const isFixingUat = (n: HudNode) => isUat(n) && n.category === "waiting";
+// Waiting for the user: a node in a waiting status that is not UAT (a failed UAT is the agent's).
+export const isWaitingNode = (n: HudNode) =>
+	!isUat(n) && n.category === "waiting";
 
 // --- why RoadRaven can't be reached, in plain words ---------------------------------------------
 
@@ -103,44 +149,54 @@ export function since(startedAt: number, now = Date.now()): string {
 	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-const openChildren = (n: RawNode) =>
-	(n.children ?? []).filter((c) => c.status !== "completed");
+const openChildren = (n: RawNode, statuses: readonly StatusEntry[]) =>
+	(n.children ?? []).filter((c) => categoryOf(statuses, c.status) !== "done");
 
-// How many ready (in-progress) UAT checks a node waits on, when they are all its open children.
-export function awaitingUat(n: RawNode): number | undefined {
+// How many ready (active) UAT checks a node waits on, when they are all its open children.
+export function awaitingUat(
+	n: RawNode,
+	statuses: readonly StatusEntry[] = [],
+): number | undefined {
 	if (isUat(n)) return undefined;
-	const open = openChildren(n);
-	const ready = open.filter((c) => isUat(c) && c.status === "in-progress");
+	const open = openChildren(n, statuses);
+	const ready = open.filter(
+		(c) => isUat(c) && categoryOf(statuses, c.status) === "active",
+	);
 	return open.length > 0 && ready.length === open.length
 		? ready.length
 		: undefined;
 }
 
-// In-progress non-UAT nodes, and how many of them only wait on UAT.
+// Non-UAT nodes in an active status, and how many of them only wait on UAT.
 export function workCounts(nodes: HudNode[]) {
-	const active = nodes.filter((n) => n.status === "in-progress" && !isUat(n));
+	const active = nodes.filter((n) => n.category === "active" && !isUat(n));
 	const awaiting = active.filter((n) => n.awaitingUat).length;
 	return { active, working: active.length - awaiting, awaiting };
 }
 
-function toHudNode(n: RawNode, depth: number): HudNode {
+function toHudNode(
+	n: RawNode,
+	statuses: readonly StatusEntry[],
+	depth: number,
+): HudNode {
 	const priority = n.metadata?.priority;
 	const children = n.children ?? [];
+	const isDone = (c: RawNode) => categoryOf(statuses, c.status) === "done";
 	return {
 		id: n.id,
 		title: clean(n.title),
 		status: n.status,
+		category: categoryOf(statuses, n.status),
 		depth,
 		type: n.type,
 		notes: n.notes ? cleanNotes(n.notes) : undefined,
 		priority: typeof priority === "string" ? priority : undefined,
-		awaitingUat: awaitingUat(n),
-		done: children.filter((c) => c.status === "completed").length,
+		awaitingUat: awaitingUat(n, statuses),
+		done: children.filter(isDone).length,
 		total: children.length,
 	};
 }
 
-// The tree in reading order, each node with its depth.
 // The pane's title: the root node's title when the roadmap has a single root
 // (what the user sees and renames on the canvas), else the document's own title.
 export function roadmapTitle(nodes: RawNode[], docTitle: unknown): string {
@@ -149,10 +205,15 @@ export function roadmapTitle(nodes: RawNode[], docTitle: unknown): string {
 	return clean(String(docTitle ?? ""));
 }
 
-export function flatten(list: RawNode[], depth = 0): HudNode[] {
+// The tree in reading order, each node with its depth and its status's category.
+export function flatten(
+	list: RawNode[],
+	statuses: readonly StatusEntry[] = [],
+	depth = 0,
+): HudNode[] {
 	return list.flatMap((n) => [
-		toHudNode(n, depth),
-		...flatten(n.children ?? [], depth + 1),
+		toHudNode(n, statuses, depth),
+		...flatten(n.children ?? [], statuses, depth + 1),
 	]);
 }
 

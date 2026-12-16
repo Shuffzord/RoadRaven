@@ -16,8 +16,8 @@ The HUD runs inside Claude Code and talks only to the RoadRaven desktop app on y
 
 | Tool | When |
 |---|---|
-| `getRoadmap` (with `omitNotes` and `hideCompleted`) | every few seconds while RoadRaven is running (30 s while it is unreachable), before Send, Run and Next, and after a RoadRaven tool call while RoadRaven answers with this project's roadmap |
-| `findNodes` (`type: "uat"`, one `status` at a time) | when the roadmap changes, to show the notes of the in-progress and blocked UAT items |
+| `getRoadmap` (with `omitNotes` and `hideCompleted`) | every few seconds while RoadRaven is running (30 s while it is unreachable), before Send, Run and Next, and after a RoadRaven tool call while RoadRaven answers with this project's roadmap. Its answer carries the roadmap's statuses, which the pane reads too |
+| `findNodes` (`type: "uat"`, one `status` at a time) | when the roadmap changes, to show the notes of the ready and failed UAT items |
 | `getNode` | when you first press Run on a node, to show its notes in the confirmation; when an agent's brief names a node the last poll didn't have, to check it exists |
 | `updateNodes` | when you press Send (UAT statuses) or Next (sets `metadata.priority`) |
 | `updateNodeNotes` | when you press Send with an item note (appends it to that node) |
@@ -30,7 +30,7 @@ The HUD runs inside Claude Code and talks only to the RoadRaven desktop app on y
 **Prompts it submits.** Only when you press Send, one prompt (`$.prompt.submit`) to the session, in this form:
 
 ```text
-[RoadRaven pane] The user reviewed 2 UAT item(s); statuses are already written to the roadmap (pass → completed, fail → blocked).
+[RoadRaven pane] The user reviewed 2 UAT item(s); statuses are already written to the roadmap (pass → <done status>, fail → <waiting status>).
 - PASS: "<node title>" (<node id>) — <your note, if any>
 - FAIL: "<node title>" (<node id>) — <your failure note>
 User note: <your batch note, if any>
@@ -67,15 +67,20 @@ Each of these runs its own part after `next(e)` (`tool.call` notes the action be
 | Already on the plugin | `claude plugin install roadraven-hud@roadraven`; later `claude plugin update roadraven-hud@roadraven` |
 | MCP only (Setup Wizard, no plugin) | Add the marketplace as above, then `/plugin install roadraven-hud@roadraven` |
 
+## Statuses
+
+A roadmap defines its own statuses, and each one belongs to one of four categories: `open`, `active`, `waiting`, `done`. The pane asks only for the category, so a roadmap with statuses of its own (such as `building` and `review`) fills the same sections. A roadmap without its own statuses has the four built-in ones: `not-started` (open), `in-progress` (active), `blocked` (waiting), `completed` (done). A status that names no category (from an app older than categories) reads as its built-in one, or `open`.
+
 ## Sections
 
 | Section | Shows | Actions |
 | --- | --- | --- |
-| Active work | In-progress nodes with the agent on each: name, model, effort, elapsed time, current action, tokens when done; a progress bar of done/total children for a node that has children | none |
+| Active work | Nodes in an `active` status, not UAT, with the agent on each: name, model, effort, elapsed time, current action, tokens when done; a progress bar of done/total children for a node that has children | none |
+| Waiting for you | Only while a node waits: nodes in a `waiting` status (not UAT), with their status; the count adds the UAT items ready below | **Show in app** |
 | UAT | Nodes with type `uat` that are ready | Pass / Fail per item, a note on each marked item, optional batch note, then "Send N decision(s) to orchestrator" |
-| Backlog | `not-started` nodes (`[show]` / `[hide]`) | **Run**: asks first (Start agent / Cancel), then a one-off sub-agent on the node, orchestrator told. **Next**: sets `metadata.priority = "next"`, taken first by the orchestrate and work-node skills |
+| Backlog | Nodes in an `open` status (`[show]` / `[hide]`) | **Run**: asks first (Start agent / Cancel), then a one-off sub-agent on the node, orchestrator told. **Next**: sets `metadata.priority = "next"`, taken first by the orchestrate and work-node skills |
 
-UAT decisions: Pass sets `completed`, Fail sets `blocked`. Item notes are
+UAT decisions: Pass sets the roadmap's first `done` status, Fail its first `waiting` status (`completed` and `blocked` with the built-in four). Item notes are
 appended to the node (`**UAT passed** (date): note` or `**UAT failed** (date): note`) and the session gets one summary.
 
 ## Node marker
@@ -129,15 +134,15 @@ When a sub-agent's run ends while it owns a node (from its brief's marker or its
 
 ## UAT convention
 
-Agents create acceptance checks as nodes with `type: "uat"`. Status is the
-readiness rule:
+Agents create acceptance checks as nodes with `type: "uat"`. The category of
+its status is the readiness rule (the built-in status in brackets):
 
-| Node status | Meaning in the HUD |
+| Category | Meaning in the HUD |
 | --- | --- |
-| `not-started` | Not ready, hidden |
-| `in-progress` | Ready, shown for you to pass or fail |
-| `completed` | Passed |
-| `blocked` | Failed, latest reason shown in the pane |
+| `open` (`not-started`) | Not ready, hidden |
+| `active` (`in-progress`) | Ready, shown for you to pass or fail |
+| `done` (`completed`) | Passed |
+| `waiting` (`blocked`) | Failed, latest reason shown in the pane |
 
 ## Theme
 

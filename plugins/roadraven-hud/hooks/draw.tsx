@@ -281,6 +281,18 @@ export function drawFixing(v: View, n: HudNode) {
 	);
 }
 
+// A node that waits on the user, with the status it waits in.
+export function drawWaitingTitle({ els, P }: View, n: HudNode) {
+	const { Text } = els;
+	return (
+		<Text wrap="truncate-end">
+			<Text color={P.blocked}>{"  ◼ "}</Text>
+			<Text color={P.primary}>{n.title}</Text>
+			<Text color={P.tertiary}> · {clean(n.status)}</Text>
+		</Text>
+	);
+}
+
 export const hasMoreNotes = (notes: string) =>
 	notes.includes("\n") || notes.length > NOTES_LONG;
 

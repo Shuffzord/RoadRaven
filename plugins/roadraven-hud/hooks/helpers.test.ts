@@ -1,5 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
+import type { HudNode } from "../types";
+
 import { BAR_CELLS, barGlyphs, eased, progressText } from "./bar";
 import {
 	DIGEST_ROWS,
@@ -23,6 +25,7 @@ import {
 } from "./raven-mark";
 import {
 	awaitingUat,
+	categoryOf,
 	clean,
 	cleanNotes,
 	codeOf,
@@ -143,6 +146,7 @@ test("only in-progress UAT nodes are ready: blocked waits for a fix", () => {
 		id: "u",
 		title: "U",
 		status,
+		category: categoryOf([], status),
 		depth: 0,
 		type: "UAT",
 	});
@@ -440,6 +444,7 @@ const node = (id: string, title: string, status: string) => ({
 	id,
 	title,
 	status,
+	category: categoryOf([], status),
 	depth: 1,
 });
 const digestOf = (more: Partial<Parameters<typeof digestNote>[0]> = {}) =>
@@ -602,4 +607,92 @@ test("untouchedNote names the agent and each node, quotes them as data, and caps
 	);
 	expect(text).toContain(`- … and ${25 - DIGEST_ROWS} more`);
 	expect(text.length).toBeLessThan(2000);
+});
+
+// --- statuses per roadmap (D-1): categories, not ids ------------------------------------------
+
+const STATUSES = [
+	{ id: "todo", label: "To do", category: "open" },
+	{ id: "doing", label: "Doing", category: "active" },
+	{ id: "stuck", label: "Stuck", category: "waiting" },
+	{ id: "shipped", label: "Shipped", category: "done" },
+];
+
+test("flatten gives each node its category and counts done children by category", () => {
+	const [a, b, c] = flatten(
+		[
+			{
+				id: "a",
+				title: "A",
+				status: "doing",
+				children: [
+					{ id: "b", title: "B", status: "shipped" },
+					{ id: "c", title: "C", status: "todo" },
+				],
+			},
+		],
+		STATUSES,
+	);
+	expect(a).toMatchObject({ category: "active", done: 1, total: 2 });
+	expect(b?.category).toBe("done");
+	expect(c?.category).toBe("open");
+});
+
+test("awaitingUat counts ready UAT by category: active UAT, every other open child done", () => {
+	expect(
+		awaitingUat(
+			{
+				id: "p",
+				title: "P",
+				status: "doing",
+				children: [
+					{ id: "t", title: "T", status: "shipped" },
+					{ id: "u", title: "U", status: "doing", type: "uat" },
+				],
+			},
+			STATUSES,
+		),
+	).toBe(1);
+});
+
+const inCategory = (id: string, status: string, category: string) => ({
+	id,
+	title: id,
+	status,
+	category,
+	depth: 1,
+});
+
+test("untouchedNodes leaves out done and waiting nodes by category", () => {
+	const nodes = [
+		inCategory("n1", "shipped", "done"),
+		inCategory("n2", "stuck", "waiting"),
+		inCategory("n3", "doing", "active"),
+		inCategory("n4", "todo", "open"),
+	] as HudNode[];
+	const owners = { n1: "z1", n2: "z1", n3: "z1", n4: "z1" };
+	expect(untouchedNodes("z1", owners, nodes, []).map((n) => n.id)).toEqual([
+		"n3",
+		"n4",
+	]);
+});
+
+test("the digest lists owned nodes active first, then waiting, then open, by category", () => {
+	const note = digestNote({
+		source: "compact",
+		file: "/work/plan.roadraven.json",
+		nodes: [
+			inCategory("n1", "todo", "open"),
+			inCategory("n2", "stuck", "waiting"),
+			inCategory("n3", "doing", "active"),
+		] as HudNode[],
+		owners: { n1: "z1", n2: "z1", n3: "z1" },
+		agents: [{ id: "z1", label: "worker", isRunning: true }],
+	});
+	const rows = note.split("\n").filter((l) => /^- n\d/.test(l));
+	expect(rows).toEqual([
+		'- n3 "n3": doing',
+		'- n2 "n2": stuck',
+		'- n1 "n1": todo',
+	]);
 });

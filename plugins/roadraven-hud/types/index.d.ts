@@ -11,16 +11,20 @@ export type HudAgent = {
 	noNode?: string;
 };
 
+// A status's category (D-1): the pane asks this, never the status id.
+export type HudCategory = "open" | "active" | "waiting" | "done";
+
 export type HudNode = {
 	id: string;
 	title: string;
 	status: string;
+	category: HudCategory;
 	depth: number;
 	type?: string;
 	notes?: string;
 	priority?: string;
 	awaitingUat?: number;
-	// Direct children, and how many of them are completed.
+	// Direct children, and how many of them are in a done status.
 	done?: number;
 	total?: number;
 };

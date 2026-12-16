@@ -2037,3 +2037,133 @@ test("elsewhere: with another project's roadmap open, an untouched node adds no 
 	expect(r.calls.length).toBe(before);
 	expect(r.session.appended()).toEqual([]);
 });
+
+// --- statuses per roadmap (D-1): the pane asks a status's category, never its id ---------------
+
+// A roadmap with its own statuses: none of these ids is one the pane's code names.
+const custom = {
+	revision: 1,
+	filePath: "/work/plan.roadraven.json",
+	schema: {
+		statusConfig: [
+			{ id: "todo", label: "To do", category: "open" },
+			{ id: "doing", label: "Doing", category: "active" },
+			{ id: "check", label: "Check", category: "active" },
+			{ id: "stuck", label: "Stuck", category: "waiting" },
+			{ id: "shipped", label: "Shipped", category: "done" },
+		],
+		nodes: [
+			{
+				id: "root",
+				title: "Root",
+				status: "todo",
+				children: [
+					{
+						id: "c1",
+						title: "Build API",
+						status: "doing",
+						children: [
+							{ id: "c2", title: "Schema", status: "shipped" },
+							{ id: "c3", title: "Handlers", status: "check" },
+						],
+					},
+					{ id: "c4", title: "Needs a key", status: "stuck" },
+					{ id: "c5", title: "Write docs", status: "todo" },
+					{ id: "cu1", title: "API answers", status: "check", type: "uat" },
+					{
+						id: "cu2",
+						title: "Docs read well",
+						status: "stuck",
+						type: "uat",
+						notes: "**UAT failed** (2026-12-01): typo",
+					},
+					{ id: "cu3", title: "Not built", status: "todo", type: "uat" },
+				],
+			},
+		],
+	},
+};
+const answerCustom: Answer = (c) => answerRR(c, custom);
+
+test("custom statuses: active work, ready UAT, backlog and done are read by category", async ($, on) => {
+	const r = rig(on, { current: answerCustom });
+	const ui = await markAndSend($, []);
+	expect(
+		await ui.find({ text: /2 active · 0 awaiting UAT · 1 UAT · 2 backlog/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: /Build API/ })).toBeDefined();
+	expect(await ui.find({ text: /Handlers/ })).toBeDefined();
+	expect(await ui.find({ key: "pass-cu1" })).toBeDefined();
+	expect(await ui.find({ key: "pass-cu3" })).toBeUndefined();
+	expect(await ui.find({ text: /1 not ready yet/ })).toBeDefined();
+	expect(
+		await ui.find({ text: /Docs read well · failed, waiting for a fix/ }),
+	).toBeDefined();
+	expect(await ui.find({ key: barKey("c1") })).toMatchObject({
+		props: { props: { done: 1, total: 2 } },
+	});
+	expect(r.statuses).toContain("RR 2 active · 0 awaiting · 1 UAT");
+});
+
+test("custom statuses: Pass writes the roadmap's first done status, Fail its first waiting status", async ($, on) => {
+	const r = rig(on, { current: answerCustom });
+	const ui = await markAndSend($, ["pass-cu1"]);
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)).toEqual([
+		[{ nodeId: "cu1", status: "shipped", metadata: { uat: "pass" } }],
+	]);
+	expect(r.prompts[0]).toContain("(pass → shipped, fail → stuck)");
+
+	await ui.press({ key: "fail-cu1" });
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)[1]).toEqual([
+		{ nodeId: "cu1", status: "stuck", metadata: { uat: "fail" } },
+	]);
+});
+
+test("Waiting for you: waiting nodes plus ready UAT, shown only while a node waits", async ($, on) => {
+	rig(on, { current: answerCustom });
+	const ui = await markAndSend($, []);
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeDefined();
+	expect(await ui.find({ text: /Needs a key/ })).toBeDefined();
+	expect(await ui.find({ text: /\+ 1 UAT check\(s\) below/ })).toBeDefined();
+	// A failed UAT item is the agent's to fix, not the user's: it stays out of the section.
+	expect(await ui.find({ key: "goto-cu2" })).toBeUndefined();
+});
+
+test("the four built-in statuses, as the app sends them: no Waiting for you without a waiting node", async ($, on) => {
+	const legacy = {
+		...roadmap,
+		schema: {
+			...roadmap.schema,
+			statusConfig: [
+				{ id: "not-started", label: "Not Started" },
+				{ id: "in-progress", label: "In Progress" },
+				{ id: "completed", label: "Completed" },
+				{ id: "blocked", label: "Blocked" },
+			],
+		},
+	};
+	const r = rig(on, { current: (c) => answerRR(c, legacy) });
+	const ui = await markAndSend($, ["pass-u1", "fail-u5"]);
+	expect(
+		await ui.find({ text: /1 active · 1 awaiting UAT · 2 UAT · 1 backlog/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeUndefined();
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)).toEqual([
+		[
+			{ nodeId: "u5", status: "blocked", metadata: { uat: "fail" } },
+			{ nodeId: "u1", status: "completed", metadata: { uat: "pass" } },
+		],
+	]);
+	expect(r.prompts[0]).toContain("(pass → completed, fail → blocked)");
+});
+
+test("Waiting for you on the four built-in statuses: a blocked node that is not UAT", async ($, on) => {
+	const blocked = withStatus("n1", "blocked");
+	rig(on, { current: (c) => answerRR(c, blocked) });
+	const ui = await markAndSend($, []);
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeDefined();
+	expect(await ui.find({ key: "goto-n1" })).toBeDefined();
+});

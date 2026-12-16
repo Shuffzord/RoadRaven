@@ -1,7 +1,15 @@
 // The pane's pure helpers: what to write, what to say, with no `$` and no state.
 import type { AgentInfo, TurnUsage } from "claude-code";
-import type { HudAgent, HudNode } from "../types";
-import { CONN, clean, codeOf, connKind, isReadyUat } from "./roadmap";
+import type { HudAgent, HudCategory, HudNode } from "../types";
+import {
+	CONN,
+	clean,
+	codeOf,
+	connKind,
+	defaultStatusFor,
+	isReadyUat,
+	type StatusEntry,
+} from "./roadmap";
 
 const AGENTS_KEPT = 50;
 
@@ -11,14 +19,14 @@ export const CHOICE = {
 	pass: {
 		label: " ✓ Pass ",
 		ink: "completed",
-		status: "completed",
+		category: "done",
 		word: "passed",
 		placeholder: "Note (optional, appended to the node's notes)",
 	},
 	fail: {
 		label: " ✗ Fail ",
 		ink: "blocked",
-		status: "blocked",
+		category: "waiting",
 		word: "failed",
 		placeholder: "What failed? (appended to the node's notes)",
 	},
@@ -57,8 +65,9 @@ export type Update = {
 	metadata?: Record<string, unknown>;
 };
 
-export const isNotStarted = (nodes: HudNode[], id: string) =>
-	nodes.some((n) => n.id === id && n.status === "not-started");
+// Still in the backlog: in an open status.
+export const isOpen = (nodes: HudNode[], id: string) =>
+	nodes.some((n) => n.id === id && n.category === "open");
 
 // The brief line that names an agent's node: `RoadRaven node: <id>`, or `RoadRaven node: none (<reason>)`.
 export const NODE_MARKER = "RoadRaven node:";
@@ -154,8 +163,8 @@ const DIGEST_AFTER: Record<string, string> = {
 	compact: "a context compaction",
 	resume: "a session resume",
 };
-// Listed first, in this order; any other status after them.
-const STATUS_RANK = ["in-progress", "blocked", "not-started"];
+// Listed first, in this order; done after them.
+const CATEGORY_RANK: readonly HudCategory[] = ["active", "waiting", "open"];
 const AGENT_ENDED: ReadonlySet<string> = new Set([
 	"completed",
 	"failed",
@@ -184,17 +193,17 @@ const idText = (s: string) => (NODE_ID.test(s) ? s : q(s));
 const clipped = (s: string) =>
 	q(s.length > DIGEST_TEXT ? `${s.slice(0, DIGEST_TEXT - 1)}…` : s);
 const nodeText = (n: HudNode) => `${idText(n.id)} ${clipped(n.title)}`;
-const rankOf = (status: string) => {
-	const i = STATUS_RANK.indexOf(status);
-	return i === -1 ? STATUS_RANK.length : i;
+const rankOf = (category: HudCategory) => {
+	const i = CATEGORY_RANK.indexOf(category);
+	return i === -1 ? CATEGORY_RANK.length : i;
 };
 
-// The nodes in the tree an agent of this session owns, in-progress first, then tree order.
+// The nodes in the tree an agent of this session owns, active first, then tree order.
 const ownedNodes = (d: Digest) => {
 	const mine = new Set(d.agents.map((a) => a.id));
 	return d.nodes
 		.filter((n) => mine.has(d.owners[n.id] ?? ""))
-		.sort((a, b) => rankOf(a.status) - rankOf(b.status));
+		.sort((a, b) => rankOf(a.category) - rankOf(b.category));
 };
 
 // Each owner's first node in tree order.
@@ -255,7 +264,7 @@ export function digestNote(d: Digest) {
 
 // --- an agent that finishes without touching its node (H4) ------------------------------------
 
-const CLOSED: ReadonlySet<string> = new Set(["completed", "blocked"]);
+const CLOSED: ReadonlySet<HudCategory> = new Set(["done", "waiting"]);
 const NODE_WRITE = /__(updateNodeStatus|updateNodeNotes)$/;
 
 // The nodes a RoadRaven call writes a status or notes to: updateNodeStatus, updateNodeNotes, and each
@@ -283,7 +292,7 @@ export const untouchedNodes = (
 	nodes.filter(
 		(n) =>
 			owners[n.id] === agentId &&
-			!CLOSED.has(n.status) &&
+			!CLOSED.has(n.category) &&
 			!wrote.includes(n.id),
 	);
 
@@ -370,6 +379,8 @@ export type SendPlan = {
 	updates: Update[];
 	items: HudNode[];
 	skipped: HudNode[];
+	// The status each decision writes: the roadmap's default done and waiting status.
+	ids: Record<Decision, string>;
 };
 
 // What was marked on screen and is still ready in the fresh read gets written; the rest is skipped.
@@ -377,21 +388,27 @@ export function sendPlan(
 	marked: HudNode[],
 	chosen: Record<string, Decision>,
 	nodes: HudNode[],
+	statuses: readonly StatusEntry[],
 ): SendPlan {
 	const ready = new Set(nodes.filter(isReadyUat).map((n) => n.id));
 	const items = marked.filter((n) => ready.has(n.id));
+	const ids = {
+		pass: defaultStatusFor(statuses, CHOICE.pass.category),
+		fail: defaultStatusFor(statuses, CHOICE.fail.category),
+	};
 	return {
 		items,
 		skipped: marked.filter((n) => !ready.has(n.id)),
+		ids,
 		updates: items.map((n) => {
 			const d = chosen[n.id] ?? "pass";
-			return { nodeId: n.id, status: CHOICE[d].status, metadata: { uat: d } };
+			return { nodeId: n.id, status: ids[d], metadata: { uat: d } };
 		}),
 	};
 }
 
-export const reviewedText = (count: number, lines: string[]) =>
-	`The user reviewed ${count} UAT item(s); statuses are already written to the roadmap (pass → completed, fail → blocked).\n${lines.join("\n")}`;
+export const reviewedText = (plan: SendPlan, lines: string[]) =>
+	`The user reviewed ${plan.items.length} UAT item(s); statuses are already written to the roadmap (pass → ${idText(plan.ids.pass)}, fail → ${idText(plan.ids.fail)}).\n${lines.join("\n")}`;
 
 export const skippedToast = (plan: SendPlan) =>
 	plan.skipped.length
@@ -410,7 +427,7 @@ export const goneToast = (n: HudNode) =>
 	`RoadRaven · ${n.title} is no longer not-started; nothing done`;
 
 export const nextPlan = (nodes: HudNode[], id: string) => ({
-	updates: isNotStarted(nodes, id)
+	updates: isOpen(nodes, id)
 		? [{ nodeId: id, metadata: { priority: "next" } }]
 		: [],
 });
