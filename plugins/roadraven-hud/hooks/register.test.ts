@@ -781,7 +781,7 @@ test("Next on a node that has started writes nothing and says so", async ($, on)
 	await ui.press({ key: "next-root" });
 	expect(r.writes("updateNodes")).toEqual([]);
 	expect(r.toasts).toContain(
-		"RoadRaven · Root is no longer not-started; nothing done",
+		"RoadRaven · Root is no longer open; nothing done",
 	);
 });
 
@@ -810,7 +810,7 @@ test("Run on a node that has started since the confirm starts nothing", async ($
 	await ui.press({ key: "run-start-root" });
 	expect(spawns).toEqual([]);
 	expect(r.toasts).toContain(
-		"RoadRaven · Root is no longer not-started; nothing done",
+		"RoadRaven · Root is no longer open; nothing done",
 	);
 });
 

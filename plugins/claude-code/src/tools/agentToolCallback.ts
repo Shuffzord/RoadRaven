@@ -347,13 +347,18 @@ function perStatusClient(
 	};
 }
 
-// findNodes: an app from before `branch` / `hasPr` would ignore the filter
-// and answer every node.
-const gitFilterUsed: NewOption = (params) => {
+// findNodes: an app from before `branch` / `hasPr` / `category` would ignore
+// the filter and answer every node.
+const newFilterUsed: NewOption = (params) => {
 	const option = ["branch", "hasPr"].find((key) => params[key] !== undefined);
-	return option
-		? { option, without: 'filter with metaKey "branch" instead' }
-		: undefined;
+	if (option)
+		return { option, without: 'filter with metaKey "branch" instead' };
+	return params.category === undefined
+		? undefined
+		: {
+				option: "category",
+				without: "filter by status ids instead (getStatusConfig lists them)",
+			};
 };
 
 // findNodes: each match comes back without its subtree, so a status query that
@@ -367,7 +372,7 @@ export function findNodesCallback(wsClient: WsClientLike) {
 		if (!statuses && status !== undefined) forwarded.status = status;
 		const client = sentToAppThatKnows(
 			wsClient,
-			gitFilterUsed,
+			newFilterUsed,
 			statuses ? perStatusClient(wsClient, statuses) : wsClient,
 		);
 		return agentToolCallback("findNodes", client, (r) => {

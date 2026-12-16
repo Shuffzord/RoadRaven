@@ -41,8 +41,10 @@ Noticed, left alone
 ## Phase 2 — <name> — not-started
 ```
 
-- The last word of every heading is its status, one of `not-started`,
-  `in-progress`, `completed`, `blocked`. Change it in place.
+- The last word of every heading is its status: a status id, or the name of
+  its category (open, active, waiting, done), which the RoadRaven tools map to
+  the roadmap's default status of that category when the plan moves in. Change
+  it in place.
 - The table under a phase stands in for node metadata; text under a heading
   stands in for node notes.
 - Only the orchestrator edits `plan.md`. Each sub-agent appends to its own

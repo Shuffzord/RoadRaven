@@ -1041,7 +1041,7 @@ async function markNext($: EngineInterface, n: HudNode) {
 	if (updates.length === 0) return $.ui.toast(goneToast(n));
 	await tell(
 		$,
-		`The user asks to prioritise node ${q(n.title)} (${n.id}) next. Its metadata now has priority: "next"; pick it up before other not-started work.`,
+		`The user asks to prioritise node ${q(n.title)} (${n.id}) next. Its metadata now has priority: "next"; pick it up before other open work (status in the open category).`,
 	);
 	$.ui.toast(`RoadRaven · ${n.title} marked next`);
 }

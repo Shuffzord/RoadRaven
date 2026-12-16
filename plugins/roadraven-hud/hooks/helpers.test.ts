@@ -4,6 +4,7 @@ import type { HudNode } from "../types";
 
 import { BAR_CELLS, barGlyphs, eased, progressText } from "./bar";
 import {
+	brief,
 	DIGEST_ROWS,
 	digestNote,
 	isInScope,
@@ -30,6 +31,7 @@ import {
 	cleanNotes,
 	codeOf,
 	connKind,
+	defaultStatusFor,
 	describeAction,
 	flatten,
 	isReadyUat,
@@ -695,4 +697,18 @@ test("the digest lists owned nodes active first, then waiting, then open, by cat
 		'- n2 "n2": stuck',
 		'- n1 "n1": todo',
 	]);
+});
+
+test("the Run brief names status categories, which end in the legacy four as before", () => {
+	const text = brief({ id: "n1", title: "Wire auth", status: "not-started" });
+	expect(text).toContain('updateNodeStatus with status "active"');
+	expect(text).toContain('updateNodeStatus "done" (or "waiting"');
+	for (const id of ["in-progress", "completed", "blocked"]) {
+		expect(text).not.toContain(id);
+	}
+	expect(
+		(["active", "done", "waiting"] as const).map((c) =>
+			defaultStatusFor([], c),
+		),
+	).toEqual(["in-progress", "completed", "blocked"]);
 });

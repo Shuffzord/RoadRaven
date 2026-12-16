@@ -1,8 +1,9 @@
 // st-mcp: the plugin's tool schemas and the app's Bun gate take any status
 // string (the open roadmap decides), findNodes takes a category, and
 // hideCompleted stubs nodes by the done category.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { validateToolInput } from "../../../packages/desktop/src/bun/agentToolSchemas";
+import { findNodesCallback } from "../src/tools/agentToolCallback";
 import {
 	CreateNodeInputSchema,
 	FindNodesInputSchema,
@@ -119,5 +120,22 @@ describe("hideCompleted uses the done category", () => {
 			childCount: 1,
 		});
 		expect(out.schema.nodes[1]).toEqual(tree.schema.nodes[1]);
+	});
+});
+
+describe("findNodes by category on an app older than this change", () => {
+	it("sends nothing and says to filter by status ids", async () => {
+		const client = {
+			request: vi.fn(
+				async (method: string, _params: Record<string, unknown>) =>
+					method === "getOpenFile" ? { filePath: null } : { nodes: [] },
+			),
+		};
+		const out = await findNodesCallback(client)({ category: "done" });
+		expect(out.content[0].text).toContain(
+			"Error (version_mismatch): findNodes with category needs app >= 0.9.3",
+		);
+		expect(out.content[0].text).toContain("filter by status ids instead");
+		expect(client.request.mock.calls.map(([m]) => m)).toEqual(["getOpenFile"]);
 	});
 });
