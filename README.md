@@ -9,7 +9,9 @@ work happens. The plan that watches itself.
 [![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue.svg)](#install)
 [![MCP server on npm](https://img.shields.io/npm/v/%40roadraven%2Fmcp?label=%40roadraven%2Fmcp)](https://www.npmjs.com/package/@roadraven/mcp)
 
-<img width="1920" height="1080" alt="RoadRaven: agent work as a tree, with live status on every node" src="https://github.com/user-attachments/assets/7a5ee9e9-33b1-4bab-9dad-f680a36fdc21" />
+**[Watch it run in your browser](https://shuffzord.github.io/RoadRaven/demo/)**: a scripted agent run on the real canvas, nothing to install.
+
+[![A scripted run: an agent turns "Rewrite Windows in Rust" into a tree, sub-agents work it, and every card changes status live](screenshots/demo.gif)](https://shuffzord.github.io/RoadRaven/demo/)
 
 With five sub-agents running, you can't tell which phase is stuck, which
 waits for you, or what is left. The answer is spread across terminals, CI and
