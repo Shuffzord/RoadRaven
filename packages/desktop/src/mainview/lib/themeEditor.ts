@@ -9,8 +9,8 @@ import { type Finding, lintTheme } from "../../../../../shared/contrast";
 import {
 	CONTRAST_PAIRS,
 	type ContrastPair,
-	STATUS_IDS,
-	type StatusId,
+	TOKEN_STATUS_IDS,
+	type TokenStatusId,
 } from "../../../../../shared/themeContract";
 import {
 	COLOR_VALUE_PATTERN,
@@ -71,17 +71,20 @@ const REQUIRED_LABELS: Record<string, string> = {
 	border: "Border",
 	"border-focus": "Focus border",
 	accent: "Accent",
-	"status-not-started": "Not started",
-	"status-in-progress": "In progress",
-	"status-completed": "Completed",
-	"status-blocked": "Blocked",
+	"status-not-started": "Open (Not started)",
+	"status-in-progress": "Active (In progress)",
+	"status-completed": "Done (Completed)",
+	"status-blocked": "Waiting (Blocked)",
 };
 
-const STATUS_LABEL: Record<StatusId, string> = {
-	"not-started": "Not started",
-	"in-progress": "In progress",
-	completed: "Completed",
-	blocked: "Blocked",
+// The four families are the category colours: a roadmap status without its
+// own family paints with its category's (st-theme). Review has its own.
+const STATUS_LABEL: Record<TokenStatusId, string> = {
+	"not-started": "Open",
+	"in-progress": "Active",
+	completed: "Done",
+	blocked: "Waiting",
+	review: "Review",
 };
 
 const SHAPE_LABEL: Record<ShapeKey, string> = {
@@ -119,7 +122,7 @@ const statusGroup = (
 ): FieldGroup => ({
 	id,
 	label,
-	fields: STATUS_IDS.map((s) =>
+	fields: TOKEN_STATUS_IDS.map((s) =>
 		colour(`status-${s}-${suffix}`, `${STATUS_LABEL[s]} ${part}`),
 	),
 });
@@ -172,6 +175,11 @@ export const ADVANCED_GROUPS: FieldGroup[] = [
 			colour("dot-grid", "Dot grid"),
 			colour("line-connector", "Connector"),
 		],
+	},
+	{
+		id: "status-ink",
+		label: "Status — review",
+		fields: [colour("status-review", "Review status")],
 	},
 	statusGroup("status-card", "Status — card stripe", "card", "stripe"),
 	statusGroup("status-fg", "Status — badge text", "fg", "badge text"),

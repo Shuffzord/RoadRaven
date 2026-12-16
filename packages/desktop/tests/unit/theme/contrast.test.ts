@@ -18,6 +18,7 @@ import {
 	STATUS_TOKENS,
 	TEXT_NODE_TOKEN,
 	THEME_TOKENS,
+	TOKEN_STATUS_IDS,
 } from "../../../../../shared/themeContract";
 
 describe("parseColor", () => {
@@ -153,12 +154,12 @@ describe("lintTheme", () => {
 // filled from the required ones before measuring, so the linter scores what
 // the cascade paints when a theme leaves them unset.
 describe("derived tokens", () => {
-	it("covers exactly the node ink, the four card inks and the four badge inks", () => {
+	it("covers exactly the node ink and every status family's card and badge inks", () => {
 		expect(Object.keys(DERIVED_TOKENS).sort()).toEqual(
 			[
 				TEXT_NODE_TOKEN,
-				...STATUS_IDS.map((s) => STATUS_TOKENS[s].card),
-				...STATUS_IDS.map((s) => STATUS_TOKENS[s].fg),
+				...TOKEN_STATUS_IDS.map((s) => STATUS_TOKENS[s].card),
+				...TOKEN_STATUS_IDS.map((s) => STATUS_TOKENS[s].fg),
 			].sort(),
 		);
 	});

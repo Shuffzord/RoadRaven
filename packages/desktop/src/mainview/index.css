@@ -148,12 +148,13 @@
 	transform: rotate(45deg);
 }
 
-/* In Progress cards carry visual weight: 6% larger around their centre, a
+/* Active cards (every status in the active category: In Progress,
+   Building, Review...) carry visual weight: 6% larger around their centre, a
    border and ring in the status ink, and a soft status-tinted drop shadow.
    The shadow goes through --node-shadow because the card's inline style owns
    box-shadow (RoadmapNode.tsx). Canvas widens sibling separation to 1.1 so
    scaled siblings never touch; the 100px depth slot has room for the growth. */
-.node[data-status="in-progress"] {
+.node[data-status-category="active"] {
 	transform: scale(1.06);
 	transform-origin: center;
 	border-color: var(--node-stripe-color);

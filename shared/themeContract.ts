@@ -20,6 +20,8 @@
  *   measuring, so a theme is scored on what the cascade paints.
  */
 
+import type { StatusCategory } from "../packages/core/src/statusCategory.ts";
+
 /** Node-card ink: title, rename input and card body (RoadmapNode.tsx). */
 export const TEXT_NODE_TOKEN = "--rv-text-node";
 
@@ -32,6 +34,28 @@ export const STATUS_IDS = [
 export type StatusId = (typeof STATUS_IDS)[number];
 
 /**
+ * Statuses with a token family of their own beyond the four. `review` of the
+ * default set (D-2) shares the `active` category with `building`, which reads
+ * the in-progress family; its own family keeps the two apart. Every token of
+ * it is optional: a theme that leaves it unset gets it derived
+ * (themeSchema.ts), so no theme file written before it becomes invalid.
+ */
+export const EXTRA_STATUS_IDS = ["review"] as const;
+export const TOKEN_STATUS_IDS = [...STATUS_IDS, ...EXTRA_STATUS_IDS] as const;
+export type TokenStatusId = (typeof TOKEN_STATUS_IDS)[number];
+
+/**
+ * The token family a category paints with when a status has none of its own
+ * (st-theme): the four built-in families are the category colours.
+ */
+export const CATEGORY_TOKEN_STATUS: Record<StatusCategory, StatusId> = {
+	open: "not-started",
+	active: "in-progress",
+	waiting: "blocked",
+	done: "completed",
+};
+
+/**
  * Per-status token names, one ink per surface family. `ink` is the general
  * status ink — chrome, menus, dialogs, pills, toasts: everything that is not
  * the card or the badge fill — and the safe default. `card` is the ink on
@@ -40,10 +64,10 @@ export type StatusId = (typeof STATUS_IDS)[number];
  * `card`, then `ink`; `bg` is the badge fill itself.
  */
 export const STATUS_TOKENS: Record<
-	StatusId,
+	TokenStatusId,
 	{ ink: string; card: string; fg: string; bg: string }
 > = Object.fromEntries(
-	STATUS_IDS.map((s) => [
+	TOKEN_STATUS_IDS.map((s) => [
 		s,
 		{
 			ink: `--rv-status-${s}`,
@@ -52,7 +76,10 @@ export const STATUS_TOKENS: Record<
 			bg: `--rv-status-${s}-bg`,
 		},
 	]),
-) as Record<StatusId, { ink: string; card: string; fg: string; bg: string }>;
+) as Record<
+	TokenStatusId,
+	{ ink: string; card: string; fg: string; bg: string }
+>;
 
 export type ThemeToken =
 	| { name: string; kind: "color"; tier: "required" | "optional" }
@@ -134,6 +161,12 @@ export const THEME_TOKENS: readonly ThemeToken[] = [
 		optional(STATUS_TOKENS[s].fg),
 		optional(STATUS_TOKENS[s].bg),
 	]),
+	...EXTRA_STATUS_IDS.flatMap((s) => [
+		optional(STATUS_TOKENS[s].ink),
+		optional(STATUS_TOKENS[s].card),
+		optional(STATUS_TOKENS[s].fg),
+		optional(STATUS_TOKENS[s].bg),
+	]),
 	// Live event pulse and search highlight rings
 	optional("--rv-pulse"),
 	optional("--rv-search"),
@@ -163,7 +196,7 @@ export const DERIVED_TOKENS: Record<
 > = {
 	[TEXT_NODE_TOKEN]: (t) => t["--rv-text-primary"],
 	...Object.fromEntries(
-		STATUS_IDS.flatMap((s) => [
+		TOKEN_STATUS_IDS.flatMap((s) => [
 			[
 				STATUS_TOKENS[s].card,
 				(t: Record<string, string>) => t[STATUS_TOKENS[s].ink],
@@ -182,7 +215,7 @@ export const DERIVED_TOKENS: Record<
 const TEXT = 4.5;
 const NON_TEXT = 3;
 
-const statusPairs: ContrastPair[] = STATUS_IDS.flatMap((s) => [
+const statusPairs: ContrastPair[] = TOKEN_STATUS_IDS.flatMap((s) => [
 	{
 		id: `badge-${s}`,
 		label: `${s} badge text and dot on its fill over the card`,
@@ -190,7 +223,7 @@ const statusPairs: ContrastPair[] = STATUS_IDS.flatMap((s) => [
 		surface: ["--rv-bg-node", STATUS_TOKENS[s].bg],
 		min: TEXT,
 		tier: "required",
-		evidence: "packages/desktop/src/mainview/components/RoadmapNode.tsx:367",
+		evidence: "packages/desktop/src/mainview/components/RoadmapNode.tsx:436",
 	},
 	{
 		id: `stripe-${s}`,
@@ -208,7 +241,7 @@ const statusPairs: ContrastPair[] = STATUS_IDS.flatMap((s) => [
 		surface: ["--rv-bg-surface"],
 		min: NON_TEXT,
 		tier: "required",
-		evidence: "packages/desktop/src/mainview/components/Outline.tsx:187",
+		evidence: "packages/desktop/src/mainview/components/Outline.tsx:244",
 	},
 ]);
 
@@ -487,7 +520,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
 	...statusChromePairs,
 	// The status ribbon (v0.8.4 Phase 1): the stripe's numbers, its own id so
 	// the rendered sampler's evidence points at the ribbon element.
-	...STATUS_IDS.map(
+	...TOKEN_STATUS_IDS.map(
 		(s): ContrastPair => ({
 			id: `ribbon-${s}`,
 			label: `${s} status ribbon vs card`,
@@ -495,7 +528,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
 			surface: ["--rv-bg-node"],
 			min: NON_TEXT,
 			tier: "required",
-			evidence: "packages/desktop/src/mainview/components/RoadmapNode.tsx:384",
+			evidence: "packages/desktop/src/mainview/components/RoadmapNode.tsx:484",
 		}),
 	),
 
