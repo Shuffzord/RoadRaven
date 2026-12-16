@@ -66,7 +66,7 @@ Use this to fire a single error/edge-case frame without juggling stdin.
 |-------------|-----------------|---------------------|------------|------------|
 | Happy path  | yes (~30s) | yes | yes | unchanged |
 | `unknown_node` | no | no | yes (with `_error: unknown_node`) | tick |
-| `invalid_status` | no | no | yes (with `_error: invalid_status`) | tick |
+| `invalid_status` (a status the roadmap does not declare and not a category name) | no | no | yes (with `_error: invalid_status`) | tick; the toast reads `Unknown status '<s>' from <source>.` and lists the roadmap's ids and the category names `open, active, waiting, done` |
 | `malformed` | no | no | yes (synthesized line) | tick |
 
 Source: `packages/desktop/src/bun/eventServer.ts` — `parseIncoming` + `classifyEventFrame`.

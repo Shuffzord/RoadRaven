@@ -69,8 +69,9 @@ Plan the CSV export feature as a roadmap in RoadRaven and run it phase by phase.
 
 **`roadraven:work-node`** is how one task gets done: claim a node, set it in
 progress, checkpoint into its notes, touch only the files the brief names,
-prove a fix with a failing test first, run the checks, report, set the final
-status.
+prove a fix with a failing test first, run the checks, report, and hand the
+node back at `review` (or leave it active when the roadmap has no `review`);
+the orchestrator or the human sets the done status.
 
 ```
 Pick up the first not-started node in the open roadmap, do the work, and keep its status current.
@@ -90,6 +91,16 @@ head }`. `createNode` and `updateNodes` set it (a `null` value deletes that key,
 `getNode` and `findNodes` return it, and `findNodes` filters with `branch` and
 `hasPr`. Links kept in the older metadata keys `branch`, `pr`, `pr_url` and `head`
 are read as well.
+
+Each roadmap defines its own statuses, and each status has a category: `open`,
+`active`, `waiting` or `done`. `getStatusConfig` lists them as `{ id, label,
+color?, category }`; a new roadmap has `not-started`, `building`, `review`,
+`blocked` and `completed`, and one without a status list has the older four
+(`in-progress` instead of `building` and `review`). `createNode`,
+`updateNodeStatus` and `updateNodes` take any listed id, or a category name for
+the roadmap's first status of that category; anything else is `invalid_status`
+with the valid ids in its hint. `findNodes` filters by `category`, and
+`createRoadmap` gives a custom id in its `statusConfig` a required `category`.
 
 `getOpenFile` also returns `appVersion` and `supportedTools`. These options need
 app 0.9.3 or newer: `notesMode`, `git`, `branch` and `hasPr`. Against an older app

@@ -75,15 +75,61 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `orchestrate` and `work-node` skills are tighter.** Phases that can
   run at the same time are siblings under a stage; the goal node's notes are
   an overview for an agent with no earlier context. Two or more writes are one
-  `updateNodes` call. A node stays `in-progress` until verified and merged
+  `updateNodes` call. A node stays active until verified and merged
   (a `uat` child, only when a human must look, holds the human's part);
   every brief starts with `RoadRaven node: <id>` or `none (<reason>)`; an
-  agent given a phase node leaves it `in-progress` for the orchestrator;
-  after an interruption, `findNodes` for `in-progress` nodes comes first.
+  agent given a node hands it back at `review` (or leaves it active when the
+  roadmap has no `review`) for the orchestrator, which sets the done status;
+  after an interruption, `findNodes` for active and waiting nodes comes first.
   What to do when the app does not answer moved to one shared page.
 
 ### Added
 
+- **Statuses per roadmap.** A roadmap's `statusConfig` now defines its own
+  statuses, each `{ id, label, color?, category? }`. Every status belongs to
+  one of four fixed categories: `open`, `active`, `waiting` or `done`,
+  and the app reasons in categories: done counts toward progress, active
+  cards get the larger ringed look, a new node starts in the first open
+  status. A new roadmap starts with five statuses: Not Started, Building,
+  Review, Blocked and Completed. A file without `statusConfig` keeps the
+  four it always had, and older files open and save unchanged; a custom entry
+  written without a category reads as `open`. A node whose status the file
+  does not know is still refused at load.
+- **Custom statuses have colours.** A custom status takes its category's
+  colours, or its own `color` from `statusConfig` when it is a theme colour
+  value, adjusted to the theme for readability. Review has a colour family of
+  its own, so it no longer looks like Building. In the theme editor the four
+  status colours are named by category, and a new Review group joins them.
+- **Pickers, number keys and labels follow the roadmap.** The context menu
+  and the side panel list the roadmap's statuses with their labels, in its
+  order. `1`-`9` set the nth status of the list (`1`-`4` are unchanged on
+  a roadmap with the old four). Card and event log badges show the
+  `statusConfig` label, and the event log's status filter shows labels.
+- **Agents write the roadmap's statuses.** `createNode`,
+  `updateNodeStatus` and `updateNodes` accept any status the roadmap
+  declares, or a category name (`open`, `active`, `waiting`, `done`) for
+  the roadmap's first status of that category. Anything else fails with
+  `invalid_status` and a hint listing the valid ids. A roadmap that declares
+  only some ids refuses the others, even built-in ones. `getStatusConfig`
+  returns each status with its category, `findNodes` filters by
+  `category`, and `getRoadmap`'s `hideCompleted` hides every done-category
+  status. `createRoadmap` without `statusConfig` gives the five-status set;
+  a custom id in its `statusConfig` needs a category.
+- **The Event API takes the roadmap's statuses.** An event may carry any
+  declared status id or a category name, which becomes the roadmap's first
+  status of that category before it is logged and applied. An event with any
+  other status is dropped, and its toast lists the valid ids and the four
+  category names.
+- **The RoadRaven pane reads categories.** Active work, ready UAT, backlog
+  and done counts work on any status set. A new "Waiting for you" section
+  appears while a node is in a waiting status (on the old four, a blocked
+  node that is not UAT now shows there too). The Run brief names categories
+  instead of fixed ids.
+- **The skills and `mcp init` speak in categories.** `work-node` hands a
+  node back at `review` (or leaves it active) instead of completing it; only
+  the orchestrator or the human sets a done status. Running
+  `roadraven-mcp init` again rewrites the `CLAUDE.md` block with the
+  status table by category.
 - **MCP dev checkout** (Preferences › Integrations): point the installed MCP
   server at a local RoadRaven checkout's build, for every agent at once.
 - **A node can link to its branch and pull request.** The new `git` field is
@@ -109,8 +155,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **An event with a custom status no longer stops the roadmap from saving.**
   The Event API accepted any status listed in the file's `statusConfig`, but
-  only the four built-in ones can be saved. It now refuses the others. A file
-  with no `statusConfig` accepts events again; it used to refuse them all.
+  only the four built-in ones could be saved. Every declared status now saves
+  (see Statuses per roadmap). A file with no `statusConfig` accepts events
+  again; it used to refuse them all.
 
 ## [0.9.2] - 2026-10-26
 

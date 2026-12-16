@@ -280,26 +280,16 @@ Six themes set only the general ink and get the rest derived. Contrast and Moss 
 
 ## Node Card Styling
 
-Tree node cards (`RoadmapNodeCard`) combine token-driven Tailwind classes with dynamic inline CSS custom properties. The status tokens are set via inline `style` from `STATUS_TOKEN_MAP`, which is built from the contract's `STATUS_TOKENS` so the two cannot drift:
+Tree node cards (`RoadmapNodeCard`) combine token-driven Tailwind classes with dynamic inline CSS custom properties. A roadmap defines its own statuses (see [Statuses](./architecture-overview.md#statuses)), so the card asks `useStatusColors(statusId)` (`RoadmapNode.tsx`) for its colours; the outline and the event log use the same hook. It calls `statusColors` in `shared/themeSchema.ts`:
+
+- A status with a token family of its own paints it: the four built-in ids and `review` (`TOKEN_STATUS_IDS` in `shared/themeContract.ts`; `review` is the only one in `EXTRA_STATUS_IDS`). Its tokens are `--rv-status-<s>`, `-card`, `-fg` and `-bg`. The review tokens are optional in a theme file; a theme that leaves them out gets them derived, so no older theme becomes invalid.
+- Any other status takes the family of its category (`open` → not-started, `active` → in-progress, `waiting` → blocked, `done` → completed).
+- If that status's `statusConfig` entry has a `color` in the theme colour format (`#rrggbb`, `rgb()` or `rgba()`), the inks are painted from that colour for the current theme instead (`inksFrom`). Any other `color` value is ignored.
 
 ```typescript
 // RoadmapNode.tsx
-const statusTokens = (s: NodeStatus) => ({
-  color: STATUS_TOKENS[s].ink,   // "--rv-status-<s>"
-  card: STATUS_TOKENS[s].card,   // "--rv-status-<s>-card"
-  fg: STATUS_TOKENS[s].fg,       // "--rv-status-<s>-fg"
-  bg: STATUS_TOKENS[s].bg,       // "--rv-status-<s>-bg"
-});
-
-export const STATUS_TOKEN_MAP: Record<
-  NodeStatus,
-  { color: string; bg: string; card: string; fg: string }
-> = {
-  "not-started": statusTokens("not-started"),
-  "in-progress": statusTokens("in-progress"),
-  completed: statusTokens("completed"),
-  blocked: statusTokens("blocked"),
-};
+const colors = useStatusColors(status);
+// style: "--node-stripe-color": colors.card, "--badge-color": colors.fg, "--badge-bg": colors.bg
 
 const NODE_INK = `var(${TEXT_NODE_TOKEN}, var(--rv-text-primary))`;
 ```
@@ -309,8 +299,8 @@ The card reads `--node-radius` from the theme (defaulting to `8px`), shows the s
 Status at a glance (v0.8.4):
 
 - **Ribbon.** Every card carries a 45° band across its top-right corner, filled with the same card status ink as the stripe (`var(--rv-status-<s>-card, var(--rv-status-<s>))`), with no text. It is clipped by its own wrapper (`.node-ribbon-clip`: `overflow: hidden`, `border-radius: inherit`), never by `.node`, because the live pulse ring (`.node::after`, `inset: -3px`) and the search outline paint outside the card. The contrast registry checks it as `ribbon-<s>` (same numbers as `stripe-<s>`).
-- **In Progress weight.** `.node[data-status="in-progress"]` scales the card by 1.06 around its centre and sets `--node-shadow` to a ring plus a soft drop shadow in the status ink, with the border in the same ink. It is CSS only, not an inline style. Canvas spaces siblings at `separation.siblings: 1.2` so scaled neighbours never touch.
-- **Progress line.** Every card with children adds one line under the badge: `n / m done` over the direct children, whatever the card's own status. A leaf with no children shows `last event Xs ago` only while In Progress and inside the 30s live window (`lib/nodeProgress.ts`). The card reads children from `nodeIndex` under the `statusTick` subscription, because in-place status flips do not touch `treeData`.
+- **Active weight.** `.node[data-status-category="active"]` (every status in the active category: In Progress, Building, Review, ...) scales the card by 1.06 around its centre and sets `--node-shadow` to a ring plus a soft drop shadow in the status ink, with the border in the same ink. It is CSS only, not an inline style. Canvas spaces siblings at `separation.siblings: 1.2` so scaled neighbours never touch.
+- **Progress line.** Every card with children adds one line under the badge: `n / m done` over the direct children, whatever the card's own status. A leaf with no children shows `last event Xs ago` only while its status is active and inside the 30s live window (`lib/nodeProgress.ts`). The card reads children from `nodeIndex` under the `statusTick` subscription, because in-place status flips do not touch `treeData`.
 - **Type chip.** When `node.type` is set, a chip left of the badge shows the `typeConfig` label, or the raw id when the type is unknown.
 - **Card ink for secondary text.** The chip and the progress line use `NODE_INK` at a smaller size and normal weight, not `--rv-text-secondary` (chrome ink, unreadable on the light cards of Contrast and Moss) and not `opacity` (the rendered sampler reads computed colour, so faded ink would pass the gate while failing on screen). Both are sampled against the `node-title` pair.
 - **Plugin glyph** sits top-left, right of the stripe, since the ribbon owns the top-right corner.

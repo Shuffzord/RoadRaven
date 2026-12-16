@@ -157,8 +157,10 @@ whether to write to the current project's `./CLAUDE.md` or to
 `~/.claude/CLAUDE.md` (every project), and is safe to re-run: it replaces its
 own marked block and leaves the rest of the file untouched. The block tells
 the agent to use the roadmap only through the tools (never by editing the
-file), which status to set at each event, and to check `in-progress` nodes
-at session start.
+file), which status category to set at each event (with the default ids:
+`building`, `review`, `completed`, `blocked`; `in-progress` on a roadmap with
+the older four), and to check active and waiting nodes at session start.
+Re-run it after an update to get the block in categories.
 
 ```bash
 npx -y @roadraven/mcp@0.9.2 init
