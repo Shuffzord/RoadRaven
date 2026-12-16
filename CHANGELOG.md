@@ -85,7 +85,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Edit statuses… shows where a roadmap's statuses live.** Change Status ▸ Edit statuses… on the node menu opens a read-only list of the roadmap's statuses that explains `statusConfig`, the four categories and the built-in fallback, with **Show file in folder**.
+- **Edit statuses… edits a roadmap's statuses.** Change Status ▸ Edit statuses… on the node menu opens the roadmap's `statusConfig` as JSON in a text area. **Save** checks it (valid JSON list, no key a status entry does not have, a category for each status of your own, unique ids, at least one `open` status, every status a node uses still listed, colours as `#rrggbb`, `rgb()` or `rgba()`) and refuses with one sentence when something is wrong; a valid list is used at once and saved with the roadmap. Saving the list clears undo history.
 - **Statuses per roadmap.** A roadmap's `statusConfig` now defines its own
   statuses, each `{ id, label, color?, category? }`. Every status belongs to
   one of four fixed categories: `open`, `active`, `waiting` or `done`,

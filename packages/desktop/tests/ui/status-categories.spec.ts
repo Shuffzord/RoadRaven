@@ -1,12 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
 	EDIT_STATUSES_LABEL,
 	NODE_CARD_ATTR,
 	NODE_PROGRESS_ATTR,
 	NODE_STATUS_ATTR,
 	NODE_STATUS_CATEGORY_ATTR,
+	STATUS_LIST_SAVE_LABEL,
+	STATUS_LIST_TEXT_LABEL,
 	STATUS_LIST_TITLE,
 } from "../../src/mainview/lib/domContract";
+import { STATUS_LIST_MESSAGES } from "../../src/mainview/lib/statusListEdit";
 import { seedSchema } from "./helpers/seed";
 
 // st-verify scenarios 2 and 3: statuses per roadmap in the real renderer
@@ -147,30 +150,97 @@ test("scenario 3: a custom waiting status shows with its label and colour, is wr
 	await expect(progress).toContainText("2 / 3 done");
 });
 
-// st-entry: the status list window, reached from the node menu.
+// st-editor: the status list window, reached from the node menu, edits the
+// roadmap's list as JSON.
 
-test("scenario 4: Change Status → Edit statuses… opens the roadmap's status list, Escape closes it", async ({
-	page,
-}) => {
-	await seedSchema(page, PARKED_ROADMAP);
-	await expect(cards(page)).toHaveCount(4);
+const BUILT_IN_ROADMAP = {
+	version: "1.0",
+	title: "Built-in",
+	nodes: [
+		{
+			id: "root",
+			title: "Root",
+			status: "in-progress",
+			children: [
+				{ id: "a", title: "Alpha", status: "not-started" },
+				{ id: "b", title: "Beta", status: "completed" },
+			],
+		},
+	],
+};
 
-	await card(page, "a").click({ button: "right" });
+async function openStatusList(page: Page, cardId: string) {
+	await card(page, cardId).click({ button: "right" });
 	await page.getByRole("menuitem", { name: "Change Status" }).click();
 	await page.getByRole("menuitem", { name: EDIT_STATUSES_LABEL }).click();
-
 	const dialog = page.getByRole("dialog", { name: STATUS_LIST_TITLE });
 	await expect(dialog).toBeVisible();
-	await expect(dialog.locator("tbody tr")).toHaveText([
-		/Not Started\s*not-started\s*open\s*1/,
-		/In Progress\s*in-progress\s*active\s*2/,
-		/Parked\s*parked\s*waiting\s*3/,
-		/Completed\s*completed\s*done\s*4/,
-	]);
+	return dialog;
+}
+
+const statusIds = async (text: Locator) =>
+	(JSON.parse(await text.inputValue()) as Array<{ id: string }>).map(
+		(e) => e.id,
+	);
+
+test("scenario 4: Edit statuses… edits the list as JSON: a valid list is used at once, broken JSON is refused", async ({
+	page,
+}) => {
+	await seedSchema(page, BUILT_IN_ROADMAP);
+	await expect(cards(page)).toHaveCount(3);
+
+	let dialog = await openStatusList(page, "a");
+	const text = dialog.getByRole("textbox", { name: STATUS_LIST_TEXT_LABEL });
 	// Opened from a menu item: focus is inside the window, not on a card.
 	await expect
 		.poll(() => dialog.evaluate((el) => el.contains(document.activeElement)))
 		.toBe(true);
+	// No list of its own: the text area shows the built-in four.
+	const builtIn = JSON.parse(await text.inputValue()) as unknown[];
+	expect(await statusIds(text)).toEqual([
+		"not-started",
+		"in-progress",
+		"completed",
+		"blocked",
+	]);
+	await text.fill(
+		JSON.stringify(
+			[...builtIn, { id: "parked", label: "Parked", category: "waiting" }],
+			null,
+			2,
+		),
+	);
+	await dialog.getByRole("button", { name: STATUS_LIST_SAVE_LABEL }).click();
+	await expect(dialog).toBeHidden();
+
+	// Change Status lists Parked at once; its number key (5) sets it on a card.
+	await card(page, "a").click({ button: "right" });
+	await page.getByRole("menuitem", { name: "Change Status" }).click();
+	await expect(page.getByRole("menuitem", { name: "Parked" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("menu")).toHaveCount(0);
+	await card(page, "a").click();
+	await page.keyboard.press("5");
+	await expectStatus(card(page, "a"), "parked", "waiting", "Parked");
+
+	// Broken JSON: one sentence, the window stays, the list is unchanged.
+	dialog = await openStatusList(page, "b");
+	await text.fill("[{ broken");
+	await dialog.getByRole("button", { name: STATUS_LIST_SAVE_LABEL }).click();
+	await expect(dialog.getByRole("alert")).toHaveText(
+		STATUS_LIST_MESSAGES.notJson,
+	);
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	dialog = await openStatusList(page, "b");
+	expect(await statusIds(text)).toEqual([
+		"not-started",
+		"in-progress",
+		"completed",
+		"blocked",
+		"parked",
+	]);
 
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
@@ -179,7 +249,7 @@ test("scenario 4: Change Status → Edit statuses… opens the roadmap's status 
 	expect(
 		await page.evaluate(() => getComputedStyle(document.body).pointerEvents),
 	).not.toBe("none");
-	await card(page, "c").click();
+	await card(page, "b").click();
 	await page.keyboard.press("4");
-	await expectStatus(card(page, "c"), "completed", "done", "Completed");
+	await expectStatus(card(page, "b"), "blocked", "waiting", "Blocked");
 });

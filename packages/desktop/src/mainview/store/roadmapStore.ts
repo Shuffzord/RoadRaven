@@ -583,6 +583,12 @@ interface RoadmapState {
 	 *  withoutHistory. Returns the changed field names, or the refused field
 	 *  and value with nothing written. */
 	updateNodeGit: (nodeId: string, patch: GitLinkPatch | null) => GitWriteResult;
+	/** st-editor: replace the roadmap's status list (the status list window's
+	 *  Save; parseStatusListText validated it). An empty list removes the key,
+	 *  so the roadmap is back on the built-in four. In place like a notes edit:
+	 *  one statusTick + revision bump. Not undoable, and it clears history: an
+	 *  older step could put a node back on a status the list no longer has. */
+	setStatusConfig: (list: NonNullable<RoadmapSchema["statusConfig"]>) => void;
 	setSelectedNode: (id: string | null) => void;
 	setFocusedNode: (id: string | null) => void;
 	setLayout: (orientation: "TB" | "LR") => void;
@@ -1343,6 +1349,15 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 				});
 			}
 			return changed;
+		},
+
+		setStatusConfig: (list) => {
+			const revisions = advanceRevisions();
+			if (!revisions) return;
+			const { statusConfig: _replaced, ...rest } = revisions.schema;
+			const schema = list.length > 0 ? { ...rest, statusConfig: list } : rest;
+			set({ statusTick: get().statusTick + 1, ...revisions, schema });
+			useHistoryStore.getState().clear();
 		},
 
 		updateNodeGit: (nodeId, patch) => {

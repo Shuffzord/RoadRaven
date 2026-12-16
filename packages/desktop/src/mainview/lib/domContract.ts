@@ -311,10 +311,12 @@ export function openPullRequestLabel(repo: string, pr: number): string {
 
 /** Last item of the Change Status submenu: opens the status list window. */
 export const EDIT_STATUSES_LABEL = "Edit statuses…";
-/** Title of the window that lists the open roadmap's statuses. */
+/** Title of the window that edits the open roadmap's statuses. */
 export const STATUS_LIST_TITLE = "Statuses of this roadmap";
-/** The window's button that reveals the roadmap's file in its folder. */
-export const SHOW_FILE_IN_FOLDER_LABEL = "Show file in folder";
+/** `aria-label` of the window's text area holding the status list as JSON. */
+export const STATUS_LIST_TEXT_LABEL = "Status list (JSON)";
+/** The window's button that checks the text and saves the list. */
+export const STATUS_LIST_SAVE_LABEL = "Save";
 
 // -- Side panel metadata editor ---------------------------------------------
 // Rendered by MetadataEditor.tsx; read by

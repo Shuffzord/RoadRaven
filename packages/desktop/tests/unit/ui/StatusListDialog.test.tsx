@@ -1,45 +1,33 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
-import { NEW_ROADMAP_STATUS_CONFIG } from "../../../../../packages/core/src/statusCategory";
-
-const { revealMock } = vi.hoisted(() => ({ revealMock: vi.fn() }));
-
-vi.mock(
-	"../../../src/mainview/hooks/useFileActions",
-	async (importOriginal) => ({
-		...(await importOriginal<
-			typeof import("../../../src/mainview/hooks/useFileActions")
-		>()),
-		revealInFolder: revealMock,
-	}),
-);
-
-import { useStatusColors } from "../../../src/mainview/components/RoadmapNode";
+import {
+	LEGACY_STATUS_CONFIG,
+	NEW_ROADMAP_STATUS_CONFIG,
+} from "../../../../../packages/core/src/statusCategory";
 import {
 	openStatusListDialog,
-	STATUS_LIST_COPY,
 	StatusListDialog,
 	useStatusListDialogStore,
 } from "../../../src/mainview/components/StatusListDialog";
 import {
-	SHOW_FILE_IN_FOLDER_LABEL,
+	STATUS_LIST_SAVE_LABEL,
+	STATUS_LIST_TEXT_LABEL,
 	STATUS_LIST_TITLE,
 } from "../../../src/mainview/lib/domContract";
+import { STATUS_LIST_MESSAGES } from "../../../src/mainview/lib/statusListEdit";
+import { useHistoryStore } from "../../../src/mainview/store/historyStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { resetStore } from "../../helpers/resetStore";
 
 afterEach(() => {
 	act(() => openStatusListDialog(false));
 	resetStore();
-	revealMock.mockReset();
+	useHistoryStore.getState().clear();
 });
 
-function load(
-	statusConfig: RoadmapSchema["statusConfig"],
-	filePath: string | null = "/tmp/plan.json",
-) {
+function load(statusConfig: RoadmapSchema["statusConfig"]) {
 	useRoadmapStore.getState().loadSchema(
 		{
 			version: "1.0",
@@ -47,7 +35,7 @@ function load(
 			...(statusConfig ? { statusConfig } : {}),
 			nodes: [{ id: "root", title: "Root", status: "not-started" }],
 		},
-		filePath,
+		"/tmp/plan.json",
 	);
 }
 
@@ -57,117 +45,91 @@ function openDialog(): HTMLElement {
 	return screen.getByRole("dialog", { name: STATUS_LIST_TITLE });
 }
 
-/** Each row's cells as text: colour (empty), label, id, category, key. */
-function rows(dialog: HTMLElement): string[][] {
-	return Array.from(dialog.querySelectorAll("tbody tr"), (tr) =>
-		Array.from(tr.querySelectorAll("td"), (td) => td.textContent ?? ""),
+const textArea = (dialog: HTMLElement) =>
+	within(dialog).getByRole<HTMLTextAreaElement>("textbox", {
+		name: STATUS_LIST_TEXT_LABEL,
+	});
+const type = (dialog: HTMLElement, value: string) =>
+	fireEvent.change(textArea(dialog), { target: { value } });
+const save = (dialog: HTMLElement) =>
+	fireEvent.click(
+		within(dialog).getByRole("button", { name: STATUS_LIST_SAVE_LABEL }),
 	);
-}
+const isOpen = () => useStatusListDialogStore.getState().open;
 
 describe("StatusListDialog", () => {
-	it("lists a new roadmap's five statuses in order with their categories and keys", () => {
+	it("fills the text area with a roadmap's own list as pretty-printed JSON", () => {
 		load([...NEW_ROADMAP_STATUS_CONFIG]);
 		const dialog = openDialog();
-		expect(rows(dialog)).toEqual([
-			["", "Not Started", "not-started", "open", "1"],
-			["", "Building", "building", "active", "2"],
-			["", "Review", "review", "active", "3"],
-			["", "Blocked", "blocked", "waiting", "4"],
-			["", "Completed", "completed", "done", "5"],
-		]);
-		expect(dialog.textContent).toContain(STATUS_LIST_COPY.own);
-		expect(dialog.textContent).toContain(STATUS_LIST_COPY.where);
+		expect(textArea(dialog).value).toBe(
+			JSON.stringify(NEW_ROADMAP_STATUS_CONFIG, null, 2),
+		);
+		expect(dialog.querySelector("table")).toBeNull();
 	});
 
-	it("shows the built-in four for a roadmap without a list of its own, and says so", () => {
+	it("fills it with the built-in four for a roadmap without a list of its own", () => {
 		load(undefined);
 		const dialog = openDialog();
-		expect(rows(dialog).map((r) => r.slice(1, 4))).toEqual([
-			["Not Started", "not-started", "open"],
-			["In Progress", "in-progress", "active"],
-			["Completed", "completed", "done"],
-			["Blocked", "blocked", "waiting"],
-		]);
-		expect(dialog.textContent).toContain(STATUS_LIST_COPY.builtIn);
-		expect(dialog.textContent).not.toContain(STATUS_LIST_COPY.own);
+		expect(JSON.parse(textArea(dialog).value)).toEqual(LEGACY_STATUS_CONFIG);
 	});
 
-	it("shows a status's own colour, the one its card uses", () => {
-		load([
-			{ id: "not-started", label: "Not Started", category: "open" },
-			{ id: "parked", label: "Parked", color: "#8a6d3b", category: "waiting" },
-		]);
-		function Probe() {
-			return (
-				<span
-					data-testid="probe"
-					style={{ background: useStatusColors("parked").card }}
-				/>
-			);
-		}
-		render(<Probe />);
+	it("shows the message for broken text, leaves the store untouched and stays open", () => {
+		load(undefined);
+		const before = useRoadmapStore.getState().schema;
 		const dialog = openDialog();
-		const swatch = dialog.querySelector<HTMLElement>(
-			'[data-status-row="parked"] [data-status-swatch]',
+		type(dialog, "[{ oops");
+		save(dialog);
+		expect(within(dialog).getByRole("alert").textContent).toBe(
+			STATUS_LIST_MESSAGES.notJson,
 		);
-		const cardColour = screen.getByTestId("probe").style.background;
-		expect(cardColour).not.toBe("");
-		expect(cardColour).not.toContain("var(");
-		expect(swatch?.style.background).toBe(cardColour);
-		const open = dialog.querySelector<HTMLElement>(
-			'[data-status-row="not-started"] [data-status-swatch]',
-		);
-		expect(open?.style.background).not.toBe(cardColour);
+		expect(useRoadmapStore.getState().schema).toBe(before);
+		expect(isOpen()).toBe(true);
 	});
 
-	it("reveals a saved roadmap's file with the reveal action", () => {
-		load(undefined, "/tmp/plan.json");
-		const dialog = openDialog();
-		const button = within(dialog).getByRole("button", {
-			name: SHOW_FILE_IN_FOLDER_LABEL,
-		});
-		expect(button).toHaveProperty("disabled", false);
-		fireEvent.click(button);
-		expect(revealMock).toHaveBeenCalledTimes(1);
-		expect(dialog.textContent).not.toContain(STATUS_LIST_COPY.unsaved);
-	});
-
-	it("disables the reveal button for a roadmap that was never saved and says to save first", () => {
-		load(undefined, null);
-		const dialog = openDialog();
-		const button = within(dialog).getByRole("button", {
-			name: SHOW_FILE_IN_FOLDER_LABEL,
-		});
-		expect(button).toHaveProperty("disabled", true);
-		fireEvent.click(button);
-		expect(revealMock).not.toHaveBeenCalled();
-		expect(dialog.textContent).toContain(STATUS_LIST_COPY.unsaved);
-
-		// It looks disabled: fainter than, and a different cursor from, the
-		// same button once the roadmap has a file.
-		const unsavedLook = {
-			opacity: Number(button.style.opacity),
-			cursor: button.style.cursor,
-		};
-		act(() => load(undefined, "/tmp/plan.json"));
-		const saved = within(dialog).getByRole("button", {
-			name: SHOW_FILE_IN_FOLDER_LABEL,
-		});
-		expect(saved).toHaveProperty("disabled", false);
-		expect(unsavedLook.opacity).toBeLessThan(Number(saved.style.opacity));
-		expect(unsavedLook.cursor).toBe("not-allowed");
-		expect(saved.style.cursor).not.toBe(unsavedLook.cursor);
-	});
-
-	it("closes on Escape and on the Close button", () => {
+	it("saves a valid change to the store and closes", () => {
 		load(undefined);
 		const dialog = openDialog();
-		fireEvent.keyDown(dialog, { key: "Escape" });
-		expect(useStatusListDialogStore.getState().open).toBe(false);
+		const list = [
+			...LEGACY_STATUS_CONFIG,
+			{ id: "parked", label: "Parked", category: "waiting" },
+		];
+		type(dialog, JSON.stringify(list));
+		save(dialog);
+		expect(useRoadmapStore.getState().schema?.statusConfig).toEqual(list);
+		expect(isOpen()).toBe(false);
 		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
+	it("closes on Save with unchanged text and writes nothing, history kept", () => {
+		load([...NEW_ROADMAP_STATUS_CONFIG]);
+		useRoadmapStore.getState().updateNodeNotes("root", "kept");
+		const before = useRoadmapStore.getState();
+		const dialog = openDialog();
+		save(dialog);
+		const after = useRoadmapStore.getState();
+		expect(isOpen()).toBe(false);
+		expect(after.schema).toBe(before.schema);
+		expect(after.schema?.statusConfig).toBe(before.schema?.statusConfig);
+		expect(after.statusTick).toBe(before.statusTick);
+		expect(useHistoryStore.getState().past).toHaveLength(1);
+	});
+
+	it("closes on Cancel and on Escape without a change", () => {
+		load(undefined);
+		const before = useRoadmapStore.getState().schema;
+		let dialog = openDialog();
+		type(dialog, "[]");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(isOpen()).toBe(false);
+		expect(useRoadmapStore.getState().schema).toBe(before);
 
 		act(() => openStatusListDialog(true));
-		fireEvent.click(screen.getByRole("button", { name: "Close" }));
-		expect(useStatusListDialogStore.getState().open).toBe(false);
+		dialog = screen.getByRole("dialog", { name: STATUS_LIST_TITLE });
+		// A fresh open starts from the roadmap's list, not the cancelled text.
+		expect(JSON.parse(textArea(dialog).value)).toEqual(LEGACY_STATUS_CONFIG);
+		type(dialog, "[]");
+		fireEvent.keyDown(dialog, { key: "Escape" });
+		expect(isOpen()).toBe(false);
+		expect(useRoadmapStore.getState().schema).toBe(before);
 	});
 });
