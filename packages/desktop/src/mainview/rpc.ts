@@ -1,6 +1,11 @@
 import { Electroview } from "electrobun/view";
 import type { RoadmapNode } from "../../../../packages/core/src/schema";
-import { statusListOf } from "../../../../packages/core/src/statusCategory";
+import {
+	defaultStatusFor,
+	isDeclaredStatus,
+	STATUS_CATEGORIES,
+	statusListOf,
+} from "../../../../packages/core/src/statusCategory";
 import type { RoadmapRPCType } from "../../../../shared/types";
 import { useRoadmapStore } from "./store/roadmapStore";
 
@@ -123,6 +128,23 @@ export async function pullEventApiStateOnMount(): Promise<void> {
  *
  * Uses `schema.nodes` (NOT schema.rootNodes — verified 2026-04-23).
  */
+type StatusSchema = Parameters<typeof statusListOf>[0];
+
+/**
+ * Category names the Event API takes as aliases, as the MCP tools do
+ * (agentRpcHandler resolveStatus): each maps to the roadmap's default status
+ * of that category; a category name the roadmap declares as an id stays that id.
+ */
+function statusAliasesOf(schema: StatusSchema): Record<string, string> {
+	const aliases: Record<string, string> = {};
+	for (const category of STATUS_CATEGORIES) {
+		const status = defaultStatusFor(schema, category);
+		if (!isDeclaredStatus(schema, category) && isDeclaredStatus(schema, status))
+			aliases[category] = status;
+	}
+	return aliases;
+}
+
 export async function pushAllowlistFromStore(): Promise<void> {
 	const { schema } = useRoadmapStore.getState();
 	if (!schema) return;
@@ -137,7 +159,11 @@ export async function pushAllowlistFromStore(): Promise<void> {
 	const statusIds = statusListOf(schema).map((e) => e.id);
 
 	try {
-		await electroview?.rpc?.request.setNodeAllowlist({ nodeIds, statusIds });
+		await electroview?.rpc?.request.setNodeAllowlist({
+			nodeIds,
+			statusIds,
+			statusAliases: statusAliasesOf(schema),
+		});
 	} catch {
 		// RPC may fail during startup before Bun is ready; silently ignore
 	}

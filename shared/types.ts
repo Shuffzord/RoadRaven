@@ -256,7 +256,13 @@ export type RoadmapRPCType = {
 				response: undefined;
 			};
 			setNodeAllowlist: {
-				params: { nodeIds: string[]; statusIds: string[] };
+				// statusAliases: category name -> the roadmap's default status of it,
+				// for each category name the roadmap does not declare as an id.
+				params: {
+					nodeIds: string[];
+					statusIds: string[];
+					statusAliases: Record<string, string>;
+				};
 				response: { ok: true };
 			};
 			// Renderer-pulls-on-mount path so the EventApiPill / Welcome URL line do

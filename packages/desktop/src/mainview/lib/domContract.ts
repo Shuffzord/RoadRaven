@@ -100,6 +100,11 @@ export const DELETE_THEME_CANCEL_LABEL = "Cancel";
 
 /** On the card: value is the live node status (`in-progress`, ...). */
 export const NODE_STATUS_ATTR = "data-status";
+/**
+ * On the card: the status category (open, active, waiting, done); index.css
+ * gives every active card its emphasis through it.
+ */
+export const NODE_STATUS_CATEGORY_ATTR = "data-status-category";
 /** On the status ribbon across the card's top-right corner. */
 export const NODE_RIBBON_ATTR = "data-ribbon";
 /** On the in-progress progress line (`n / m done`, `last event Xs ago`). */

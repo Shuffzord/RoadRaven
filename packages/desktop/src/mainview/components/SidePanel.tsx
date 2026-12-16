@@ -13,7 +13,7 @@ import { MenuSelect } from "./MenuSelect";
 import { MetadataEditor } from "./MetadataEditor";
 import { NotesEditor } from "./NotesEditor";
 import { ResizeHandle } from "./ResizeHandle";
-import { formatStatus, STATUS_TOKEN_MAP } from "./RoadmapNode";
+import { statusLabelOf, useStatusColors } from "./RoadmapNode";
 
 const FLASH_MS = 2000;
 
@@ -257,11 +257,15 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 	);
 
 	const status = selectedNode?.status ?? defaultStatusFor(schema ?? {}, "open");
-	const tokens =
-		STATUS_TOKEN_MAP[status as keyof typeof STATUS_TOKEN_MAP] ??
-		STATUS_TOKEN_MAP["not-started"];
-	// The roadmap's statuses in config order (the built-in four without one).
-	const statuses = statusListOf(schema ?? {});
+	const colors = useStatusColors(status);
+	// The roadmap's statuses in config order (the built-in four without one),
+	// plus the node's own status while the list does not declare it.
+	const statuses = statusListOf(schema ?? {}).map((s) => ({
+		value: s.id,
+		label: s.label ?? s.id,
+	}));
+	if (!statuses.some((s) => s.value === status))
+		statuses.push({ value: status, label: statusLabelOf(schema, status) });
 	const types = schema?.typeConfig ?? [];
 	const metadata = selectedNode?.metadata ?? {};
 
@@ -401,10 +405,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							<MenuSelect
 								label="Status"
 								value={status}
-								options={statuses.map((s) => ({
-									value: s.id,
-									label: s.label ?? s.id,
-								}))}
+								options={statuses}
 								onChange={handleStatusChange}
 								className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
 							/>
@@ -412,10 +413,10 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							<div className="flex items-center gap-2 px-2.5 py-1.5 bg-rv-bg-input border border-rv-border rounded-[6px] mb-4">
 								<span
 									className="w-2 h-2 rounded-full"
-									style={{ backgroundColor: `var(${tokens.color})` }}
+									style={{ backgroundColor: colors.ink }}
 								/>
 								<span className="text-[12px] text-rv-text-primary">
-									{formatStatus(status)}
+									{statusLabelOf(schema, status)}
 								</span>
 							</div>
 						)}

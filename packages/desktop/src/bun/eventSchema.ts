@@ -58,17 +58,32 @@ export type ErrorClass = "malformed" | "unknown_node" | "invalid_status";
 export type Allowlist = {
 	nodeIds: Set<string>;
 	statusIds: Set<string>;
+	/** Category name to the roadmap's default status of it (rpc.ts builds it). */
+	statusAliases?: ReadonlyMap<string, string>;
 };
+
+/**
+ * The status an event means, as the MCP tools read it: a declared id as sent,
+ * else the status its category name stands for, else the input unchanged.
+ */
+export function resolveEventStatus(status: string, allowlist: Allowlist) {
+	if (allowlist.statusIds.has(status)) return status;
+	return allowlist.statusAliases?.get(status) ?? status;
+}
 
 export function classifyEventFrame(
 	parsed: EventFrame,
 	allowlist: Allowlist,
-): { ok: true } | { ok: false; error: ErrorClass } {
+): { ok: true } | { ok: false; error: ErrorClass; validStatusIds?: string[] } {
 	if (!allowlist.nodeIds.has(parsed.nodeId)) {
 		return { ok: false, error: "unknown_node" };
 	}
 	if (!allowlist.statusIds.has(parsed.status)) {
-		return { ok: false, error: "invalid_status" };
+		return {
+			ok: false,
+			error: "invalid_status",
+			validStatusIds: [...allowlist.statusIds],
+		};
 	}
 	return { ok: true };
 }

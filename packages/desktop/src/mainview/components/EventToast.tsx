@@ -1,3 +1,4 @@
+import { STATUS_CATEGORIES } from "../../../../../packages/core/src/statusCategory";
 import {
 	commandLine,
 	PLUGIN_UPDATE_STEPS,
@@ -73,6 +74,16 @@ function renderMismatchRemedy(detail?: string): Remedy | null {
 	return MISMATCH_REMEDY[remedy as MismatchRemedy](producerVersion, appVersion);
 }
 
+/**
+ * An invalid_status detail is `<status>|<accepted ids>` (eventServer.ts); one
+ * without the ids is the status alone.
+ */
+function invalidStatusParts(detail?: string): { status: string; ids?: string } {
+	const cut = detail?.lastIndexOf("|") ?? -1;
+	if (!detail || cut < 0) return { status: detail ?? "?" };
+	return { status: detail.slice(0, cut), ids: detail.slice(cut + 1) };
+}
+
 /** D-23 exact single-event headline strings, keyed by toast type. */
 const SINGLE_HEADLINE: Record<
 	ToastType,
@@ -81,7 +92,7 @@ const SINGLE_HEADLINE: Record<
 	malformed: (source) => `Invalid event from ${source}.`,
 	unknown_node: (source) => `Event for unknown node from ${source}.`,
 	invalid_status: (source, detail) =>
-		`Unknown status '${detail ?? "?"}' from ${source}.`,
+		`Unknown status '${invalidStatusParts(detail).status}' from ${source}.`,
 	disconnect: (source) => `Producer ${source} disconnected.`,
 	version_mismatch: (_source, detail) => {
 		const [producerVersion, appVersion] = (detail ?? "").split("|");
@@ -106,7 +117,7 @@ function renderSingleHeadline(
 const SINGLE_BODY: Record<ToastType, string | null> = {
 	malformed: "See event log for details.",
 	unknown_node: "Node id not found in the current roadmap.",
-	invalid_status: "Use not-started, in-progress, completed or blocked.",
+	invalid_status: "See event log for details.",
 	disconnect: null,
 	version_mismatch: "Update the RoadRaven plugin or the app.",
 	file_info: null,
@@ -116,7 +127,10 @@ const SINGLE_BODY: Record<ToastType, string | null> = {
 /**
  * Build single-event body string per D-23. Returns null for disconnect (no body).
  */
-function renderSingleBody(type: ToastType): string | null {
+function renderSingleBody(type: ToastType, detail?: string): string | null {
+	const { ids } = invalidStatusParts(detail);
+	if (type === "invalid_status" && ids)
+		return `Use one of: ${ids}, or a category name: ${STATUS_CATEGORIES.join(", ")}.`;
 	return SINGLE_BODY[type];
 }
 
@@ -186,7 +200,9 @@ export function EventToast({ toast, onDismiss }: Props) {
 			: null;
 	const body =
 		remedy?.body ??
-		(isMerged ? renderMergedBody(toast.type) : renderSingleBody(toast.type));
+		(isMerged
+			? renderMergedBody(toast.type)
+			: renderSingleBody(toast.type, toast.detail));
 	const isInfo = toast.type === "disconnect";
 	const stripe = isInfo
 		? "var(--rv-text-tertiary)"

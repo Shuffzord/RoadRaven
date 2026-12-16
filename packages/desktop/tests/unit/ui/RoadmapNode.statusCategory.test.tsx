@@ -25,13 +25,11 @@ vi.mock("../../../src/mainview/rpc", () => ({
 
 import { EventLogRow } from "../../../src/mainview/components/EventLogRow";
 import { Outline } from "../../../src/mainview/components/Outline";
-import {
-	NODE_STATUS_CATEGORY_ATTR,
-	RoadmapNodeCard,
-} from "../../../src/mainview/components/RoadmapNode";
+import { RoadmapNodeCard } from "../../../src/mainview/components/RoadmapNode";
 import {
 	NODE_CARD_ATTR,
 	NODE_PROGRESS_ATTR,
+	NODE_STATUS_CATEGORY_ATTR,
 } from "../../../src/mainview/lib/domContract";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 
@@ -47,6 +45,7 @@ const SCHEMA: RoadmapSchema = {
 		...NEW_ROADMAP_STATUS_CONFIG,
 		{ id: "parked", label: "Parked for later", category: "waiting" },
 		{ id: "tinted", label: "Tinted", category: "open", color: "#b48cff" },
+		{ id: "shipped", label: "Shipped", category: "done" },
 	],
 	nodes: [
 		{
@@ -57,6 +56,7 @@ const SCHEMA: RoadmapSchema = {
 				{ id: "build", title: "Build leaf", status: "building" },
 				{ id: "park", title: "Parked leaf", status: "parked" },
 				{ id: "tint", title: "Tinted leaf", status: "tinted" },
+				{ id: "ship", title: "Shipped leaf", status: "shipped" },
 			],
 		},
 	],
@@ -92,6 +92,15 @@ describe("card colours by category", () => {
 		const card = renderCard("tint", "tinted");
 		expect(card.style.getPropertyValue("--node-stripe-color")).toMatch(
 			/^#[0-9a-f]{6}$/,
+		);
+	});
+});
+
+describe("card progress", () => {
+	it("counts every done-category status of the roadmap, not only completed", () => {
+		const card = renderCard("root", "building");
+		expect(card.querySelector(`[${NODE_PROGRESS_ATTR}]`)?.textContent).toBe(
+			"1 / 4 done",
 		);
 	});
 });

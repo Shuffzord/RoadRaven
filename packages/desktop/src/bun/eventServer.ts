@@ -15,6 +15,7 @@ import {
 	type EventFrame,
 	type HelloFrame,
 	parseIncoming,
+	resolveEventStatus,
 } from "./eventSchema";
 import {
 	appendEventLine,
@@ -40,7 +41,11 @@ export interface EventServerHandle {
 	port: number;
 	server: Server<WsData>;
 	stop(): Promise<void>;
-	setAllowlist(nodeIds: string[], statusIds: string[]): void;
+	setAllowlist(
+		nodeIds: string[],
+		statusIds: string[],
+		statusAliases?: Record<string, string>,
+	): void;
 	setSidecarPath(path: string | null): void; // null = no file open (I-10 / D-12)
 }
 
@@ -180,6 +185,16 @@ export function mismatchRemedy(
 	return wizardCopyCurrent ? "restart-agent" : "reinstall";
 }
 
+/**
+ * The toast detail of a refused event: the node id, or for an unknown status
+ * `<status>|<id>, <id>, ...` with the ids the roadmap accepts (EventToast).
+ */
+function errorDetail(frame: EventFrame, validStatusIds?: string[]): string {
+	return validStatusIds
+		? `${frame.status}|${validStatusIds.join(", ")}`
+		: frame.nodeId;
+}
+
 export async function startEventServer(
 	opts: StartOptions,
 ): Promise<
@@ -286,7 +301,13 @@ export async function startEventServer(
 						}
 
 						// Event frame: source from frame field, ws.data (hello), or "unknown"
-						const eventFrame = frame as EventFrame;
+						// A category name becomes the status it stands for before the
+						// event is classified, logged, shown or applied.
+						const sent = frame as EventFrame;
+						const eventFrame = {
+							...sent,
+							status: resolveEventStatus(sent.status, allowlist),
+						};
 						const source = eventFrame.source ?? ws.data.source ?? "unknown";
 						const t = new Date().toISOString();
 						const classification = classifyEventFrame(eventFrame, allowlist);
@@ -319,7 +340,7 @@ export async function startEventServer(
 							opts.onError({
 								type: classification.error,
 								source,
-								detail: eventFrame.nodeId,
+								detail: errorDetail(eventFrame, classification.validStatusIds),
 							});
 							return;
 						}
@@ -384,9 +405,10 @@ export async function startEventServer(
 			await boundServer.stop(true);
 			serverLogger.info`Event server stopped`;
 		},
-		setAllowlist(nodeIds, statusIds) {
+		setAllowlist(nodeIds, statusIds, statusAliases = {}) {
 			allowlist.nodeIds = new Set(nodeIds);
 			allowlist.statusIds = new Set(statusIds);
+			allowlist.statusAliases = new Map(Object.entries(statusAliases));
 		},
 		setSidecarPath(path) {
 			sidecarPath = path;

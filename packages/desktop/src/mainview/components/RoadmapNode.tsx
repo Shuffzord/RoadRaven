@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type {
-	NodeStatus,
 	RoadmapNode,
 	StatusConfig,
 	TypeConfig,
@@ -11,10 +10,7 @@ import {
 	LEGACY_STATUS_CONFIG,
 	type StatusCategory,
 } from "../../../../../packages/core/src/statusCategory";
-import {
-	STATUS_TOKENS,
-	TEXT_NODE_TOKEN,
-} from "../../../../../shared/themeContract";
+import { TEXT_NODE_TOKEN } from "../../../../../shared/themeContract";
 import {
 	resolveTheme,
 	type StatusColors,
@@ -32,6 +28,7 @@ import {
 	NODE_PROGRESS_ATTR,
 	NODE_RIBBON_ATTR,
 	NODE_STATUS_ATTR,
+	NODE_STATUS_CATEGORY_ATTR,
 	NODE_SURFACE_ATTR,
 	NODE_TYPE_CHIP_ATTR,
 } from "../lib/domContract";
@@ -41,39 +38,6 @@ import { useIsNodeLive, useRoadmapStore } from "../store/roadmapStore";
 import { userThemeFiles, useThemeStore } from "../store/themeStore";
 import { resolveThemeFile } from "../themes";
 import { NodeGitChip } from "./NodeGitChip";
-
-/**
- * The card's status category (open, active, waiting, done); index.css gives
- * every active card its emphasis through it. Belongs with the other card
- * attributes in lib/domContract.ts once that file is free to edit.
- */
-export const NODE_STATUS_CATEGORY_ATTR = "data-status-category";
-
-// Token names come from the shared theme contract (the linter and the
-// rendered sampler read the same names). `color` is the general status ink
-// (chrome, menus, dialogs — what every consumer outside this card reads);
-// `card` is the ink on the card (stripe) and falls back to `color` in the
-// CSS `var()` below; `fg` is the ink on the badge fill and falls back to
-// `card`, then `color`; `bg` is the badge fill.
-const statusTokens = (s: NodeStatus) => ({
-	color: STATUS_TOKENS[s].ink,
-	card: STATUS_TOKENS[s].card,
-	fg: STATUS_TOKENS[s].fg,
-	bg: STATUS_TOKENS[s].bg,
-});
-
-// Typed as Record<NodeStatus, ...> so the schema's status enum is the single
-// source of truth — adding/removing a status in schema.ts forces this map to
-// be updated, preventing the silent drift that fallow flagged.
-export const STATUS_TOKEN_MAP: Record<
-	NodeStatus,
-	{ color: string; bg: string; card: string; fg: string }
-> = {
-	"not-started": statusTokens("not-started"),
-	"in-progress": statusTokens("in-progress"),
-	completed: statusTokens("completed"),
-	blocked: statusTokens("blocked"),
-};
 
 // Node ink: a theme with light cards on dark chrome (contrast, moss) sets
 // --rv-text-node; every other theme falls through to --rv-text-primary.
@@ -87,7 +51,7 @@ function dataFlag(on: boolean | undefined): "true" | undefined {
 	return on ? "true" : undefined;
 }
 
-export function formatStatus(status: string): string {
+function formatStatus(status: string): string {
 	return status
 		.split("-")
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -189,7 +153,7 @@ function progressText(
 	// the information the owner wants. Only the leaf "last event" line below
 	// stays gated to the active category.
 	if (children.length > 0) {
-		return `${countDone(children)} / ${children.length} done`;
+		return `${countDone(children, s.schema ?? {})} / ${children.length} done`;
 	}
 	if (category !== "active") return null;
 	const live = s.liveEventMeta[nodeId];

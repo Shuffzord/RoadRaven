@@ -61,8 +61,26 @@ describe("EventToast (D-23, D-24)", () => {
 		expect(
 			screen.getByText("Unknown status 'pending' from claude-code."),
 		).toBeInTheDocument();
+		expect(screen.getByText("See event log for details.")).toBeInTheDocument();
+	});
+
+	it("invalid_status lists the roadmap's status ids it was given", () => {
+		render(
+			<EventToast
+				toast={makeToast({
+					type: "invalid_status",
+					detail: "pending|todo, review, shipped",
+				})}
+				onDismiss={vi.fn()}
+			/>,
+		);
 		expect(
-			screen.getByText("Use not-started, in-progress, completed or blocked."),
+			screen.getByText("Unknown status 'pending' from claude-code."),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				"Use one of: todo, review, shipped, or a category name: open, active, waiting, done.",
+			),
 		).toBeInTheDocument();
 	});
 
