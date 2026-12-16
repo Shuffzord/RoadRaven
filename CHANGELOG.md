@@ -44,7 +44,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   running with their node, and says the RoadRaven tools may need loading
   again. Nothing is added after a start, `/clear` or a fork, for a
   sub-agent's compaction, while the app is closed or for another project's
-  roadmap.
+  roadmap. Known limit: where Claude Code runs under managed settings (an
+  organisation account), its built-in security mod passes `classic.*` events
+  past plugins and the note does not arrive; the rest of the pane works.
 - **The pane says when an agent finishes without touching its node.** When a
   sub-agent's run ends while it owns a node that is not completed or blocked,
   and it wrote neither a status nor notes to that node in that run, the
@@ -101,7 +103,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Review, Blocked and Completed. A file without `statusConfig` keeps the
   four it always had, and older files open and save unchanged; a custom entry
   written without a category reads as `open`. A node whose status the file
-  does not know is still refused at load.
+  does not know is still refused at load. Upgrading a roadmap that already
+  had a `statusConfig` of its own (made by an agent or by hand): give each
+  status its category in Change Status ▸ Edit statuses…; until then such a
+  status reads as `open`, and a status the list does not declare stays on
+  the nodes that have it but cannot be set again.
 - **Custom statuses have colours.** A custom status takes its category's
   colours, or its own `color` from `statusConfig` when it is a theme colour
   value, adjusted to the theme for readability. Review has a colour family of
