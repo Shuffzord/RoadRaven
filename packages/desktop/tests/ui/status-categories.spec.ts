@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+	EDIT_STATUSES_LABEL,
 	NODE_CARD_ATTR,
 	NODE_PROGRESS_ATTR,
 	NODE_STATUS_ATTR,
 	NODE_STATUS_CATEGORY_ATTR,
+	STATUS_LIST_TITLE,
 } from "../../src/mainview/lib/domContract";
 import { seedSchema } from "./helpers/seed";
 
@@ -143,4 +145,41 @@ test("scenario 3: a custom waiting status shows with its label and colour, is wr
 	await page.keyboard.press("4");
 	await expectStatus(card(page, "c"), "completed", "done", "Completed");
 	await expect(progress).toContainText("2 / 3 done");
+});
+
+// st-entry: the status list window, reached from the node menu.
+
+test("scenario 4: Change Status → Edit statuses… opens the roadmap's status list, Escape closes it", async ({
+	page,
+}) => {
+	await seedSchema(page, PARKED_ROADMAP);
+	await expect(cards(page)).toHaveCount(4);
+
+	await card(page, "a").click({ button: "right" });
+	await page.getByRole("menuitem", { name: "Change Status" }).click();
+	await page.getByRole("menuitem", { name: EDIT_STATUSES_LABEL }).click();
+
+	const dialog = page.getByRole("dialog", { name: STATUS_LIST_TITLE });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.locator("tbody tr")).toHaveText([
+		/Not Started\s*not-started\s*open\s*1/,
+		/In Progress\s*in-progress\s*active\s*2/,
+		/Parked\s*parked\s*waiting\s*3/,
+		/Completed\s*completed\s*done\s*4/,
+	]);
+	// Opened from a menu item: focus is inside the window, not on a card.
+	await expect
+		.poll(() => dialog.evaluate((el) => el.contains(document.activeElement)))
+		.toBe(true);
+
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	// Nothing left blocking the canvas: the body takes pointer events and a
+	// card takes a click and a number key.
+	expect(
+		await page.evaluate(() => getComputedStyle(document.body).pointerEvents),
+	).not.toBe("none");
+	await card(page, "c").click();
+	await page.keyboard.press("4");
+	await expectStatus(card(page, "c"), "completed", "done", "Completed");
 });

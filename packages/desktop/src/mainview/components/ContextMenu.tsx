@@ -8,6 +8,7 @@ import {
 	CHEVRON_EXPAND_LABEL,
 	COLLAPSE_ALL_LABEL,
 	collapseToDepthLabel,
+	EDIT_STATUSES_LABEL,
 	EXPAND_ALL_LABEL,
 	INDENT_LABEL,
 	OUTDENT_LABEL,
@@ -31,6 +32,7 @@ import {
 	MENU_SURFACE_CLASS,
 	SEP_CLASS,
 } from "./menuStyles";
+import { openStatusListDialog } from "./StatusListDialog";
 
 /** "Collapse to depth N" items on the canvas-empty menu. */
 const COLLAPSE_DEPTHS = [1, 2] as const;
@@ -284,6 +286,13 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 								<span>{s.label ?? s.id}</span>
 							</ContextMenuPrimitive.Item>
 						))}
+						<ContextMenuPrimitive.Separator className={SEP_CLASS} />
+						<ContextMenuPrimitive.Item
+							className={ITEM_CLASS}
+							onSelect={() => openStatusListDialog(true)}
+						>
+							<span>{EDIT_STATUSES_LABEL}</span>
+						</ContextMenuPrimitive.Item>
 					</ContextMenuPrimitive.SubContent>
 				</ContextMenuPrimitive.Portal>
 			</ContextMenuPrimitive.Sub>

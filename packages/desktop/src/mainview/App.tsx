@@ -12,6 +12,7 @@ import { SetupWizard } from "./components/SetupWizard";
 import { Sidebar } from "./components/Sidebar";
 import { SidePanel } from "./components/SidePanel";
 import { StatusBar } from "./components/StatusBar";
+import { StatusListDialog } from "./components/StatusListDialog";
 import { ThemeEditor } from "./components/ThemeEditor/ThemeEditorDialog";
 import { TopBar } from "./components/TopBar";
 import { UpdateAvailableDialog } from "./components/UpdateAvailableDialog";
@@ -121,6 +122,7 @@ export default function App() {
 			<SetupWizard />
 			<PluginUpdateDialog />
 			<PreferencesDialog />
+			<StatusListDialog />
 			<ThemeEditor />
 		</div>
 	);

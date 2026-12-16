@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RoadRavenContextMenu } from "../../../src/mainview/components/ContextMenu";
 import { useKeyboardRouter } from "../../../src/mainview/hooks/useKeyboardRouter";
+import { EDIT_STATUSES_LABEL } from "../../../src/mainview/lib/domContract";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { resetStore } from "../../helpers/resetStore";
 
@@ -205,9 +206,19 @@ describe("RoadRavenContextMenu — keyboard navigation", () => {
 		});
 		pressKey(menu, "ArrowRight");
 		const sub = await screen.findByRole("menu", { name: /change status/i });
-		const items = sub.querySelectorAll('[role="menuitem"]');
-		// Seeded 5 statuses including "Review"
-		expect(items.length).toBe(5);
+		const items = Array.from(
+			sub.querySelectorAll('[role="menuitem"]'),
+			(el) => el.textContent,
+		);
+		// Seeded 5 statuses including "Review", then the status list item
+		expect(items).toEqual([
+			"Not Started",
+			"In Progress",
+			"Completed",
+			"Blocked",
+			"Review",
+			EDIT_STATUSES_LABEL,
+		]);
 		expect(sub.textContent).toContain("Review");
 	});
 
@@ -224,8 +235,17 @@ describe("RoadRavenContextMenu — keyboard navigation", () => {
 		});
 		pressKey(menu, "ArrowRight");
 		const sub = await screen.findByRole("menu", { name: /change status/i });
-		const items = sub.querySelectorAll('[role="menuitem"]');
-		expect(items.length).toBe(4);
+		const items = Array.from(
+			sub.querySelectorAll('[role="menuitem"]'),
+			(el) => el.textContent,
+		);
+		expect(items).toEqual([
+			"Not Started",
+			"In Progress",
+			"Completed",
+			"Blocked",
+			EDIT_STATUSES_LABEL,
+		]);
 		expect(sub.textContent).toContain("Not Started");
 		expect(sub.textContent).toContain("In Progress");
 		expect(sub.textContent).toContain("Completed");

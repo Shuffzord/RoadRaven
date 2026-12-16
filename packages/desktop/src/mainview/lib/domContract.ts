@@ -304,6 +304,18 @@ export function openPullRequestLabel(repo: string, pr: number): string {
 	return `Open pull request #${pr} of ${repo} on GitHub`;
 }
 
+// -- Status list window (v0.9.3) ----------------------------------------------
+// Rendered by ContextMenu.tsx (Change Status submenu) and StatusListDialog.tsx;
+// selected on by tests/unit/ui/ContextMenu.test.tsx,
+// tests/unit/ui/StatusListDialog.test.tsx and tests/ui/status-categories.spec.ts.
+
+/** Last item of the Change Status submenu: opens the status list window. */
+export const EDIT_STATUSES_LABEL = "Edit statuses…";
+/** Title of the window that lists the open roadmap's statuses. */
+export const STATUS_LIST_TITLE = "Statuses of this roadmap";
+/** The window's button that reveals the roadmap's file in its folder. */
+export const SHOW_FILE_IN_FOLDER_LABEL = "Show file in folder";
+
 // -- Side panel metadata editor ---------------------------------------------
 // Rendered by MetadataEditor.tsx; read by
 // tests/unit/ui/SidePanel.metadataEditor.test.tsx.
