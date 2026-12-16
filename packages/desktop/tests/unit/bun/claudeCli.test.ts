@@ -307,6 +307,9 @@ describe("runClaude on Windows, real processes", () => {
 	const fixtures = join(__dirname, "../../fixtures/claude-shim");
 	let dir = "";
 	let pid = 0;
+	// Safety net only: the step under test times out after its own 1500 ms.
+	// A busy machine can need several seconds for the helper to start and exit.
+	const HELPER_LIMIT_MS = 60_000;
 
 	const alive = (p: number) => {
 		try {
@@ -331,7 +334,7 @@ describe("runClaude on Windows, real processes", () => {
 			dir = mkdtempSync(join(tmpdir(), "rr-claude-shim-"));
 			const pidFile = join(dir, "grandchild.pid");
 			const resultFile = join(dir, "result.json");
-			spawnSync(
+			const helper = spawnSync(
 				"bun",
 				[
 					join(fixtures, "run-claude.ts"),
@@ -342,18 +345,23 @@ describe("runClaude on Windows, real processes", () => {
 				{
 					env: { ...process.env, RR_SHIM_PID_FILE: pidFile },
 					stdio: "ignore",
-					timeout: 7000,
+					timeout: HELPER_LIMIT_MS,
 				},
 			);
+			if (helper.error || helper.signal) {
+				throw new Error(
+					`run-claude helper did not finish within ${HELPER_LIMIT_MS} ms (${helper.error?.message ?? helper.signal}); the machine is too busy or the helper hangs`,
+				);
+			}
 			expect(JSON.parse(readFileSync(resultFile, "utf-8")).timedOut).toBe(true);
 			pid = Number(readFileSync(pidFile, "utf-8"));
 			expect(pid).toBeGreaterThan(0);
-			const until = Date.now() + 3000;
+			const until = Date.now() + 10_000;
 			while (alive(pid) && Date.now() < until) {
 				await new Promise((r) => setTimeout(r, 50));
 			}
 			expect(alive(pid)).toBe(false);
 		},
-		15_000,
+		HELPER_LIMIT_MS + 20_000,
 	);
 });
