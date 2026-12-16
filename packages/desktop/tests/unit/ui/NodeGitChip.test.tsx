@@ -123,10 +123,12 @@ describe("NodeGitChip on the card", () => {
 		const chip = chipOf(renderCard());
 		expect(chip?.tagName).not.toBe("BUTTON");
 		expect(chip?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+		// The tree's node group strokes its descendants black; the mark opts out.
+		expect(chip?.querySelector("svg")?.getAttribute("stroke")).toBe("none");
 		expect(chip?.textContent).toBe("#209");
 		expect(chip?.getAttribute("title")).toBe(LINK_PR_OPEN_HINT);
 		// Dimmed, so it reads as different from the pill that opens.
-		expect(chip?.className).toContain("opacity-60");
+		expect(chip?.className).toContain("opacity-90");
 		if (chip) fireEvent.click(chip);
 		expect(openExternal).not.toHaveBeenCalled();
 	});
@@ -146,7 +148,7 @@ describe("NodeGitChip on the card", () => {
 		expect(chip.tagName).toBe("BUTTON");
 		expect(chip.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
 		expect(chip.textContent).toBe("#209");
-		expect(chip.className).not.toContain("opacity-60");
+		expect(chip.className).not.toContain("opacity-90");
 		expect(chip.className).toContain("cursor-pointer");
 		expect(chip.getAttribute("aria-label")).toBe(
 			openPullRequestLabel("acme/app", 209),
