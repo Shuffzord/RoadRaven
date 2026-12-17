@@ -7,6 +7,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **0.9.3 is for Windows only.** It was not tested on Linux yet, so Linux
+  installs and updates stay on 0.9.2, which keeps working. On Linux the Claude
+  Code plugin needs the 0.9.3 app, and the Setup Wizard's Claude Code option
+  installs that plugin. Until the Linux build is out, keep plugin 0.9.2 if you
+  have it; a new Linux setup uses
+  `claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.2` instead
+  (tools only, no skills or pane). Release builds are
+  now separate per platform: a version tag builds Windows, and Linux is added
+  to the same release once it has been tested.
 - **The Claude Code plugin runs the app's own MCP server.** Instead of
   `npx -y @roadraven/mcp@<version>`, the plugin starts the copy the app
   installs in its user-data folder and updates at every start, so the plugin

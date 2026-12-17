@@ -42,20 +42,21 @@
 // product has no predecessor, so never produces a patch regardless of the
 // setting" — hard-requiring it here would fail CI on the project's actual
 // first release for a reason that isn't a naming regression. release.yml
-// still uploads it via glob whenever Hutch does produce one, so a patch that
-// *is* produced is never silently dropped from the release.
+// (Windows) and release-linux.yml (Linux) still upload it via glob whenever
+// Hutch does produce one, so a patch that *is* produced is never silently
+// dropped from the release.
 //
 // Fail-loud semantics (W-06 fix): in CI we MUST fail loud if the artifacts dir
 // is missing — that means the build step never produced anything, which is
 // itself a release-blocker. Locally we still skip so devs can run the broader
 // suite without a 5-minute Electrobun build first.
 //
-// Platform gating: release.yml splits the build across build-windows (windows-latest)
-// and build-linux (ubuntu-latest) runners. Each runner only produces artifacts
-// for its own platform — asserting Linux files on the Windows runner (or vice
-// versa) would always fail. So we run only the assertions that match the
-// current process platform; CI runs the test once per OS, satisfying both sets
-// across the matrix.
+// Platform gating: the build runs in two workflows, release.yml's build-windows
+// (windows-latest) and release-linux.yml's build-linux (ubuntu-latest). Each
+// runner only produces artifacts for its own platform — asserting Linux files
+// on the Windows runner (or vice versa) would always fail. So we run only the
+// assertions that match the current process platform; each workflow runs the
+// test on its own OS, satisfying both sets between them.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -116,110 +116,61 @@ jobs:
             packages/desktop/artifacts/stable-win-x64-*.patch
           if-no-files-found: error
 
-  build-linux:
-    name: Build Linux installer
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - name: Cache bun deps
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
-      # See build-windows: `bun install`'s postinstall runs `bunx electrobun
-      # prepare`, which needs this cached to avoid re-downloading the Hutch
-      # toolchain (Hutch/Cottontail/CEF/Bun) on every run.
-      - name: Cache Hutch toolchain
-        uses: actions/cache@v4
-        with:
-          path: ~/.hutch
-          key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
-      - name: Install workspace dependencies
-        run: bun install
-      - name: Build webview bundle (vite build → packages/desktop/dist)
-        run: bun run --cwd packages/desktop build
-      - name: Build MCP server bundle (bun build → packages/desktop/assets/mcp)
-        # Produces packages/desktop/assets/mcp/index.js, copied into the app
-        # bundle by electrobun.config.ts so the Setup Wizard can install the
-        # Claude Code MCP integration (v0.6).
-        run: bun run --cwd packages/desktop build:mcp
-      - name: Verify previous release is complete (delta-patch base)
-        # R2: the v0.8.4 release was published by hand before this workflow's
-        # build jobs ran, so /releases/latest already pointed at an empty
-        # v0.8.4 release when this job fetched its update manifest — 404 —
-        # and Hutch silently skipped the delta patch ("no previous release
-        # found"). HEAD the manifest before the build starts so a stale/empty
-        # `latest` fails the job loudly instead of shipping a full-bundle-only
-        # update. A 404 on a product's very first release is legitimate; set
-        # the repo Actions variable ALLOW_MISSING_PREVIOUS_RELEASE=1 to bypass
-        # (no silent skip otherwise).
-        shell: bash
-        env:
-          ALLOW_MISSING_PREVIOUS_RELEASE: ${{ vars.ALLOW_MISSING_PREVIOUS_RELEASE }}
-        run: |
-          if [ "$ALLOW_MISSING_PREVIOUS_RELEASE" = "1" ]; then
-            echo "ALLOW_MISSING_PREVIOUS_RELEASE=1 set - skipping delta-patch base check (use only for a product's first release)."
-            exit 0
-          fi
-          url="https://github.com/Shuffzord/RoadRaven/releases/latest/download/stable-linux-x64-update.json"
-          if ! curl -fsSLI "$url" > /dev/null; then
-            echo "::error::latest release has no linux update manifest - was the GitHub Release created by hand before this run? Delete the empty release and re-push the tag."
-            exit 1
-          fi
-          echo "Previous release manifest found at $url"
-      - name: Build Linux installer (stable channel)
-        # Produces: packages/desktop/artifacts/linux-x64-RoadRaven-Setup.tar.gz
-        #           packages/desktop/artifacts/stable-linux-x64-update.json
-        #           packages/desktop/artifacts/stable-linux-x64-RoadRaven.tar.zst
-        #           packages/desktop/artifacts/stable-linux-x64-<hash>.patch (optional)
-        # NOTE per R-01: Electrobun ships .tar.gz, NOT .deb. Wave-0 test asserts no .deb.
-        # The installer wrapper (.tar.gz) OMITS the channel prefix for "stable"
-        # builds (unlike 1.x); the updater triplet (.tar.zst/update.json/.patch)
-        # keeps the full stable-linux-x64- prefix. Names verified against
-        # electrobun@2.0.1 src/shared/naming.ts.
-        run: bunx electrobun build --env=stable
-        working-directory: packages/desktop
-      - name: Smoke-test installer artifact naming + .deb absence
-        run: bunx vitest run tests/release/installer-artifacts.test.ts
-      - name: Upload installer + update manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-installer
-          path: |
-            packages/desktop/artifacts/linux-x64-*.tar.gz
-            packages/desktop/artifacts/stable-linux-x64-update.json
-            packages/desktop/artifacts/stable-linux-x64-*.tar.zst
-            packages/desktop/artifacts/stable-linux-x64-*.patch
-          if-no-files-found: error
-
   github-release:
     name: Create GitHub Release with installers
+    # A tag releases Windows only. Linux is built and attached later, by hand,
+    # with release-linux.yml once it has been tested on Linux.
     if: github.event_name == 'push'
-    needs: [build-windows, build-linux]
+    needs: [build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+      - name: Carry the previous release's Linux files
+        # install.sh and the Linux app's update check read
+        # /releases/latest/download/. A new latest release without Linux files
+        # answers them 404, so copy the Linux files of the current latest
+        # release (the previous one: this run has not created its release
+        # yet) unchanged. Linux users stay on that version until
+        # release-linux.yml replaces them. Fail here, before the release
+        # exists, if they are missing: a release without them breaks every
+        # Linux install and update.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*linux-x64*' --dir carried
+          for f in linux-x64-RoadRaven-Setup.tar.gz stable-linux-x64-update.json stable-linux-x64-RoadRaven.tar.zst; do
+            if [ ! -f "carried/$f" ]; then
+              echo "::error::latest release has no $f to carry - Linux installs and updates would break. Run release-linux.yml for the previous tag first."
+              exit 1
+            fi
+          done
+          ls -l carried
       - name: Generate SHA256SUMS
         # install.sh and package-manager manifests verify downloads against
-        # this. Written outside the glob first so it never hashes itself.
-        run: sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .
-        working-directory: artifacts
+        # this; install.sh greps for "  <asset>$", so every line holds a bare
+        # file name. Lists the built and the carried files. Written outside
+        # both folders first so it never hashes itself.
+        run: |
+          (cd artifacts && sha256sum *) > SHA256SUMS
+          (cd carried && sha256sum *) >> SHA256SUMS
+          mv SHA256SUMS artifacts/
+          cat artifacts/SHA256SUMS
       - name: Attest build provenance
         # Verify with: gh attestation verify <file> --repo Shuffzord/RoadRaven
+        # Only what this run built, plus SHA256SUMS. The carried Linux files
+        # keep the attestation of the run that built them.
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: artifacts/*
       - name: Create release and attach artifacts
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**
+          files: |
+            artifacts/**
+            carried/**
           draft: false
           prerelease: false
           generate_release_notes: true
@@ -230,7 +181,7 @@ jobs:
     name: Publish @roadraven/core to npm
     # Disabled for v0.5.0 alpha — npm trusted publishers not configured yet.
     if: false
-    needs: [build-windows, build-linux]
+    needs: [build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -268,11 +219,12 @@ jobs:
     # npmjs.com. A plain `npm publish` from this job answers E404 on the PUT
     # (v0.8.1–v0.8.3 runs, 2026-09-23/24) — that is the permission, not a bug.
     #
-    # Runs on a tag push after both installers built, or on workflow_dispatch
-    # for an existing tag (the build jobs are skipped then, so `needs` results
-    # are "skipped" and the condition has to look at the event, not at them).
-    needs: [build-windows, build-linux]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (needs.build-windows.result == 'success' && needs.build-linux.result == 'success')) }}
+    # Runs on a tag push after the Windows installer built (a tag no longer
+    # builds Linux, see release-linux.yml), or on workflow_dispatch for an
+    # existing tag (the build job is skipped then, so the `needs` result is
+    # "skipped" and the condition has to look at the event, not at it).
+    needs: [build-windows]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.build-windows.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
