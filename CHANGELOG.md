@@ -175,6 +175,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Pasting nodes copied from another roadmap no longer stops the roadmap
+  from saving.** A pasted status this roadmap does not have becomes its first
+  open status.
 - **An event with a custom status no longer stops the roadmap from saving.**
   The Event API accepted any status listed in the file's `statusConfig`, but
   only the four built-in ones could be saved. Every declared status now saves

@@ -1,4 +1,11 @@
-import type { RoadmapNode } from "../../../../../packages/core/src/schema";
+import type {
+	RoadmapNode,
+	RoadmapSchema,
+} from "../../../../../packages/core/src/schema";
+import {
+	defaultStatusFor,
+	isKnownStatus,
+} from "../../../../../packages/core/src/statusCategory";
 
 /**
  * Magic string that gates clipboard parse — any paste whose JSON envelope is
@@ -62,4 +69,22 @@ export function refreshNodeIds(node: RoadmapNode): RoadmapNode {
 		children: node.children?.map(refreshNodeIds),
 	};
 	return cloned;
+}
+
+/**
+ * A subtree with every status the roadmap does not know replaced by its
+ * default open status, at every depth. A pasted subtree may come from another
+ * roadmap with other statuses; without this the roadmap stops saving.
+ */
+export function withKnownStatuses(
+	node: RoadmapNode,
+	schema: Pick<RoadmapSchema, "statusConfig">,
+): RoadmapNode {
+	return {
+		...node,
+		status: isKnownStatus(schema, node.status)
+			? node.status
+			: defaultStatusFor(schema, "open"),
+		children: node.children?.map((child) => withKnownStatuses(child, schema)),
+	};
 }

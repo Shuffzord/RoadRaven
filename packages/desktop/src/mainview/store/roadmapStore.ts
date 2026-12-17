@@ -24,7 +24,12 @@ import {
 } from "../lib/historyEntries";
 import { indentTarget, outdentTarget } from "../lib/treeEdits";
 import { findParentAndIndex, isDescendantOf } from "../lib/treeWalk";
-import { parseSubtree, refreshNodeIds, serializeSubtree } from "./clipboard";
+import {
+	parseSubtree,
+	refreshNodeIds,
+	serializeSubtree,
+	withKnownStatuses,
+} from "./clipboard";
 import { useHistoryStore } from "./historyStore";
 
 // Re-exported so existing importers (useKeyboardRouter.ts,
@@ -1473,9 +1478,9 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 				subtree = get().lastCopiedSubtree;
 			}
 			if (!subtree) return null;
-			const fresh = refreshNodeIds(subtree);
 			const schema = get().schema;
 			if (!schema) return null;
+			const fresh = withKnownStatuses(refreshNodeIds(subtree), schema);
 			// Insert into parent (or as root sibling if parentId null)
 			const index = childCount(parentId);
 			bumpStructural(insertAt(schema.nodes, parentId, index, fresh));
