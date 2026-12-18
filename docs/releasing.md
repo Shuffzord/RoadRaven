@@ -48,7 +48,7 @@ layout: default
     ```bash
     bun scripts/release-verify.ts
     ```
-12. Linux, once this version has been tested on Linux. Run it for the latest tag only. It builds Linux from the tag, uploads the new Linux files and `SHA256SUMS` to that tag's release, then deletes the carried Linux files the new build did not replace:
+12. Linux, once this version has been tested on Linux. If it was tested before the tag, run this right after step 7, when the release exists, so Linux is not left on the old version. Run it for the latest tag only. It builds Linux from the tag, uploads the new Linux files and `SHA256SUMS` to that tag's release, then deletes the carried Linux files the new build did not replace:
     ```bash
     gh workflow run release-linux.yml -f ref=vX.Y.Z
     gh run watch

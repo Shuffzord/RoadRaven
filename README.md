@@ -52,8 +52,7 @@ release's `SHA256SUMS`, runs the installer:
 irm https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.ps1 | iex
 ```
 
-Linux x86_64 (gets 0.9.2 for now: 0.9.3 is Windows only until its Linux build
-is tested):
+Linux x86_64:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.sh | sh
@@ -66,9 +65,6 @@ checksum steps: [Install details](#install).
 **2. Connect Claude Code.** Launch RoadRaven. The first-run **Setup Wizard**
 detects Claude Code and OpenCode and registers the bundled MCP server with one
 click. No commands, works offline. Restart your MCP host and the tools are live.
-On Linux, read the Claude Code plugin note in
-[Connect an MCP host](#connect-an-mcp-host) before you use the wizard's Claude
-Code row.
 
 **3. Try it.** Open a sample from the Welcome screen, then tell Claude Code:
 
@@ -109,11 +105,8 @@ Code plugin below is already installed, the wizard defers to it.
 
 **Claude Code plugin.** Requires **Node.js >= 24** and the RoadRaven app
 (0.9.3 or later), launched at least once: the plugin runs the MCP server the
-app installs and updates, so the two never run different versions. Until
-the 0.9.3 Linux build is out, Linux users with plugin 0.9.2 should not update
-it, and new Linux setups should skip the plugin and the wizard's Claude Code
-row and use the `claude mcp add` line under "Any other MCP host" (tools only,
-no skills or pane). From inside Claude Code:
+app installs and updates, so the two never run different versions. From
+inside Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven
@@ -191,8 +184,7 @@ RoadRaven renders through the system WebView2 runtime on Windows, so the
 download carries no bundled browser engine. Pin a version with
 `$env:ROADRAVEN_VERSION = 'v0.9.2'` before the one-liner.
 
-**Linux x86_64.** Linux currently gets 0.9.2, because 0.9.3 is Windows only
-until its Linux build is tested. The one-liner above, or by hand:
+**Linux x86_64.** The one-liner above, or by hand:
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
