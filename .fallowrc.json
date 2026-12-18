@@ -18,6 +18,11 @@
     "packages/desktop/src/bun/eventServerStandalone.ts",
     "packages/desktop/src/mainview/index.html",
     "packages/desktop/src/mainview/main.tsx",
+    // Showcase page (scripted run on the real canvas); the dev server has it at
+    // /demo/, and vite.demo.config.ts builds it into docs/demo for GitHub Pages.
+    "packages/desktop/src/mainview/demo/index.html",
+    "packages/desktop/src/mainview/demo/main.tsx",
+    "packages/desktop/vite.demo.config.ts",
     "packages/desktop/electrobun.config.ts",
     "packages/desktop/vite.config.ts",
     "packages/desktop/vitest.config.ts",
@@ -43,7 +48,10 @@
     "plugins/roadraven-hud/hooks/raven-mark.tsx",
     "plugins/roadraven-hud/hooks/bar.tsx",
     "plugins/roadraven-hud/hooks/register.test.ts",
-    "plugins/roadraven-hud/hooks/helpers.test.ts"
+    "plugins/roadraven-hud/hooks/helpers.test.ts",
+
+    // Claude Code plugin: .mcp.json runs it with `node`; nothing imports it.
+    "plugins/claude-code/launcher.mjs"
   ],
 
   // `claude-code` is the module Claude Code provides to a mod at run time
@@ -53,6 +61,8 @@
   // Paths excluded from analysis entirely.
   "ignorePatterns": [
     "**/dist/**",
+    // The built demo page (bun run demo:build); GitHub Pages serves it.
+    "docs/demo/**",
     "**/.planning/**",
     "**/.fallow/**",
     "**/coverage/**",

@@ -7,21 +7,31 @@ export type HudAgent = {
 	startedAt: number;
 	tokens?: number;
 	isDone: boolean;
+	// Set when the brief says `RoadRaven node: none (<reason>)`: the reason ("" when none given).
+	noNode?: string;
 };
+
+// A status's category (D-1): the pane asks this, never the status id.
+export type HudCategory = "open" | "active" | "waiting" | "done";
 
 export type HudNode = {
 	id: string;
 	title: string;
 	status: string;
+	category: HudCategory;
 	depth: number;
 	type?: string;
 	notes?: string;
 	priority?: string;
 	awaitingUat?: number;
-	// Direct children, and how many of them are completed.
+	// Direct children, and how many of them are in a done status.
 	done?: number;
 	total?: number;
 };
+
+// One run of an agent, from its spawn or resume: the nodes it wrote a status or notes to, and
+// whether the orchestrator was told it ended with its node untouched.
+export type HudRun = { wrote: string[]; isReported: boolean };
 
 // Read from Claude Code settings at session start: still under reduced motion or a screen reader.
 export type HudMotion = { still: boolean };
@@ -81,6 +91,7 @@ declare module "claude-code" {
 			openNotes: Record<string, true>;
 			sent: HudSent | null;
 			roadmapPath: string;
+			elsewhere: string;
 			isSending: boolean;
 			confirmRun: string;
 			runNotes: string;
@@ -92,6 +103,7 @@ declare module "claude-code" {
 			refreshing: HudRefresh;
 			seenRevision: string;
 			motion: HudMotion;
+			runs: Record<string, HudRun>;
 		};
 	}
 }

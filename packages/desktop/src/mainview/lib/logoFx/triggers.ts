@@ -1,4 +1,8 @@
 import {
+	isDone,
+	isWaiting,
+} from "../../../../../../packages/core/src/statusCategory";
+import {
 	LOGO_FX_ACTION,
 	LOGO_FX_BATCH_MIN,
 	LOGO_FX_VARIANT,
@@ -38,6 +42,10 @@ const PRECEDENCE: readonly LogoFxAction[] = [
 /** What a node looked like when the snapshot was taken. */
 export interface NodeFacts {
 	status: string;
+	/** The status is in the roadmap's `done` category. */
+	done: boolean;
+	/** The status is in the roadmap's `waiting` category. */
+	waiting: boolean;
 	updatedAt?: string;
 	parentId: string | null;
 	childIds: readonly string[];
@@ -65,9 +73,13 @@ interface TreeNode {
 	children?: readonly TreeNode[];
 }
 
-/** O(n) copy of every node's status, updatedAt and place in the tree. */
+/**
+ * O(n) copy of every node's status, updatedAt and place in the tree.
+ * `schema` gives the status categories; without it the built-in four decide.
+ */
 export function snapshotNodes(
 	roots: readonly TreeNode[],
+	schema: Parameters<typeof isDone>[0] = {},
 ): Map<string, NodeFacts> {
 	const out = new Map<string, NodeFacts>();
 	const walk = (list: readonly TreeNode[], parentId: string | null) => {
@@ -75,6 +87,8 @@ export function snapshotNodes(
 			const children = node.children ?? [];
 			out.set(node.id, {
 				status: node.status,
+				done: isDone(schema, node.status),
+				waiting: isWaiting(schema, node.status),
 				updatedAt: node.updatedAt,
 				parentId,
 				childIds: children.map((c) => c.id),
@@ -124,7 +138,7 @@ function allChildrenCompleted(
 ): boolean {
 	const parent = parentId === null ? undefined : nodes.get(parentId);
 	if (!parent) return false;
-	return parent.childIds.every((id) => nodes.get(id)?.status === "completed");
+	return parent.childIds.every((id) => nodes.get(id)?.done === true);
 }
 
 /** The action a node's status change performs, if any. */
@@ -134,8 +148,12 @@ function statusAction(
 	node: NodeFacts,
 ): LogoFxAction | null {
 	if (before.status === node.status) return null;
-	if (node.status === "blocked") return LOGO_FX_ACTION.NODE_BLOCKED;
-	if (node.status !== "completed") return null;
+	// The glitch means "it went wrong": the node enters the waiting category,
+	// whatever the roadmap calls that status. A move between two waiting
+	// statuses is no new failure, and an id `blocked` that the roadmap puts in
+	// another category is not one.
+	if (node.waiting && !before.waiting) return LOGO_FX_ACTION.NODE_BLOCKED;
+	if (!node.done) return null;
 	return allChildrenCompleted(nodes, node.parentId)
 		? LOGO_FX_ACTION.PHASE_COMPLETED
 		: LOGO_FX_ACTION.NODE_COMPLETED;

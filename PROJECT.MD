@@ -118,8 +118,8 @@ bun scripts/bump-version.ts X.Y.Z   # from the repo root; validate-then-write,
 
 It rewrites the three publishable package.json files (desktop, core,
 plugins/claude-code) and the literal pins in
-`plugins/claude-code/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`
-and `plugins/claude-code/.mcp.json` (`@roadraven/mcp@X.Y.Z`), plus both
+`plugins/claude-code/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`,
+plus both
 version fields in `plugins/claude-code/server.json` (MCP Registry metadata)
 and every `@roadraven/mcp@X.Y.Z` pin in `plugins/claude-code/README.md`,
 and the three workspace `version` fields in `bun.lock`.

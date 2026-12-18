@@ -19,6 +19,27 @@ describe("countDone", () => {
 	it("is 0 for an empty list", () => {
 		expect(countDone([])).toBe(0);
 	});
+
+	it("counts every status of the done category, custom ones included", () => {
+		const schema = {
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" as const },
+				{ id: "shipped", label: "Shipped", category: "done" as const },
+				{ id: "verified", label: "Verified", category: "done" as const },
+			],
+		};
+		expect(
+			countDone(
+				[
+					{ status: "shipped" },
+					{ status: "verified" },
+					{ status: "todo" },
+					{ status: "completed" },
+				],
+				schema,
+			),
+		).toBe(3);
+	});
 });
 
 describe("formatAge", () => {

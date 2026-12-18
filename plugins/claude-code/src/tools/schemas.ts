@@ -11,14 +11,14 @@
 //   plugin and Bun schemas in sync prevents the agent from getting a cryptic
 //   Zod error before the Bun gate layer — and is what agentToolSchemas.ts:22
 //   asks for explicitly ("IMPORTANT: keep these in sync").
-// - agent mutations use the core NodeStatusSchema. statusConfig remains a display
-//   configuration surface; it does not expand the persisted node-status union.
+// - status inputs are any string: the app checks them against the open
+//   roadmap's statusConfig (a declared id, or a category name as an alias).
 // - Cycle detection / cross-$ref / cascade gates live in the handler, not Zod (the
 //   schema only checks the input shape, not the live tree state).
 import { z } from "zod";
 import {
-	NodeStatusSchema,
-	StatusConfigSchema,
+	NewStatusConfigSchema,
+	StatusCategorySchema,
 	TypeConfigSchema,
 } from "../../../../packages/core/src/schema";
 
@@ -50,6 +50,40 @@ const ExpectedRevision = z
 		"Revision from your last getRoadmap/getNode read. If the roadmap changed since, the write fails with stale_write instead of clobbering.",
 	);
 
+// v0.9.3: shallow patch of a node's branch / pull request link. A null value
+// deletes that key; `git: null` removes the link. Formats are checked by the
+// app (invalid_git with field and value); `auto` is refused because GitHub
+// sync writes it, not agents.
+const GitLinkPatchInput = z
+	.strictObject({
+		repo: z
+			.string()
+			.nullable()
+			.optional()
+			.describe(
+				'"owner/name", only when the work is in another repository than the roadmap\'s',
+			),
+		branch: z.string().nullable().optional().describe("Branch name"),
+		pr: z.number().nullable().optional().describe("Pull request number"),
+		head: z
+			.string()
+			.nullable()
+			.optional()
+			.describe(
+				"The commit (7-40 hex chars) a reviewer last verified, not the pull request's head",
+			),
+	})
+	.nullable()
+	.describe(
+		"Branch / pull request link patch: null value deletes that key, unlisted keys kept, null removes the link. Lands on the link legacy metadata (branch, pr, pr_url, head) held, and removes those metadata keys. Needs app 0.9.3 or newer.",
+	);
+
+// A status input: the app resolves it against the open roadmap and refuses
+// anything else with invalid_status listing the roadmap's ids.
+const STATUS_INPUT =
+	"any status id of the roadmap, or a category name (open, active, waiting, done) for the roadmap's default status of that category; getStatusConfig lists them";
+const StatusInput = z.string().min(1);
+
 // -- Read tools (only non-trivial input shapes get a schema) ------------------
 
 export const GetNodeInputSchema = z.object({
@@ -68,12 +102,25 @@ export const FindNodesInputSchema = z.object({
 		.union([z.string(), z.array(z.string()).min(1)])
 		.optional()
 		.describe(
-			'One status, or a list of statuses to match any of (e.g. ["in-progress", "blocked"] for open work)',
+			'One status id, or a list of ids to match any of (e.g. ["building", "review"]). To match every status of a kind, use category',
 		),
+	category: StatusCategorySchema.optional().describe(
+		"Nodes whose status is in this category: open, active, waiting or done",
+	),
 	type: z.string().optional(),
 	metaKey: z.string().optional(),
 	metaValue: z.unknown().optional(),
 	parentId: IdString.optional(),
+	branch: z
+		.string()
+		.optional()
+		.describe("Nodes linked to this branch. Needs app 0.9.3 or newer."),
+	hasPr: z
+		.boolean()
+		.optional()
+		.describe(
+			"true: nodes linked to a pull request; false: nodes without one. Needs app 0.9.3 or newer.",
+		),
 	omitNotes: z
 		.boolean()
 		.optional()
@@ -90,11 +137,12 @@ export const CreateNodeInputSchema = z.object({
 		"Optional caller-supplied node id (UUID or slug ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$). Use when recreating a node so its identity stays stable and history/metadata continuity survives file churn. Fails with duplicate_id if the id already exists anywhere in the tree. Omit to auto-generate a UUID.",
 	),
 	type: z.string().optional().describe("Node type id"),
-	status: NodeStatusSchema.optional().describe(
-		"Core node status — defaults to not-started",
+	status: StatusInput.optional().describe(
+		`Node status: ${STATUS_INPUT}. Defaults to the roadmap's first open status`,
 	),
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
+	git: GitLinkPatchInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -102,7 +150,9 @@ export const CreateNodeInputSchema = z.object({
 // StatusConfig / TypeConfig zod schemas for downstream parse compatibility.
 export const CreateRoadmapInputSchema = z.object({
 	title: z.string().min(1).optional(),
-	statusConfig: z.array(StatusConfigSchema).optional(),
+	statusConfig: NewStatusConfigSchema.optional().describe(
+		"The roadmap's statuses; an id other than not-started, in-progress, completed or blocked needs a category. Omit for the default set: not-started, building, review, blocked, completed",
+	),
 	typeConfig: z.array(TypeConfigSchema).optional(),
 });
 
@@ -111,6 +161,18 @@ export const CreateRoadmapInputSchema = z.object({
 export const RenameNodeInputSchema = z.object({
 	nodeId: IdString,
 	title: z.string().min(1).max(200),
+	expectedRevision: ExpectedRevision,
+});
+
+export const UpdateNodeStatusInputSchema = z.object({
+	nodeId: IdString.describe("The node UUID from the roadmap"),
+	status: StatusInput.describe(`Node status: ${STATUS_INPUT}`),
+	meta: z
+		.record(z.string(), z.unknown())
+		.optional()
+		.describe(
+			"Arbitrary key-value metadata, e.g. { branch, commit, ci_run_id }",
+		),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -142,7 +204,7 @@ export const UpdateNodeMetadataInputSchema = z.object({
 });
 
 // v0.7 Phase 2 — atomic batch write. 1..100 items; each item must carry at
-// least one of status/notes/metadata. metadata uses the same D-04 PATCH
+// least one of status/notes/metadata/git. metadata uses the same D-04 PATCH
 // semantics as updateNodeMetadata (null value deletes that key). All-or-
 // nothing: any invalid item rejects the whole batch (batch_validation_failed)
 // and NOTHING is applied.
@@ -152,28 +214,36 @@ export const UpdateNodesInputSchema = z.object({
 			z
 				.object({
 					nodeId: IdString.describe("ID of the target node"),
-					status: NodeStatusSchema.optional().describe(
-						"New core node status id",
+					status: StatusInput.optional().describe(
+						`New status: ${STATUS_INPUT}`,
 					),
 					notes: z
 						.string()
 						.optional()
-						.describe("Replacement notes string (markdown)"),
+						.describe("Notes string (markdown), applied as notesMode says"),
+					notesMode: z
+						.enum(["replace", "append"])
+						.optional()
+						.describe(
+							'"replace" (default) overwrites the node\'s notes; "append" adds a blank line then your text after the existing notes. Needs app 0.9.3 or newer.',
+						),
 					metadata: z
 						.record(z.string(), z.unknown().nullable())
 						.optional()
 						.describe(
 							"Shallow metadata patch — null value deletes that key, unlisted keys preserved",
 						),
+					git: GitLinkPatchInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
-						u.metadata !== undefined,
+						u.metadata !== undefined ||
+						u.git !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata",
+							"Each update needs at least one of status, notes, metadata, git",
 					},
 				),
 		)

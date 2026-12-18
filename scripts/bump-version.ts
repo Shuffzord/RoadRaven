@@ -68,13 +68,6 @@ const textTargets = [
 		label: '"version": "..." (hud marketplace entry)',
 	},
 	{
-		// Pinned MCP server version the plugin's npx invocation installs.
-		path: "plugins/claude-code/.mcp.json",
-		regex: /@roadraven\/mcp@[^"]+/,
-		replacement: `@roadraven/mcp@${newVersion}`,
-		label: '"@roadraven/mcp@..."',
-	},
-	{
 		// MCP Registry metadata: the server version and the npm package
 		// version it points at are both literals, hence the global flag.
 		path: "plugins/claude-code/server.json",

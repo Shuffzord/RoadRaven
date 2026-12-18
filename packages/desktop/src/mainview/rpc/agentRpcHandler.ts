@@ -9,13 +9,31 @@
 // cascade_required (D-11), cannot_delete_last_root, move_would_create_cycle,
 // unknown_tool.
 import { z } from "zod";
-import { LIFECYCLE_NODE_ID } from "../../../../../packages/core/src/plugin";
-import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import {
-	NodeStatusSchema,
-	StatusConfigSchema,
+	applyGitPatch,
+	type GitLinkPatch,
+	readGitLink,
+} from "../../../../../packages/core/src/gitLink";
+import { LIFECYCLE_NODE_ID } from "../../../../../packages/core/src/plugin";
+import type {
+	GitLink,
+	RoadmapNode,
+	RoadmapSchema,
+	StatusConfig,
+} from "../../../../../packages/core/src/schema";
+import {
+	NEW_STATUS_CONFIG_HINT,
+	NewStatusConfigSchema,
+	StatusCategorySchema,
 	TypeConfigSchema,
 } from "../../../../../packages/core/src/schema";
+import {
+	categoryOf,
+	defaultStatusFor,
+	isDeclaredStatus,
+	statusListOf,
+	unknownStatusHint,
+} from "../../../../../packages/core/src/statusCategory";
 import type { IntegrationEvent } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { isDescendantOf } from "../lib/treeWalk";
@@ -141,10 +159,31 @@ function appendAgentDrawerEvent(
 interface FindNodesFilter {
 	titleContains?: string;
 	status?: string;
+	category?: string;
 	type?: string;
 	metaKey?: string;
 	metaValue?: unknown;
 	parentId?: string;
+	// v0.9.3: on the link as readGitLink gives it, legacy metadata included.
+	branch?: string;
+	hasPr?: boolean;
+}
+
+function matchesGitFilter(node: RoadmapNode, filter: FindNodesFilter): boolean {
+	if (filter.branch === undefined && filter.hasPr === undefined) return true;
+	const link = readGitLink(node);
+	if (filter.branch !== undefined && link?.branch !== filter.branch)
+		return false;
+	return (
+		filter.hasPr === undefined || (link?.pr !== undefined) === filter.hasPr
+	);
+}
+
+/** v0.9.3: a node as getNode / findNodes answer it, with `git` as readGitLink
+ *  gives it, so a roadmap with only legacy keys answers like a migrated one. */
+function withGitLink(node: RoadmapNode): RoadmapNode {
+	const git = readGitLink(node);
+	return git ? { ...node, git } : node;
 }
 
 function matchesFilter(
@@ -161,12 +200,68 @@ function matchesFilter(
 	if (filter.type !== undefined && node.type !== filter.type) return false;
 	if (filter.parentId !== undefined && parentId !== filter.parentId)
 		return false;
+	if (!matchesGitFilter(node, filter)) return false;
 	if (filter.metaKey !== undefined) {
 		const v = node.metadata?.[filter.metaKey];
 		if (filter.metaValue !== undefined && v !== filter.metaValue) return false;
 		if (filter.metaValue === undefined && v === undefined) return false;
 	}
 	return true;
+}
+
+type StatusSource = Pick<RoadmapSchema, "statusConfig">;
+
+/**
+ * st-mcp: the status an agent's input means in this roadmap. A declared id is
+ * itself (it wins over a category name of the same spelling); a category name
+ * means the roadmap's default status of that category. Undefined when the
+ * roadmap has no such status. The Event API allowlist (rpc.ts) takes the same
+ * statusListOf ids.
+ */
+function resolveStatus(schema: StatusSource, input: string) {
+	if (isDeclaredStatus(schema, input)) return input;
+	const category = StatusCategorySchema.safeParse(input);
+	if (!category.success) return undefined;
+	const status = defaultStatusFor(schema, category.data);
+	return isDeclaredStatus(schema, status) ? status : undefined;
+}
+
+function statusHint(schema: StatusSource): string {
+	const ids = statusListOf(schema).map((e) => e.id);
+	return unknownStatusHint(ids.join(", "), schema);
+}
+
+function invalidStatus(schema: StatusSource, input: unknown): AgentResult {
+	return {
+		ok: false,
+		error: `Status '${String(input)}' is not a status of this roadmap.`,
+		code: "invalid_status",
+		hint: statusHint(schema),
+	};
+}
+
+type RoadmapUpdates = {
+	title?: string;
+	statusConfig?: StatusConfig[];
+	typeConfig?: z.infer<typeof TypeConfigSchema>[];
+};
+
+/**
+ * createRoadmap's overrides on the new roadmap. A status list of its own moves
+ * the root to that list's default open status, so the root holds a status the
+ * roadmap declares. The root is edited in place, as the store edits nodes, so
+ * the node index stays right.
+ */
+function withRoadmapUpdates(
+	schema: RoadmapSchema,
+	updates: RoadmapUpdates,
+): RoadmapSchema {
+	const { statusConfig } = updates;
+	if (statusConfig) {
+		const status = defaultStatusFor({ statusConfig }, "open");
+		for (const root of schema.nodes) root.status = status;
+	}
+	return { ...schema, ...updates };
 }
 
 function walkNodes(
@@ -246,18 +341,102 @@ function buildAncestorIds(
 	};
 }
 
+// The tools the dispatcher below has a case for; getOpenFile reports them.
+const SUPPORTED_TOOLS = [
+	"getRoadmap",
+	"getNode",
+	"findNodes",
+	"getStatusConfig",
+	"getTypeConfig",
+	"getOpenFile",
+	"createNode",
+	"createRoadmap",
+	"renameNode",
+	"updateNodeStatus",
+	"updateNodeType",
+	"updateNodeNotes",
+	"updateNodeMetadata",
+	"updateNodes",
+	"moveNode",
+	"deleteNode",
+	"saveFile",
+	"saveFileAs",
+	"openFile",
+	"cameraFitView",
+	"revealNode",
+];
+
+/**
+ * v0.7 Phase 4: mode "append" joins existing notes + blank line + new text;
+ * empty/absent existing notes fall through to a plain set.
+ */
+function nextNotes(
+	existing: string | undefined,
+	notes: string,
+	mode: unknown,
+): string {
+	return mode === "append" && existing ? `${existing}\n\n${notes}` : notes;
+}
+
 type BatchUpdateItem = {
 	nodeId: string;
 	status?: string;
 	notes?: string;
+	notesMode?: "replace" | "append";
 	metadata?: Record<string, unknown | null>;
+	git?: GitLinkPatch | null;
 };
+
+type StagedNode = Pick<RoadmapNode, "notes" | "metadata" | "git">;
+type ResolvedItem = {
+	nodeId: string;
+	status?: string;
+	notes?: string;
+	metadata?: Record<string, unknown>;
+	git?: GitLink | null;
+};
+
+/**
+ * One batch item against what earlier items left its node at. v0.9.3: `git`
+ * lands after the item's metadata patch (applyGitPatch), and its final
+ * metadata is the one without the legacy link keys.
+ */
+function resolveBatchItem(
+	u: BatchUpdateItem,
+	current: StagedNode,
+): ResolvedItem | { ok: false; field: string; value: unknown } {
+	const notes =
+		u.notes === undefined
+			? undefined
+			: nextNotes(current.notes, u.notes, u.notesMode);
+	const metadata =
+		u.metadata === undefined
+			? undefined
+			: mergeMetadataPatch(current.metadata, u.metadata);
+	const item = { nodeId: u.nodeId, status: u.status, notes, metadata };
+	if (u.git === undefined) return item;
+	const link = applyGitPatch(
+		{ git: current.git, metadata: metadata ?? current.metadata },
+		u.git,
+	);
+	if (!link.ok) return link;
+	return { ...item, metadata: link.metadata, git: link.git ?? null };
+}
+
+function stageItem(current: StagedNode, item: ResolvedItem): StagedNode {
+	return {
+		notes: item.notes ?? current.notes,
+		metadata: item.metadata ?? current.metadata,
+		git: item.git === undefined ? current.git : (item.git ?? undefined),
+	};
+}
 
 /**
  * v0.7 Phase 2 — atomic batch write (`updateNodes`). Validates EVERY item
  * first (all-or-nothing: any failure rejects the whole batch with a per-item
- * `{index, nodeId, code}` report and NOTHING is applied), then applies via ONE
- * store action so revision and statusTick each bump exactly once per batch.
+ * `{index, nodeId, code, field, value}` report and NOTHING is applied), then
+ * applies via ONE store action so revision and statusTick each bump at most once
+ * per batch. Items on one node compose in order.
  */
 function handleUpdateNodesBatch(
 	args: Record<string, unknown>,
@@ -266,51 +445,68 @@ function handleUpdateNodesBatch(
 	eventLog: LogStoreState,
 ): AgentResult {
 	const updates = args.updates as BatchUpdateItem[];
-	const failures: Array<{ index: number; nodeId: string; code: string }> = [];
-	const stagedMetadata = new Map<string, Record<string, unknown>>();
-	const resolved: Array<{
+	const schema = { statusConfig: store.schema?.statusConfig };
+	const failures: Array<{
+		index: number;
 		nodeId: string;
-		status?: string;
-		notes?: string;
-		metadata?: Record<string, unknown>;
+		code: string;
+		field: string;
+		value: unknown;
 	}> = [];
+	// What earlier items in the batch leave a node's notes, metadata and git at.
+	const staged = new Map<string, StagedNode>();
+	const resolved: ResolvedItem[] = [];
 	updates.forEach((u, index) => {
 		const node = store.nodeIndex.get(u.nodeId);
 		if (!node) {
-			failures.push({ index, nodeId: u.nodeId, code: "node_not_found" });
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "node_not_found",
+				field: "nodeId",
+				value: u.nodeId,
+			});
 			return;
 		}
-		if (
-			u.status !== undefined &&
-			!NodeStatusSchema.safeParse(u.status).success
-		) {
-			failures.push({ index, nodeId: u.nodeId, code: "invalid_status" });
+		const status =
+			u.status === undefined ? undefined : resolveStatus(schema, u.status);
+		if (u.status !== undefined && status === undefined) {
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "invalid_status",
+				field: "status",
+				value: u.status,
+			});
 		}
-		const metadata =
-			u.metadata === undefined
-				? undefined
-				: mergeMetadataPatch(
-						stagedMetadata.get(u.nodeId) ?? node.metadata,
-						u.metadata,
-					);
-		if (metadata !== undefined) stagedMetadata.set(u.nodeId, metadata);
-		resolved.push({
-			nodeId: u.nodeId,
-			status: u.status,
-			notes: u.notes,
-			metadata,
-		});
+		const current = staged.get(u.nodeId) ?? node;
+		const item = resolveBatchItem({ ...u, status }, current);
+		if ("ok" in item) {
+			const { field, value } = item;
+			failures.push({
+				index,
+				nodeId: u.nodeId,
+				code: "invalid_git",
+				field,
+				value,
+			});
+			return;
+		}
+		staged.set(u.nodeId, stageItem(current, item));
+		resolved.push(item);
 	});
 	if (failures.length > 0) {
 		return {
 			ok: false,
 			error: `Batch rejected: ${failures.length} of ${updates.length} item(s) failed validation. Nothing was applied.`,
 			code: "batch_validation_failed",
-			hint: "Fix the listed items and resend the whole batch.",
+			hint: failures.some((f) => f.code === "invalid_status")
+				? `Fix the listed items and resend the whole batch. ${statusHint(schema)}`
+				: "Fix the listed items and resend the whole batch.",
 			data: { failures },
 		};
 	}
-	quiet(() => store.updateNodesBatch(resolved));
+	const changed = quiet(() => store.updateNodesBatch(resolved));
 	// Live pulse for every touched node in ONE setState — recordAgentLive/
 	// recordLiveSource bumps statusTick per call, which would break the
 	// "statusTick bumps once per batch" contract (updateNodesBatch already
@@ -341,7 +537,37 @@ function handleUpdateNodesBatch(
 			// Final revision AFTER the single batch bump — agents chain the next
 			// expectedRevision from here without a re-read.
 			revision: roadmapStore.getState().agentRevision,
+			results: resolved.map(({ nodeId }, i) => ({
+				nodeId,
+				changed: changed[i].length > 0 ? changed[i] : "unchanged",
+			})),
 		},
+	};
+}
+
+const GIT_HINT =
+	"repo is owner/name, branch has no spaces, pr is a positive integer, head is a 7-40 character hex commit.";
+
+/**
+ * v0.9.3: createNode's metadata and link after its `git` patch, through the
+ * same applyGitPatch as updateNodes — or the invalid_git answer.
+ */
+function createNodeFields(
+	args: Record<string, unknown>,
+): { metadata?: Record<string, unknown>; git?: GitLink } | AgentResult {
+	const metadata =
+		args.metadata && typeof args.metadata === "object"
+			? (args.metadata as Record<string, unknown>)
+			: undefined;
+	if (args.git === undefined) return { metadata };
+	const link = applyGitPatch({ metadata }, args.git as GitLinkPatch | null);
+	if (link.ok) return { metadata: link.metadata, git: link.git };
+	return {
+		ok: false,
+		error: `Invalid ${link.field}: ${JSON.stringify(link.value)}.`,
+		code: "invalid_git",
+		hint: GIT_HINT,
+		data: { field: link.field, value: link.value },
 	};
 }
 
@@ -383,6 +609,8 @@ export async function handleAgentRequest(
 	const store = useRoadmapStore.getState();
 	const eventLog = useEventLogStore.getState();
 	const schema = store.schema;
+	// st-mcp: the open roadmap's statuses, for the status inputs and reads.
+	const statuses = { statusConfig: schema?.statusConfig };
 
 	// Tools that don't require a loaded schema. openFile MUST be here (v0.7
 	// Phase 4 dogfood fix): with no schema loaded, no_file_loaded's hint says
@@ -481,7 +709,7 @@ export async function handleAgentRequest(
 			return {
 				ok: true,
 				data: {
-					node: merged,
+					node: withGitLink(merged),
 					parentId: ancestry.parentId,
 					ancestorIds: ancestry.ancestorIds,
 					// v0.7 CONC-01: see getRoadmap above.
@@ -498,21 +726,24 @@ export async function handleAgentRequest(
 			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
 			walkNodes(schema!.nodes, null, (n, parentId) => {
 				const mergedNode = mergeLiveStatus(n, liveEventMeta);
-				if (matchesFilter(mergedNode, parentId, filter))
-					out.push({ node: mergedNode, parentId });
+				const inCategory =
+					filter.category === undefined ||
+					categoryOf(statuses, mergedNode.status) === filter.category;
+				if (inCategory && matchesFilter(mergedNode, parentId, filter))
+					out.push({ node: withGitLink(mergedNode), parentId });
 			});
 			return { ok: true, data: { nodes: out } };
 		}
 
 		case "getStatusConfig":
-			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
-			return { ok: true, data: { statusConfig: schema!.statusConfig ?? [] } };
+			return { ok: true, data: { statusConfig: statusListOf(statuses) } };
 
 		case "getTypeConfig":
 			// biome-ignore lint/style/noNonNullAssertion: schema null-checked above
 			return { ok: true, data: { typeConfig: schema!.typeConfig ?? [] } };
 
-		case "getOpenFile":
+		case "getOpenFile": {
+			const { APP_VERSION } = await import("../lib/appVersion");
 			return {
 				ok: true,
 				data: {
@@ -520,25 +751,23 @@ export async function handleAgentRequest(
 					isUntitled: store.isUntitled,
 					title: schema?.title ?? null,
 					nodeCount: store.nodeIndex.size,
+					// v0.9.3: the plugin reads a missing appVersion as "app older than 0.9.3".
+					appVersion: APP_VERSION,
+					supportedTools: SUPPORTED_TOOLS,
 				},
 			};
+		}
 
 		// -------- CREATE TOOLS --------
 		case "createNode": {
 			const parentId = args.parentId as string;
 			const title = args.title as string;
-			const parsedStatus =
+			const status =
 				args.status === undefined
 					? undefined
-					: NodeStatusSchema.safeParse(args.status);
-			if (parsedStatus && !parsedStatus.success) {
-				return {
-					ok: false,
-					error: `Invalid node status '${String(args.status)}'.`,
-					code: "invalid_status",
-					hint: `Use one of: ${NodeStatusSchema.options.join(", ")}.`,
-				};
-			}
+					: resolveStatus(statuses, String(args.status));
+			if (args.status !== undefined && !status)
+				return invalidStatus(statuses, args.status);
 			// v0.7 Phase 4: optional caller-supplied id (format validated by the
 			// Bun gate). Keeps node identity stable across delete/recreate.
 			const requestedId = typeof args.id === "string" ? args.id : undefined;
@@ -550,18 +779,17 @@ export async function handleAgentRequest(
 					hint: "Pick a different id, or omit id to auto-generate one.",
 				};
 			}
+			const fields = createNodeFields(args);
+			if ("ok" in fields) return fields;
 			const meta = (args.meta ?? {}) as Record<string, unknown>;
 			const source =
 				typeof meta.source === "string" ? meta.source : "claude-code";
 			const newId = quiet(() =>
 				store.addChild(parentId, title, requestedId, {
-					status: parsedStatus?.data,
+					status,
 					type: typeof args.type === "string" ? args.type : undefined,
 					notes: typeof args.notes === "string" ? args.notes : undefined,
-					metadata:
-						args.metadata && typeof args.metadata === "object"
-							? (args.metadata as Record<string, unknown>)
-							: undefined,
+					...fields,
 					liveEvent: { lastEventAt: Date.now(), source, meta },
 				}),
 			);
@@ -591,20 +819,16 @@ export async function handleAgentRequest(
 			// them — the prior `as typeof ...` cast let malformed configs
 			// (missing required `id`/`label`) through, breaking subsequent
 			// operations that assume well-formed entries.
-			const updates: {
-				title?: string;
-				statusConfig?: z.infer<typeof StatusConfigSchema>[];
-				typeConfig?: z.infer<typeof TypeConfigSchema>[];
-			} = {};
+			const updates: RoadmapUpdates = {};
 			if (typeof args.title === "string") updates.title = args.title;
 			if (Array.isArray(args.statusConfig)) {
-				const parsed = z.array(StatusConfigSchema).safeParse(args.statusConfig);
+				const parsed = NewStatusConfigSchema.safeParse(args.statusConfig);
 				if (!parsed.success) {
 					return {
 						ok: false,
 						error: `Invalid statusConfig: ${parsed.error.issues[0].message}`,
 						code: "invalid_input",
-						hint: "Each entry must have id and label.",
+						hint: NEW_STATUS_CONFIG_HINT,
 					};
 				}
 				updates.statusConfig = parsed.data;
@@ -631,7 +855,7 @@ export async function handleAgentRequest(
 				useRoadmapStore.getState().newUntitledSchema();
 				if (Object.keys(updates).length > 0) {
 					useRoadmapStore.setState((s) => ({
-						schema: s.schema ? { ...s.schema, ...updates } : s.schema,
+						schema: s.schema ? withRoadmapUpdates(s.schema, updates) : s.schema,
 					}));
 				}
 				const post = useRoadmapStore.getState();
@@ -667,15 +891,8 @@ export async function handleAgentRequest(
 
 		case "updateNodeStatus": {
 			const nodeId = args.nodeId as string;
-			const parsedStatus = NodeStatusSchema.safeParse(args.status);
-			if (!parsedStatus.success) {
-				return {
-					ok: false,
-					error: `Invalid node status '${String(args.status)}'.`,
-					code: "invalid_status",
-					hint: `Use one of: ${NodeStatusSchema.options.join(", ")}.`,
-				};
-			}
+			const status = resolveStatus(statuses, String(args.status));
+			if (!status) return invalidStatus(statuses, args.status);
 			if (!store.nodeIndex.get(nodeId)) {
 				return {
 					ok: false,
@@ -683,7 +900,7 @@ export async function handleAgentRequest(
 					code: "node_not_found",
 				};
 			}
-			quiet(() => store.updateNodeStatus(nodeId, parsedStatus.data));
+			quiet(() => store.updateNodeStatus(nodeId, status));
 			recordAgentLive(nodeId, args, store);
 			appendAgentDrawerEvent("updateNodeStatus", nodeId, args, store, eventLog);
 			return { ok: true, data: { ok: true } };
@@ -713,12 +930,11 @@ export async function handleAgentRequest(
 					code: "node_not_found",
 				};
 			}
-			const notes = args.notes as string;
-			// v0.7 Phase 4: mode "append" joins existing notes + blank line + new
-			// text; empty/absent existing notes fall through to a plain set.
-			const existing = store.nodeIndex.get(nodeId)?.notes;
-			const next =
-				args.mode === "append" && existing ? `${existing}\n\n${notes}` : notes;
+			const next = nextNotes(
+				store.nodeIndex.get(nodeId)?.notes,
+				args.notes as string,
+				args.mode,
+			);
 			quiet(() => store.updateNodeNotes(nodeId, next));
 			recordAgentLive(nodeId, args, store);
 			appendAgentDrawerEvent("updateNodeNotes", nodeId, args, store, eventLog);

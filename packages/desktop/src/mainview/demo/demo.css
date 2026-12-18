@@ -1,0 +1,7 @@
+/*
+ * The demo builds with this folder as the Vite root (vite.demo.config.ts), and
+ * Tailwind only looks for class names under the root. The app's components,
+ * where nearly all of them are, sit one level up.
+ */
+@import "../index.css";
+@source "..";

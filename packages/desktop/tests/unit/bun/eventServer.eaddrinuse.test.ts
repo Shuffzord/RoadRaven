@@ -9,11 +9,11 @@ import {
 	startEventServer,
 } from "../../../src/bun/eventServer";
 
-// TEST_PORT is far from DEFAULT_PORT 47921's +0..+9 range to avoid real-app collisions.
-const TEST_PORT = 47931;
-
 describe("eventServer EADDRINUSE regression (I-04)", () => {
 	let blockingServer: Server<undefined>;
+	// Port the OS hands the blocker, so two test runs at once (or any other
+	// process) never fight over a fixed port.
+	let blockedPort: number;
 	let eventHandle: Awaited<ReturnType<typeof startEventServer>> | null = null;
 
 	beforeAll(() => {
@@ -22,9 +22,11 @@ describe("eventServer EADDRINUSE regression (I-04)", () => {
 		// async-surface modes (covered by the implementation's belt-and-braces
 		// try/catch + error handler).
 		blockingServer = Bun.serve({
-			port: TEST_PORT,
+			port: 0,
 			fetch: () => new Response("blocker"),
 		});
+		// port is set synchronously once Bun.serve() has bound.
+		blockedPort = blockingServer.port!;
 	});
 
 	afterAll(async () => {
@@ -32,9 +34,9 @@ describe("eventServer EADDRINUSE regression (I-04)", () => {
 		if (eventHandle?.ok) await eventHandle.handle.stop();
 	});
 
-	it("falls back to port X+1 when port X is bound by a fixture (isUserSpecified=false)", async () => {
+	it("falls back to a port in X+1..X+9 when port X is bound by a fixture (isUserSpecified=false)", async () => {
 		eventHandle = await startEventServer({
-			requestedPort: TEST_PORT,
+			requestedPort: blockedPort,
 			isUserSpecified: false,
 			appVersion: "0.8.0",
 			// v0.8: StartOptions now requires isWizardCopyCurrent (consulted on
@@ -58,14 +60,18 @@ describe("eventServer EADDRINUSE regression (I-04)", () => {
 		});
 		expect(eventHandle.ok).toBe(true);
 		if (eventHandle.ok) {
-			// Should have fallen back to TEST_PORT + 1
-			expect(eventHandle.handle.port).toBe(TEST_PORT + 1);
+			// X+1 is the first candidate, but an OS-assigned X does not promise
+			// that X+1 is free, so any port in the fallback range counts.
+			expect(eventHandle.handle.port).toBeGreaterThan(blockedPort);
+			expect(eventHandle.handle.port).toBeLessThan(
+				blockedPort + PORT_FALLBACK_RANGE,
+			);
 		}
 	});
 
 	it("returns in_use error when user-specified port X is bound (no fallback — D-02)", async () => {
 		const result = await startEventServer({
-			requestedPort: TEST_PORT,
+			requestedPort: blockedPort,
 			isUserSpecified: true,
 			appVersion: "0.8.0",
 			// v0.8: StartOptions now requires isWizardCopyCurrent (consulted on
@@ -90,7 +96,7 @@ describe("eventServer EADDRINUSE regression (I-04)", () => {
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
 			expect(result.error).toBe("in_use");
-			expect(result.attempted).toEqual([TEST_PORT]);
+			expect(result.attempted).toEqual([blockedPort]);
 		}
 	});
 

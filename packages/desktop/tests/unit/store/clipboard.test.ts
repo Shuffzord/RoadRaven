@@ -8,6 +8,7 @@ import {
 	parseSubtree,
 	refreshNodeIds,
 	serializeSubtree,
+	withKnownStatuses,
 } from "../../../src/mainview/store/clipboard";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { resetStore } from "../../helpers/resetStore";
@@ -147,6 +148,48 @@ describe("refreshNodeIds", () => {
 		expect(fresh.children?.[0].status).toBe("completed");
 		expect(fresh.children?.[0].children?.[0].id).not.toBe("old-grand");
 		expect(fresh.children?.[0].children?.[0].title).toBe("G");
+	});
+});
+
+describe("withKnownStatuses", () => {
+	const subtree: RoadmapNode = {
+		id: "r",
+		title: "R",
+		status: "building",
+		notes: "kept",
+		children: [
+			{
+				id: "c",
+				title: "C",
+				status: "completed",
+				children: [{ id: "g", title: "G", status: "qa-custom" }],
+			},
+		],
+	};
+
+	it("replaces unknown statuses at every depth with the default open status", () => {
+		const mapped = withKnownStatuses(subtree, {});
+		expect(mapped.status).toBe("not-started");
+		expect(mapped.notes).toBe("kept");
+		expect(mapped.children?.[0].status).toBe("completed");
+		expect(mapped.children?.[0].children?.[0].status).toBe("not-started");
+	});
+
+	it("keeps statuses the roadmap's own list declares and uses its first open status", () => {
+		const mapped = withKnownStatuses(subtree, {
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" },
+				{ id: "building", label: "Building", category: "active" },
+			],
+		});
+		expect(mapped.status).toBe("building");
+		expect(mapped.children?.[0].children?.[0].status).toBe("todo");
+	});
+
+	it("does not change the subtree it is given", () => {
+		withKnownStatuses(subtree, {});
+		expect(subtree.status).toBe("building");
+		expect(subtree.children?.[0].children?.[0].status).toBe("qa-custom");
 	});
 });
 

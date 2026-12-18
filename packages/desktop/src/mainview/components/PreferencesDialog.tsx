@@ -603,6 +603,37 @@ export function PreferencesDialog() {
 								>
 									Set up Claude Code / OpenCode integration…
 								</button>
+								<div style={dialogFieldRowStyle}>
+									<label
+										htmlFor={`${id}-mcp-dev`}
+										style={dialogFieldLabelStyle}
+									>
+										MCP dev checkout
+									</label>
+									<input
+										id={`${id}-mcp-dev`}
+										type="text"
+										placeholder="off"
+										defaultValue={settings.mcpServer?.devCheckout ?? ""}
+										onBlur={(e) => {
+											const devCheckout = e.target.value.trim();
+											if (
+												devCheckout === (settings.mcpServer?.devCheckout ?? "")
+											)
+												return;
+											update({ mcpServer: devCheckout ? { devCheckout } : {} });
+										}}
+										aria-describedby={`${id}-mcp-dev-help`}
+										style={dialogInputStyle}
+									/>
+								</div>
+								<p id={`${id}-mcp-dev-help`} style={dialogHelperTextStyle}>
+									For RoadRaven development: the folder of a local RoadRaven
+									checkout. Every agent then runs that checkout's MCP build
+									(plugins/claude-code/dist) instead of the one bundled with the
+									app. Leave empty for the bundled server. Changes apply after
+									restart.
+								</p>
 							</section>
 
 							<section

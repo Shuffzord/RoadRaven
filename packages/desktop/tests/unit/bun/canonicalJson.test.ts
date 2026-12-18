@@ -5,15 +5,18 @@
  *  - #1 root key order: version, revision, title, statusConfig, typeConfig,
  *       nodes, then unknown keys alphabetically
  *  - #2 node key order: id, title, status, type, createdAt, updatedAt, notes,
- *       metadata, plugin, $ref, children, then unknown keys alphabetically
+ *       metadata, git, plugin, $ref, children, then unknown keys alphabetically
  *  - #3 children are ordered recursively
  *  - #4 statusConfig/typeConfig entries: id, label, color, then unknown
  *  - #5 metadata keys alphabetical at every depth
  *  - #6 output format: 2-space indent, LF only, trailing newline
  *  - #7 unknown keys are preserved, undefined values dropped
+ *  - #9 git keys: repo, branch, pr, head, auto (at, from, to)
+ *  - #10 a file without git saves byte for byte as before
  */
 
 import { describe, expect, it } from "vitest";
+import { RoadmapSchemaSchema } from "../../../../../packages/core/src/schema";
 import { canonicalizeSchemaJson } from "../../../src/bun/canonicalJson";
 
 const parse = (json: string) => JSON.parse(json) as Record<string, unknown>;
@@ -65,6 +68,7 @@ describe("canonicalizeSchemaJson (v0.7 phase 3)", () => {
 					children: [],
 					$ref: "./part.json",
 					plugin: { p: 1 },
+					git: { pr: 1 },
 					metadata: {},
 					notes: "n",
 					updatedAt: "2026-01-01T00:00:00Z",
@@ -87,6 +91,7 @@ describe("canonicalizeSchemaJson (v0.7 phase 3)", () => {
 			"updatedAt",
 			"notes",
 			"metadata",
+			"git",
 			"plugin",
 			"$ref",
 			"children",
@@ -225,5 +230,94 @@ describe("canonicalizeSchemaJson (v0.7 phase 3)", () => {
 				scope: "array-item",
 			},
 		);
+	});
+
+	it("#9 orders git keys, with unknown keys alphabetically after auto", () => {
+		const out = canonicalizeSchemaJson({
+			version: "1.0",
+			title: "t",
+			nodes: [
+				{
+					id: "a",
+					title: "Node",
+					status: "not-started",
+					git: {
+						zulu: 1,
+						auto: { to: "completed", from: "in-progress", at: "x" },
+						head: "bb7a311e",
+						pr: 1,
+						alpha: 2,
+						branch: "b",
+						repo: "o/r",
+					},
+				},
+			],
+		});
+		const node = (parse(out).nodes as Record<string, unknown>[])[0];
+		const git = node.git as Record<string, unknown>;
+		expect(Object.keys(git)).toEqual([
+			"repo",
+			"branch",
+			"pr",
+			"head",
+			"auto",
+			"alpha",
+			"zulu",
+		]);
+		expect(Object.keys(git.auto as object)).toEqual(["at", "from", "to"]);
+	});
+
+	it("#10 leaves a file without git byte for byte unchanged", () => {
+		const file = `{
+  "version": "1.0",
+  "revision": 3,
+  "title": "t",
+  "nodes": [
+    {
+      "id": "a",
+      "title": "Node",
+      "status": "in-progress",
+      "notes": "n",
+      "metadata": {
+        "branch": "feat/x",
+        "head": "bb7a311e",
+        "pr": "209"
+      },
+      "plugin": {
+        "id": "p"
+      },
+      "children": [
+        {
+          "id": "b",
+          "title": "Child",
+          "status": "not-started"
+        }
+      ]
+    }
+  ]
+}
+`;
+		expect(canonicalizeSchemaJson(JSON.parse(file))).toBe(file);
+		const loaded = RoadmapSchemaSchema.parse(JSON.parse(file));
+		expect(canonicalizeSchemaJson(loaded)).toBe(file);
+	});
+
+	it("#11 statusConfig entries write category right after color, before unknown keys", () => {
+		const out = canonicalizeSchemaJson({
+			version: "1.0",
+			title: "t",
+			statusConfig: [
+				{ abc: 1, category: "active", color: "#fff", label: "R", id: "r" },
+			],
+			nodes: [],
+		});
+		const entry = (parse(out).statusConfig as Record<string, unknown>[])[0];
+		expect(Object.keys(entry)).toEqual([
+			"id",
+			"label",
+			"color",
+			"category",
+			"abc",
+		]);
 	});
 });

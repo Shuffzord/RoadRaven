@@ -37,7 +37,7 @@ function advance(
 	const nodes =
 		next.schema === prev.schema
 			? snap.nodes
-			: snapshotNodes(next.schema?.nodes ?? []);
+			: snapshotNodes(next.schema?.nodes ?? [], next.schema ?? {});
 	return {
 		...snap,
 		nodes,
@@ -57,7 +57,7 @@ export function useLogoFxTriggers(): void {
 	useEffect(() => {
 		const roadmap = useRoadmapStore.getState();
 		let snap: LogoFxSnapshot = {
-			nodes: snapshotNodes(roadmap.schema?.nodes ?? []),
+			nodes: snapshotNodes(roadmap.schema?.nodes ?? [], roadmap.schema ?? {}),
 			baseline: 0,
 			opened: 0,
 			saveState: roadmap.saveState,

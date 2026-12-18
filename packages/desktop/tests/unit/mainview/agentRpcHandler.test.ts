@@ -39,7 +39,12 @@ function makeSchema(): RoadmapSchema {
 	return {
 		version: "0.3",
 		title: "Test",
-		statusConfig: [{ id: "not-started", label: "Not Started", color: "#000" }],
+		statusConfig: [
+			{ id: "not-started", label: "Not Started", color: "#000" },
+			{ id: "in-progress", label: "In Progress" },
+			{ id: "completed", label: "Completed" },
+			{ id: "blocked", label: "Blocked" },
+		],
 		nodes: [
 			{
 				id: "00000000-0000-0000-0000-000000000001",
@@ -581,13 +586,15 @@ describe("agentRpcHandler — createRoadmap immutable update + Zod validation (W
 	it("accepts well-formed statusConfig + typeConfig (regression on the happy path)", async () => {
 		const result = await handleAgentRequest("createRoadmap", {
 			title: "T",
-			statusConfig: [{ id: "open", label: "Open" }],
+			statusConfig: [{ id: "open", label: "Open", category: "open" }],
 			typeConfig: [{ id: "task", label: "Task" }],
 		});
 		expect(result.ok).toBe(true);
 		const schema = useRoadmapStore.getState().schema;
 		expect(schema?.title).toBe("T");
-		expect(schema?.statusConfig).toEqual([{ id: "open", label: "Open" }]);
+		expect(schema?.statusConfig).toEqual([
+			{ id: "open", label: "Open", category: "open" },
+		]);
 		expect(schema?.typeConfig).toEqual([{ id: "task", label: "Task" }]);
 	});
 });

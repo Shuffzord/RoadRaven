@@ -15,6 +15,7 @@
 // rejected through wsClient.request's `pending` map carry the structured code/hint already
 // (see plugins/claude-code/src/wsClient.ts Plan 06-02), so they take the formatting path.
 import { APP_NOT_RUNNING_MESSAGE, readSentinel } from "../sentinel";
+import { PACKAGE_VERSION } from "../version";
 import type { AgentErrorCode } from "./errors";
 import { type RoadmapResult, shapeRoadmap } from "./shapeTree";
 
@@ -106,6 +107,67 @@ function tooLarge(
 	});
 }
 
+// The first app release with each tool added after v0.5.0, the first release.
+const MIN_APP_VERSION: Record<string, string> = {
+	updateNodes: "0.8.0",
+	revealNode: "0.9.0",
+};
+// The first app release that names its version in getOpenFile and that knows
+// updateNodes' notesMode. An older app cannot say how old it is.
+const SELF_DESCRIBING_SINCE = "0.9.3";
+
+async function readAppVersion(
+	wsClient: WsClientLike,
+): Promise<string | undefined> {
+	const open = (await wsClient.request("getOpenFile", {})) as
+		| { appVersion?: string }
+		| undefined;
+	return open?.appVersion;
+}
+
+function versionMismatch(
+	what: string,
+	min: string,
+	appVersion: string | undefined,
+	hint: string,
+) {
+	const app = appVersion ?? `older than ${SELF_DESCRIBING_SINCE}`;
+	const message = `${what} needs app >= ${min}; app is ${app}, plugin is ${PACKAGE_VERSION}.`;
+	return Object.assign(new Error(message), {
+		code: "version_mismatch" satisfies AgentErrorCode,
+		hint,
+	});
+}
+
+type RequestError = {
+	code?: string;
+	hint?: string;
+	message?: string;
+	data?: unknown;
+};
+
+// An app's unknown_tool as a version_mismatch. It stays unknown_tool when no
+// minimum is known for the tool or the app does not answer.
+async function explainUnknownTool(
+	method: string,
+	wsClient: WsClientLike,
+	e: RequestError,
+): Promise<RequestError> {
+	const min = MIN_APP_VERSION[method];
+	if (e.code !== "unknown_tool" || !min) return e;
+	try {
+		const appVersion = await readAppVersion(wsClient);
+		return versionMismatch(
+			method,
+			min,
+			appVersion,
+			"Update the RoadRaven app.",
+		);
+	} catch {
+		return e;
+	}
+}
+
 // `shape` reshapes a successful result before it is serialised (compact JSON,
 // to keep tool results small); errors never reach it. The size guard runs on
 // the serialised, shaped text.
@@ -125,12 +187,7 @@ export function agentToolCallback(
 				}
 			);
 		} catch (err: unknown) {
-			const e = err as {
-				code?: string;
-				hint?: string;
-				message?: string;
-				data?: unknown;
-			};
+			const e = await explainUnknownTool(method, wsClient, err as RequestError);
 
 			// Structured-error path: error came from the Bun handler with a known code
 			// from AGENT_ERROR_CODES — format per RESEARCH §9 and return.
@@ -159,6 +216,72 @@ export function agentToolCallback(
 			};
 		}
 	};
+}
+
+// What a call uses that an app older than 0.9.3 drops without a word, and how
+// to do without it; undefined when the call uses none of it.
+type NewOption = (
+	params: Record<string, unknown>,
+) => { option: string; without: string } | undefined;
+
+// A call that uses an option added in 0.9.3 is sent only to an app that names
+// its version: an older app drops the unknown key and does something else than
+// asked. The number itself is not compared, as a dev build may still carry the
+// previous one. `forward` sends the call (wsClient unless given).
+function sentToAppThatKnows(
+	wsClient: WsClientLike,
+	uses: NewOption,
+	forward: WsClientLike = wsClient,
+): WsClientLike {
+	return {
+		async request(method, params) {
+			const used = uses(params);
+			if (used && (await readAppVersion(wsClient)) === undefined) {
+				throw versionMismatch(
+					`${method} with ${used.option}`,
+					SELF_DESCRIBING_SINCE,
+					undefined,
+					`Nothing was sent. Update the RoadRaven app, or ${used.without}.`,
+				);
+			}
+			return forward.request(method, params);
+		},
+	};
+}
+
+// updateNodes: an app from before notesMode would REPLACE the notes an agent
+// meant to append to; one from before `git` would drop the link.
+export function updateNodesCallback(wsClient: WsClientLike) {
+	return agentToolCallback(
+		"updateNodes",
+		sentToAppThatKnows(wsClient, (params) => {
+			const updates = params.updates as
+				| { notesMode?: string; git?: unknown }[]
+				| undefined;
+			if (updates?.some((u) => u.notesMode === "append")) {
+				return {
+					option: 'notesMode "append"',
+					without: "leave the notes out of the batch",
+				};
+			}
+			if (updates?.some((u) => u.git !== undefined)) {
+				return { option: "git", without: "leave git out of the batch" };
+			}
+			return undefined;
+		}),
+	);
+}
+
+// createNode: an app from before `git` would create the node without its link.
+export function createNodeCallback(wsClient: WsClientLike) {
+	return agentToolCallback(
+		"createNode",
+		sentToAppThatKnows(wsClient, (params) =>
+			params.git === undefined
+				? undefined
+				: { option: "git", without: "leave git out" },
+		),
+	);
 }
 
 type NoteNode = {
@@ -224,6 +347,20 @@ function perStatusClient(
 	};
 }
 
+// findNodes: an app from before `branch` / `hasPr` / `category` would ignore
+// the filter and answer every node.
+const newFilterUsed: NewOption = (params) => {
+	const option = ["branch", "hasPr"].find((key) => params[key] !== undefined);
+	if (option)
+		return { option, without: 'filter with metaKey "branch" instead' };
+	return params.category === undefined
+		? undefined
+		: {
+				option: "category",
+				without: "filter by status ids instead (getStatusConfig lists them)",
+			};
+};
+
 // findNodes: each match comes back without its subtree, so a status query that
 // matches the root cannot return the whole tree. Notes, metadata and parentId stay
 // unless `omitNotes` is set. `omitNotes` is applied here, so it works with any app
@@ -233,7 +370,11 @@ export function findNodesCallback(wsClient: WsClientLike) {
 		const { status, omitNotes, ...forwarded } = args ?? {};
 		const statuses = Array.isArray(status) ? (status as unknown[]) : undefined;
 		if (!statuses && status !== undefined) forwarded.status = status;
-		const client = statuses ? perStatusClient(wsClient, statuses) : wsClient;
+		const client = sentToAppThatKnows(
+			wsClient,
+			newFilterUsed,
+			statuses ? perStatusClient(wsClient, statuses) : wsClient,
+		);
 		return agentToolCallback("findNodes", client, (r) => {
 			const res = r as { nodes?: FoundNode[] } | undefined;
 			if (!Array.isArray(res?.nodes)) return r;

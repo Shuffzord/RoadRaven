@@ -220,3 +220,70 @@ describe("detectActions — edges", () => {
 		]);
 	});
 });
+
+describe("detectActions — statuses per roadmap (categories)", () => {
+	const schema = {
+		statusConfig: [
+			{ id: "todo", label: "To do", category: "open" as const },
+			{ id: "review", label: "Review", category: "active" as const },
+			{ id: "parked", label: "Parked", category: "waiting" as const },
+			{ id: "blocked", label: "Blocked", category: "waiting" as const },
+			{ id: "shipped", label: "Shipped", category: "done" as const },
+		],
+	};
+	const at = (statuses: Record<string, string>): LogoFxSnapshot => ({
+		nodes: snapshotNodes(tree(statuses as Record<string, NodeStatus>), schema),
+		baseline: 0,
+		opened: 0,
+		saveState: "saved",
+		connectedCount: 0,
+	});
+
+	it("a custom done status plays node-completed", () => {
+		expect(detectActions(at({}), at({ a1: "shipped" }))).toEqual([
+			LOGO_FX_ACTION.NODE_COMPLETED,
+		]);
+	});
+
+	it("the last child reaching a done status plays phase-completed", () => {
+		expect(
+			detectActions(
+				at({ a1: "shipped" }),
+				at({ a1: "shipped", a2: "shipped" }),
+			),
+		).toEqual([LOGO_FX_ACTION.PHASE_COMPLETED]);
+	});
+
+	it("entering the waiting category glitches, whatever the id", () => {
+		expect(detectActions(at({}), at({ a1: "parked" }))).toEqual([
+			LOGO_FX_ACTION.NODE_BLOCKED,
+		]);
+		expect(detectActions(at({}), at({ a1: "blocked" }))).toEqual([
+			LOGO_FX_ACTION.NODE_BLOCKED,
+		]);
+		expect(detectActions(at({}), at({ a1: "review" }))).toEqual([]);
+	});
+
+	it("a status with the id blocked in another category plays nothing", () => {
+		const active = {
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" as const },
+				{ id: "blocked", label: "Blocked", category: "active" as const },
+			],
+		};
+		const of = (statuses: Record<string, string>): LogoFxSnapshot => ({
+			...at({}),
+			nodes: snapshotNodes(
+				tree(statuses as Record<string, NodeStatus>),
+				active,
+			),
+		});
+		expect(detectActions(of({}), of({ a1: "blocked" }))).toEqual([]);
+	});
+
+	it("a move between two waiting statuses plays nothing", () => {
+		expect(detectActions(at({ a1: "parked" }), at({ a1: "blocked" }))).toEqual(
+			[],
+		);
+	});
+});

@@ -113,6 +113,26 @@ describe("useLogoFxTriggers — the D-1 map on real stores", () => {
 		]);
 	});
 
+	it("node-completed: a custom done-category status asks for Shimmer", () => {
+		roadmap().loadSchema(
+			{
+				...schema(),
+				statusConfig: [
+					{ id: "not-started", label: "Not Started", category: "open" },
+					{ id: "in-progress", label: "In Progress", category: "active" },
+					{ id: "completed", label: "Completed", category: "done" },
+					{ id: "shipped", label: "Shipped", category: "done" },
+				],
+			},
+			"/test/custom-done.json",
+		);
+		mount();
+
+		act(() => roadmap().updateNodeStatus("t2", "shipped"));
+
+		expect(variants()).toEqual([LOGO_FX_VARIANT.SHIMMER]);
+	});
+
 	it("phase-completed: the last open child completing asks for Status aurora", () => {
 		mount();
 

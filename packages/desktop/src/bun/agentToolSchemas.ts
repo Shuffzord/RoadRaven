@@ -27,8 +27,8 @@
 
 import { z } from "zod";
 import {
-	NodeStatusSchema,
-	StatusConfigSchema,
+	NewStatusConfigSchema,
+	StatusCategorySchema,
 	TypeConfigSchema,
 } from "../../../../packages/core/src/schema";
 
@@ -46,6 +46,24 @@ const CallerNodeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
 // last-writer-wins behavior.
 const ExpectedRevision = z.number().int().min(1).optional();
 
+// st-mcp: a status input is any non-empty string here. This process does not
+// hold the open roadmap; the renderer resolves the id (or a category name)
+// against its statusConfig and answers invalid_status with the valid ids.
+const StatusInput = z.string().min(1);
+
+// v0.9.3: shallow patch of a node's branch / pull request link. A null value
+// deletes that key; `git: null` removes the link. Formats are checked
+// renderer-side against GitLinkSchema (invalid_git with field and value);
+// `auto` is refused here because GitHub sync writes it, not agents.
+const GitLinkPatchInput = z
+	.strictObject({
+		repo: z.string().nullable().optional(),
+		branch: z.string().nullable().optional(),
+		pr: z.number().nullable().optional(),
+		head: z.string().nullable().optional(),
+	})
+	.nullable();
+
 // -- Read tools --------------------------------------------------------------
 
 const GetNodeInputSchema = z.object({
@@ -55,10 +73,13 @@ const GetNodeInputSchema = z.object({
 const FindNodesInputSchema = z.object({
 	titleContains: z.string().optional(),
 	status: z.string().optional(),
+	category: StatusCategorySchema.optional(),
 	type: z.string().optional(),
 	metaKey: z.string().optional(),
 	metaValue: z.unknown().optional(),
 	parentId: IdString.optional(),
+	branch: z.string().optional(),
+	hasPr: z.boolean().optional(),
 });
 
 // -- Create tools ------------------------------------------------------------
@@ -68,15 +89,16 @@ const CreateNodeInputSchema = z.object({
 	title: z.string().min(1).max(200),
 	id: CallerNodeId.optional(),
 	type: z.string().optional(),
-	status: NodeStatusSchema.optional(),
+	status: StatusInput.optional(),
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
+	git: GitLinkPatchInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
 const CreateRoadmapInputSchema = z.object({
 	title: z.string().min(1).optional(),
-	statusConfig: z.array(StatusConfigSchema).optional(),
+	statusConfig: NewStatusConfigSchema.optional(),
 	typeConfig: z.array(TypeConfigSchema).optional(),
 });
 
@@ -90,7 +112,7 @@ const RenameNodeInputSchema = z.object({
 
 const UpdateNodeStatusInputSchema = z.object({
 	nodeId: IdString,
-	status: NodeStatusSchema,
+	status: StatusInput,
 	meta: z.record(z.string(), z.unknown()).optional(),
 	expectedRevision: ExpectedRevision,
 });
@@ -121,28 +143,32 @@ const UpdateNodeMetadataInputSchema = z.object({
 });
 
 // v0.7 Phase 2 — atomic batch write. 1..100 items; each item must carry at
-// least one of status/notes/metadata (enforced via .refine → invalid_input).
+// least one of status/notes/metadata/git (enforced via .refine → invalid_input).
 // metadata uses the same D-04 PATCH semantics as updateNodeMetadata (null
-// deletes the key). Node existence is checked renderer-side; malformed statuses
-// are rejected at this transport boundary before they can reach the store.
+// deletes the key). Node existence and the status are checked renderer-side,
+// against the open roadmap.
 const UpdateNodesInputSchema = z.object({
 	updates: z
 		.array(
 			z
 				.object({
 					nodeId: IdString,
-					status: NodeStatusSchema.optional(),
+					status: StatusInput.optional(),
 					notes: z.string().optional(),
+					// v0.9.3: how `notes` lands, as updateNodeNotes' `mode`.
+					notesMode: z.enum(["replace", "append"]).optional(),
 					metadata: z.record(z.string(), z.unknown().nullable()).optional(),
+					git: GitLinkPatchInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
-						u.metadata !== undefined,
+						u.metadata !== undefined ||
+						u.git !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata",
+							"Each update needs at least one of status, notes, metadata, git",
 					},
 				),
 		)

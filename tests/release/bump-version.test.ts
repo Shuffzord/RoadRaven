@@ -22,7 +22,6 @@ const FILES = [
 	"packages/core/package.json",
 	"plugins/claude-code/package.json",
 	"plugins/claude-code/.claude-plugin/plugin.json",
-	"plugins/claude-code/.mcp.json",
 	"plugins/claude-code/server.json",
 	"plugins/claude-code/README.md",
 	"plugins/roadraven-hud/.claude-plugin/plugin.json",

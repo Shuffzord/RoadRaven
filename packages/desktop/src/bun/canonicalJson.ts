@@ -10,9 +10,12 @@
  * - Schema root: version, revision, title, statusConfig, typeConfig, nodes —
  *   then any unknown keys alphabetically.
  * - Node objects: id, title, status, type, createdAt, updatedAt, notes,
- *   metadata, plugin, $ref, children — then any unknown keys alphabetically.
- * - statusConfig/typeConfig entries: id, label, color — then unknown
+ *   metadata, git, plugin, $ref, children — then any unknown keys
  *   alphabetically.
+ * - git objects: repo, branch, pr, head, auto (at, from, to) — then unknown
+ *   alphabetically.
+ * - statusConfig/typeConfig entries: id, label, color, category — then
+ *   unknown alphabetically.
  * - metadata objects: keys alphabetically at every depth (agents write
  *   arbitrary keys; alpha = deterministic).
  * - Other values (plugin, themeConfig, unknown-key values) keep their
@@ -40,12 +43,17 @@ const NODE_KEYS = [
 	"updatedAt",
 	"notes",
 	"metadata",
+	"git",
 	"plugin",
 	"$ref",
 	"children",
 ] as const;
 
-const CONFIG_KEYS = ["id", "label", "color"] as const;
+const GIT_KEYS = ["repo", "branch", "pr", "head", "auto"] as const;
+
+const GIT_AUTO_KEYS = ["at", "from", "to"] as const;
+
+const CONFIG_KEYS = ["id", "label", "color", "category"] as const;
 
 type Rec = Record<string, unknown>;
 
@@ -87,11 +95,21 @@ function sortKeysDeep(value: unknown): unknown {
 	return out;
 }
 
+function orderGit(git: unknown): unknown {
+	if (!isRecord(git)) return git;
+	return orderObject(git, GIT_KEYS, (key, value) =>
+		key === "auto" && isRecord(value)
+			? orderObject(value, GIT_AUTO_KEYS, (_key, inner) => inner)
+			: value,
+	);
+}
+
 function orderNode(node: unknown): unknown {
 	if (!isRecord(node)) return node;
 	return orderObject(node, NODE_KEYS, (key, value) => {
 		if (key === "children" && Array.isArray(value)) return value.map(orderNode);
 		if (key === "metadata") return sortKeysDeep(value);
+		if (key === "git") return orderGit(value);
 		return value;
 	});
 }

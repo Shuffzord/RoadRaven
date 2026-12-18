@@ -5,10 +5,10 @@ left vague comes back as a second round.
 
 ---
 
-**Use the `work-node` skill for this task.** Phase node id: `<id>` in the
-open roadmap `<file>`.
+RoadRaven node: <id>
+**Use the `work-node` skill for this task.** Open roadmap: `<file>`.
 
-(Without the app, replace that paragraph with the wording at the end of
+(Without the app, replace both lines with the wording at the end of
 [worklog-fallback.md](worklog-fallback.md).)
 
 ## Goal
@@ -32,7 +32,8 @@ state, which interface callers use.
 Things you will probably notice and must leave alone: report, don't fix.
 
 ## Tests (failing first)
-- The failing test to write first, per cause, and where it lives.
+- The failing test to write first, per cause, and where it lives. For work
+  that fixes no bug: the test that covers the new behaviour, or "none" and why.
 - Strings the test depends on (selectors, labels, event names): import them
   from the code, never retype them.
 - Existing tests expected to change, and why.
@@ -42,12 +43,15 @@ The project's commands to run before reporting, exactly as written here:
 `<test command>`, `<lint command>`, `<type-check or build command>`. Write
 "none in this project" for a category that does not exist rather than
 inventing a command. Targets are behaviours (each reproduced bug pinned by a
-named test), not a coverage percentage.
+named test), not a coverage percentage. Performance claims need interleaved
+runs (A, B, A, B on one machine, every sample listed).
 
 ## Practical notes
 - Do not commit, stash, switch branches or reset; the orchestrator commits.
 - Checkpoint into the work node (or the worklog) about every 20 minutes.
 - Remove any temporary logging or timers and show the search that proves it.
+- If the RoadRaven tools are missing or the app is closed, do the work anyway
+  and say so in the report; the first line still says which node this is.
 
 ## Report
 Use the `work-node` report template, with every heading, in this order.

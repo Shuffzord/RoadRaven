@@ -1,4 +1,5 @@
 import type { StatusConfig } from "../../../../../packages/core/src/schema";
+import { statusListOf } from "../../../../../packages/core/src/statusCategory";
 import { getDistinctSources, useEventLogStore } from "../store/eventLogStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { MenuSelect } from "./MenuSelect";
@@ -106,7 +107,10 @@ export function EventLogFilterBar() {
 				value={filter.status ?? ""}
 				options={[
 					{ value: "", label: "All statuses" },
-					...statusConfig.map((sc) => ({ value: sc.id, label: sc.id })),
+					...statusListOf({ statusConfig }).map((sc) => ({
+						value: sc.id,
+						label: sc.label ?? sc.id,
+					})),
 				]}
 				onChange={(v) =>
 					useEventLogStore.getState().setFilterStatus(v === "" ? null : v)

@@ -117,6 +117,15 @@ export interface AppSettings {
 	};
 	/** v0.9: the app version for which the user closed the "install the Claude Code plugin" offer. */
 	pluginInstallDismissedFor?: string;
+	/** v0.9.3: the MCP server the app installs for every host (plugin included). */
+	mcpServer?: {
+		/**
+		 * Dev mode: a local RoadRaven checkout. When set, the installed server
+		 * runs that checkout's build (plugins/claude-code/dist/index.js) instead
+		 * of the one bundled with the app. Applied at the next app start.
+		 */
+		devCheckout?: string;
+	};
 	/** v0.8.5: self-update preferences. */
 	updates?: {
 		/** Check for an update once, shortly after launch. Absent = true. */
@@ -247,7 +256,13 @@ export type RoadmapRPCType = {
 				response: undefined;
 			};
 			setNodeAllowlist: {
-				params: { nodeIds: string[]; statusIds: string[] };
+				// statusAliases: category name -> the roadmap's default status of it,
+				// for each category name the roadmap does not declare as an id.
+				params: {
+					nodeIds: string[];
+					statusIds: string[];
+					statusAliases: Record<string, string>;
+				};
 				response: { ok: true };
 			};
 			// Renderer-pulls-on-mount path so the EventApiPill / Welcome URL line do

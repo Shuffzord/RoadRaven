@@ -4,7 +4,8 @@ export type InstallKind = "plugin" | "npm" | "local";
 
 /**
  * `envValue` is ROADRAVEN_MCP_INSTALL, which the Claude Code plugin's .mcp.json
- * sets to "plugin". `entryPath` is the running entry script (process.argv[1]):
+ * set to "plugin" up to v0.9.2. Since v0.9.3 the plugin runs the app's own
+ * copy through launcher.mjs and reports "local", like the wizard copy. `entryPath` is the running entry script (process.argv[1]):
  * npx runs packages out of its `_npx` cache. Anything else is a file on disk —
  * the Setup Wizard's copy or a dev checkout.
  */

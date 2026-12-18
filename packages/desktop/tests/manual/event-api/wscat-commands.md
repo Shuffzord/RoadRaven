@@ -71,6 +71,8 @@ wscat -c ws://127.0.0.1:47921 -x '{"type":"hello","source":"uat-wscat","version"
 wscat -c ws://127.0.0.1:47921 -x '{"type":"hello","source":"uat-wscat","version":"1.0"}' -x '{"nodeId":"a0000000-4102-4000-8000-000000000000","status":"halfway"}' -w 2
 ```
 
+Expected: no reply on the socket; a toast `Unknown status 'halfway' from uat-wscat.` with the body `Use one of: <the roadmap's ids>, or a category name: open, active, waiting, done.` A category name such as `"status":"active"` is accepted and applied as the roadmap's first active status.
+
 ### Error — malformed JSON (note: literal text, no quoting)
 
 ```bash

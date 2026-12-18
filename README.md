@@ -1,28 +1,45 @@
 # RoadRaven
 
-**The plan that watches itself.** A local desktop tree of your project's plan
-where every node can be wired to something real (a Claude Code task, a CI job,
-a script) and flips status by itself as the work happens.
+**A live task tree for AI coding agents.** Claude Code, or any MCP host, plans
+the work as a tree on your desktop. Each node changes status by itself as the
+work happens. The plan that watches itself.
 
 [![Latest release](https://img.shields.io/github/v/release/Shuffzord/RoadRaven?label=release&color=blue)](https://github.com/Shuffzord/RoadRaven/releases/latest)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg)](#license)
 [![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue.svg)](#install)
 [![MCP server on npm](https://img.shields.io/npm/v/%40roadraven%2Fmcp?label=%40roadraven%2Fmcp)](https://www.npmjs.com/package/@roadraven/mcp)
 
-<img width="1920" height="1080" alt="RoadRaven: a project plan as a tree, with live status on every node" src="https://github.com/user-attachments/assets/7a5ee9e9-33b1-4bab-9dad-f680a36fdc21" />
+**[Watch it run in your browser](https://shuffzord.github.io/RoadRaven/demo/)**: a scripted agent run on the real canvas, nothing to install.
 
-You plan in a doc. The work happens in terminals, CI, and AI agents. Within a
-day the doc is fiction. RoadRaven keeps the plan and the work in one place: a
-plain `roadmap.json` in your repo, rendered as a tree, updated live over a
-local WebSocket by whatever is actually doing the work. No cloud, no accounts,
-no sprints, no story points. Just a file you own.
+[![A scripted run: an agent turns "Rewrite Windows in Rust" into a tree, sub-agents work it, and every card changes status live](screenshots/demo.gif)](https://shuffzord.github.io/RoadRaven/demo/)
 
-The headline use case: give Claude Code (or any MCP host) the roadmap, and
-watch it plan, work, and tick nodes green while you supervise.
+With five sub-agents running, you can't tell which phase is stuck, which
+waits for you, or what is left. The answer is spread across terminals, CI and
+scrollback. RoadRaven keeps it in one place: a plain `roadmap.json` in your
+repo, drawn as a tree. Whatever does the work updates it live over a local
+WebSocket. No cloud, no accounts, no sprints, no story points. You own the
+file.
 
-> **Alpha (v0.9.2).** Core editing and the live Event API work today. The data
-> format, APIs, and packaging may still change before v1.0. Bug reports and
-> feature requests are very welcome via [Issues](https://github.com/Shuffzord/RoadRaven/issues).
+Agent dashboards show what your agents did. RoadRaven shows what is left and
+who has it, and you pass or fail the result.
+
+https://github.com/user-attachments/assets/404a1f7d-094d-42a4-b930-6e8f31a17b6a
+
+## What a run looks like
+
+With the [Claude Code plugin](#skills-for-claude-code) installed, you give
+Claude Code a feature and it runs like this:
+
+1. **Plan.** The `orchestrate` skill breaks the request into a tree of goal,
+   phases and tasks.
+2. **Run.** Each phase goes to a sub-agent. Its node turns active when work
+   starts and moves to review when the agent hands it back.
+3. **Supervise.** Checks that need a human appear as UAT items in the
+   [RoadRaven pane](#claude-code-hud) inside Claude Code. You pass or fail
+   them, and the orchestrator continues from your answer.
+
+Any other MCP host gets the same tree and the 22 tools, without the skills
+and the pane.
 
 ## 60-second start
 
@@ -41,9 +58,9 @@ Linux x86_64:
 curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.sh | sh
 ```
 
-Windows SmartScreen will say "Windows protected your PC" because the alpha
-ships unsigned. Click **More info**, then **Run anyway**. Manual downloads,
-version pinning, and checksum steps: [Install details](#install).
+The alpha is unsigned, so on the Windows SmartScreen prompt choose
+**More info**, then **Run anyway**. Manual downloads, version pinning, and
+checksum steps: [Install details](#install).
 
 **2. Connect Claude Code.** Launch RoadRaven. The first-run **Setup Wizard**
 detects Claude Code and OpenCode and registers the bundled MCP server with one
@@ -57,9 +74,7 @@ Read the open RoadRaven roadmap, pick the first todo node, do the work, and set 
 
 Nodes change colour on the canvas as the agent works. That is the whole idea.
 
-## Demo
-
-https://github.com/user-attachments/assets/404a1f7d-094d-42a4-b930-6e8f31a17b6a
+## Screenshots
 
 ![RoadRaven's own 0.8 release line: six versions shipped, the seventh in flight, each phase attributed to the agent that did it](screenshots/promo/readme-hero-rr-timeline-amber.png)
 
@@ -71,10 +86,11 @@ https://github.com/user-attachments/assets/404a1f7d-094d-42a4-b930-6e8f31a17b6a
 
 - **Plan-as-file.** The roadmap is plain JSON in your repo. Diffable, reviewable, yours. No database, no proprietary format.
 - **Live status from anything.** Any process that can open a WebSocket updates a node. A GitHub Action finishes, the node turns green. Claude Code completes a task, the node updates.
-- **Built for agent supervision.** The MCP server exposes 21 tools so an agent can create, edit, move, delete nodes and push status as it works. You watch; it keeps the plan current.
+- **Agents keep it current.** An agent creates, edits, moves and deletes nodes through 22 MCP tools. It sets status and appends progress notes as it works. You watch.
+- **Linked to the code.** A node links to its branch and pull request. The pill on its card opens the pull request in the browser.
 - **Local-first.** Binds to `127.0.0.1`, works air-gapped. Nothing leaves your machine.
 - **Keyboard-first.** Navigate and edit the whole tree without the mouse.
-- **Zero-opinion schema.** You define the statuses, types, and hierarchy. The app stays dumb; your tools do the talking.
+- **Your statuses and your shape.** Each roadmap defines its own statuses, types and hierarchy. Every status belongs to one of four categories (open, active, waiting, done), so progress counts and agents work with any status set.
 
 ## Connect an MCP host
 
@@ -87,7 +103,10 @@ Re-open it any time from the ⚙ button in the top bar. It writes to
 (OpenCode) without touching other servers you have configured. If the Claude
 Code plugin below is already installed, the wizard defers to it.
 
-**Claude Code plugin.** Requires **Node.js >= 24**. From inside Claude Code:
+**Claude Code plugin.** Requires **Node.js >= 24** and the RoadRaven app
+(0.9.3 or later), launched at least once: the plugin runs the MCP server the
+app installs and updates, so the two never run different versions. From
+inside Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven
@@ -97,13 +116,15 @@ Code plugin below is already installed, the wizard defers to it.
 Claude Code doesn't refresh third-party marketplaces on its own: turn on
 auto-update for `roadraven` in `/plugin` → Marketplaces, or run
 `/plugin marketplace update roadraven` before `/plugin update
-roadraven@roadraven` when the app tells you the plugin is out of date.
+roadraven@roadraven` when the app tells you the plugin is out of date. That
+update brings new skills and the HUD; the MCP server already updates with
+the app.
 
 **Any other MCP host.** Requires **Node.js >= 24**. Pin the version that
 matches your installed app (the app warns when the versions differ):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.2
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.3
 ```
 
 **Tell Claude to use it.** Tools alone give Claude no reason to plan in the
@@ -112,7 +133,7 @@ whether to put it in the current project or in `~/.claude/CLAUDE.md` for every
 project. Safe to re-run; it updates its own block and touches nothing else:
 
 ```bash
-npx -y @roadraven/mcp@0.9.2 init
+npx -y @roadraven/mcp@0.9.3 init
 ```
 
 Cursor, Codex, Copilot, Gemini, OpenCode, version-mismatch handling, and a
@@ -161,7 +182,7 @@ Every release since v0.8.0 ships a `SHA256SUMS` file.
 
 RoadRaven renders through the system WebView2 runtime on Windows, so the
 download carries no bundled browser engine. Pin a version with
-`$env:ROADRAVEN_VERSION = 'v0.9.2'` before the one-liner.
+`$env:ROADRAVEN_VERSION = 'v0.9.3'` before the one-liner.
 
 **Linux x86_64.** The one-liner above, or by hand:
 
@@ -174,14 +195,18 @@ chmod +x ./installer
 
 The installer puts the app under `~/.local/share/` and creates a desktop
 shortcut. Chromium (CEF) ships bundled, so no system browser dependency. Pin
-a version with `ROADRAVEN_VERSION=v0.9.2` in front of `sh`.
+a version with `ROADRAVEN_VERSION=v0.9.3` in front of `sh`.
 
 Once installed, RoadRaven checks GitHub Releases for updates and asks before
 downloading one.
 
 ## Status
 
-| Shipped as of v0.9.2 | Next |
+> **Alpha (v0.9.3).** Core editing and the live Event API work today. The data
+> format, APIs, and packaging may still change before v1.0. Bug reports and
+> feature requests are very welcome via [Issues](https://github.com/Shuffzord/RoadRaven/issues).
+
+| Shipped as of v0.9.3 | Next |
 |---|---|
 | Tree canvas, keyboard editor, side-panel markdown notes and metadata | macOS installer |
 | Atomic autosave, `$ref` split files, File menu, Outline navigator | Code signing |

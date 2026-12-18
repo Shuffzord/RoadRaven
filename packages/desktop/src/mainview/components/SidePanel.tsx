@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	defaultStatusFor,
+	statusListOf,
+} from "../../../../../packages/core/src/statusCategory";
 import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { IntegrationZone } from "./IntegrationZone";
+import { LinkSection } from "./LinkSection";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { MenuSelect } from "./MenuSelect";
 import { MetadataEditor } from "./MetadataEditor";
 import { NotesEditor } from "./NotesEditor";
 import { ResizeHandle } from "./ResizeHandle";
-import { formatStatus, STATUS_TOKEN_MAP } from "./RoadmapNode";
+import { statusLabelOf, useStatusColors } from "./RoadmapNode";
 
 const FLASH_MS = 2000;
 
-type EditableField = "title" | "status" | "type" | "metadata" | "notes";
+type EditableField =
+	| "title"
+	| "status"
+	| "type"
+	| "link"
+	| "metadata"
+	| "notes";
 
 function SavedFlash({ visible }: { visible: boolean }) {
 	if (!visible) return null;
@@ -44,13 +55,6 @@ interface SidePanelProps {
 	isOpen: boolean;
 	onClose: () => void;
 }
-
-const DEFAULT_STATUSES = [
-	{ id: "not-started", label: "Not Started" },
-	{ id: "in-progress", label: "In Progress" },
-	{ id: "completed", label: "Completed" },
-	{ id: "blocked", label: "Blocked" },
-] as const;
 
 function formatDate(dateStr: string | undefined): string {
 	if (!dateStr) return "N/A";
@@ -252,13 +256,16 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 		[flash],
 	);
 
-	const status = selectedNode?.status ?? "not-started";
-	const tokens =
-		STATUS_TOKEN_MAP[status as keyof typeof STATUS_TOKEN_MAP] ??
-		STATUS_TOKEN_MAP["not-started"];
-	const statuses = schema?.statusConfig?.length
-		? schema.statusConfig
-		: DEFAULT_STATUSES;
+	const status = selectedNode?.status ?? defaultStatusFor(schema ?? {}, "open");
+	const colors = useStatusColors(status);
+	// The roadmap's statuses in config order (the built-in four without one),
+	// plus the node's own status while the list does not declare it.
+	const statuses = statusListOf(schema ?? {}).map((s) => ({
+		value: s.id,
+		label: s.label ?? s.id,
+	}));
+	if (!statuses.some((s) => s.value === status))
+		statuses.push({ value: status, label: statusLabelOf(schema, status) });
 	const types = schema?.typeConfig ?? [];
 	const metadata = selectedNode?.metadata ?? {};
 
@@ -398,7 +405,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							<MenuSelect
 								label="Status"
 								value={status}
-								options={statuses.map((s) => ({ value: s.id, label: s.label }))}
+								options={statuses}
 								onChange={handleStatusChange}
 								className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
 							/>
@@ -406,10 +413,10 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							<div className="flex items-center gap-2 px-2.5 py-1.5 bg-rv-bg-input border border-rv-border rounded-[6px] mb-4">
 								<span
 									className="w-2 h-2 rounded-full"
-									style={{ backgroundColor: `var(${tokens.color})` }}
+									style={{ backgroundColor: colors.ink }}
 								/>
 								<span className="text-[12px] text-rv-text-primary">
-									{formatStatus(status)}
+									{statusLabelOf(schema, status)}
 								</span>
 							</div>
 						)}
@@ -494,6 +501,14 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 								)}
 							</button>
 						</div>
+
+						<FieldLabel flashing={flashedFields.has("link")}>LINK</FieldLabel>
+						<LinkSection
+							key={selectedNode.id}
+							node={selectedNode}
+							isEditing={isEditing}
+							onCommitted={() => flash("link")}
+						/>
 
 						<FieldLabel flashing={flashedFields.has("metadata")}>
 							METADATA

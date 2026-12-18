@@ -1,0 +1,27 @@
+{
+	"id": "my-dusk",
+	"meta": {
+		"name": "My Dusk",
+		"mode": "dark",
+		"author": "a user",
+		"description": "Written with v0.9.2, before status categories."
+	},
+	"colors": {
+		"bg-base": "#16141c",
+		"bg-canvas": "#16141c",
+		"bg-node": "#211e2a",
+		"text-primary": "#e8e4f0",
+		"text-secondary": "#a9a3b8",
+		"border": "#2f2b3a",
+		"border-focus": "#8fb4ff",
+		"accent": "#8fb4ff",
+		"status-not-started": "#9a96a6",
+		"status-in-progress": "#8fb4ff",
+		"status-completed": "#7ddc9a",
+		"status-blocked": "#ff7a7a",
+		"status-in-progress-bg": "rgba(143, 180, 255, 0.12)"
+	},
+	"shape": {
+		"radius-md": "6px"
+	}
+}

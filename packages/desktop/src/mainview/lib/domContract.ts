@@ -5,13 +5,10 @@
  *
  * Dependency-free on purpose: Playwright loads this file outside Vite, so it
  * must import nothing that reaches a store, `../rpc` or `electrobun/*`. The
- * schema package is neither, so `NodeStatus`/`NodeStatusSchema` are fine.
+ * core package is neither, so its status helpers are fine.
  */
 
-import {
-	type NodeStatus,
-	NodeStatusSchema,
-} from "../../../../../packages/core/src/schema";
+import { statusListOf } from "../../../../../packages/core/src/statusCategory";
 
 /** Node card: value is the node id (RoadmapNode.tsx). */
 export const NODE_CARD_ATTR = "data-source-id";
@@ -103,6 +100,11 @@ export const DELETE_THEME_CANCEL_LABEL = "Cancel";
 
 /** On the card: value is the live node status (`in-progress`, ...). */
 export const NODE_STATUS_ATTR = "data-status";
+/**
+ * On the card: the status category (open, active, waiting, done); index.css
+ * gives every active card its emphasis through it.
+ */
+export const NODE_STATUS_CATEGORY_ATTR = "data-status-category";
 /** On the status ribbon across the card's top-right corner. */
 export const NODE_RIBBON_ATTR = "data-ribbon";
 /** On the in-progress progress line (`n / m done`, `last event Xs ago`). */
@@ -176,13 +178,17 @@ export const INDENT_LABEL = "Indent";
 /** Context-menu item: move the focused node out to right after its parent. */
 export const OUTDENT_LABEL = "Outdent";
 
-/** `1`-`4` set node status, in `NodeStatusSchema.options` order. */
-export const STATUS_HOTKEYS: Record<"1" | "2" | "3" | "4", NodeStatus> = {
-	"1": NodeStatusSchema.options[0],
-	"2": NodeStatusSchema.options[1],
-	"3": NodeStatusSchema.options[2],
-	"4": NodeStatusSchema.options[3],
-};
+/**
+ * `1`-`9` set node status: the nth entry of the open roadmap's status list
+ * (the built-in four without statusConfig). Undefined past the list's end.
+ */
+export function statusForHotkey(
+	schema: Parameters<typeof statusListOf>[0],
+	key: string,
+): string | undefined {
+	if (!/^[1-9]$/.test(key)) return undefined;
+	return statusListOf(schema)[Number(key) - 1]?.id;
+}
 
 // -- Undo / redo (v0.8.4 Phase 6) ---------------------------------------------
 // Rendered by ContextMenu.tsx (canvas-empty menu); selected on by
@@ -267,3 +273,57 @@ export const UPDATE_PROGRESS_TESTID = "update-progress";
 export const MENU_TRIGGER_SELECTOR = '[aria-haspopup="menu"]';
 /** The ✓ shown on MenuSelect's checked option. */
 export const MENU_SELECT_CHECK_TESTID = "menu-select-check";
+
+// -- Branch / pull request link (v0.9.3) --------------------------------------
+// Rendered by LinkSection.tsx (side panel) and NodeGitChip.tsx (card); read by
+// tests/unit/ui/LinkSection.test.tsx, tests/unit/ui/NodeGitChip.test.tsx and
+// tests/ui/git-link.spec.ts.
+
+/** Accessible name of the side panel's Link section (`role="region"`). */
+export const LINK_SECTION_LABEL = "Link";
+/** `aria-label` of the side panel's link inputs, and of Unlink. */
+export const LINK_PR_LABEL = "Pull request";
+export const LINK_BRANCH_LABEL = "Branch";
+export const LINK_UNLINK_LABEL = "Unlink";
+/** Muted text next to the Branch label (not part of its `aria-label`). */
+export const LINK_BRANCH_OPTIONAL = "optional";
+export const LINK_PR_PLACEHOLDER = "Paste the GitHub link or type 209";
+export const LINK_BRANCH_PLACEHOLDER = "feat/my-change";
+/** A pull request without its repository cannot be opened: read mode and card. */
+export const LINK_PR_OPEN_HINT =
+	"Paste the pull request link to open it from here.";
+/** Why a link field's value was refused, shown under that field. */
+export const LINK_FIELD_ERRORS = {
+	branch: "Branch name cannot contain spaces.",
+	pr: "Paste a GitHub pull request link or type its number.",
+} as const;
+/** On the card's link line: the `#209` pill or the branch name. */
+export const NODE_GIT_CHIP_ATTR = "data-git-chip";
+/** `aria-label` of the card pill and the side panel row that open the pull request. */
+export function openPullRequestLabel(repo: string, pr: number): string {
+	return `Open pull request #${pr} of ${repo} on GitHub`;
+}
+
+// -- Status list window (v0.9.3) ----------------------------------------------
+// Rendered by ContextMenu.tsx (Change Status submenu) and StatusListDialog.tsx;
+// selected on by tests/unit/ui/ContextMenu.test.tsx,
+// tests/unit/ui/StatusListDialog.test.tsx and tests/ui/status-categories.spec.ts.
+
+/** Last item of the Change Status submenu: opens the status list window. */
+export const EDIT_STATUSES_LABEL = "Edit statuses…";
+/** Title of the window that edits the open roadmap's statuses. */
+export const STATUS_LIST_TITLE = "Statuses of this roadmap";
+/** `aria-label` of the window's text area holding the status list as JSON. */
+export const STATUS_LIST_TEXT_LABEL = "Status list (JSON)";
+/** The window's button that checks the text and saves the list. */
+export const STATUS_LIST_SAVE_LABEL = "Save";
+
+// -- Side panel metadata editor ---------------------------------------------
+// Rendered by MetadataEditor.tsx; read by
+// tests/unit/ui/SidePanel.metadataEditor.test.tsx.
+
+/** Placeholders of a metadata row's key and value inputs. */
+export const METADATA_KEY_PLACEHOLDER = "key";
+export const METADATA_VALUE_PLACEHOLDER = "value";
+/** Visible text of the button that adds an empty metadata row. */
+export const METADATA_ADD_ROW_LABEL = "+ Add row";

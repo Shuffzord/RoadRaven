@@ -1,6 +1,8 @@
 import { memo } from "react";
+import { isKnownStatus } from "../../../../../packages/core/src/statusCategory";
 import type { EventLogRow as EventLogRowType } from "../store/eventLogStore";
-import { formatStatus, STATUS_TOKEN_MAP } from "./RoadmapNode";
+import { useRoadmapStore } from "../store/roadmapStore";
+import { statusLabelOf, useStatusColors } from "./RoadmapNode";
 
 interface Props {
 	row: EventLogRowType;
@@ -21,34 +23,32 @@ function formatRelativeShort(timestamp: string | undefined): string {
 	return `${Math.floor(diff / 86_400_000)}d ago`;
 }
 
-/** Get status badge color token pair — neutral fallback for unknown/error cases. */
-function getStatusTokens(
-	status: string,
+/** Badge colours: the status's own, neutral for an unknown node or status. */
+function badgeColors(
+	colors: { ink: string; bg: string },
+	known: boolean,
 	error: string | undefined,
 ): { color: string; bg: string } {
 	if (error === "unknown_node") {
-		return {
-			color: "--rv-text-tertiary",
-			bg: "--rv-bg-elevated",
-		};
+		return { color: "var(--rv-text-tertiary)", bg: "var(--rv-bg-elevated)" };
 	}
-	const known = STATUS_TOKEN_MAP[status as keyof typeof STATUS_TOKEN_MAP];
-	if (known) return known;
-	return { color: "--rv-text-secondary", bg: "--rv-bg-elevated" };
+	if (known) return { color: colors.ink, bg: colors.bg };
+	return { color: "var(--rv-text-secondary)", bg: "var(--rv-bg-elevated)" };
 }
 
 function StatusBadge({ status, error }: { status: string; error?: string }) {
-	const tokens = getStatusTokens(status, error);
+	const colors = useStatusColors(status);
+	const known = useRoadmapStore((s) => isKnownStatus(s.schema ?? {}, status));
+	const statusLabel = useRoadmapStore((s) => statusLabelOf(s.schema, status));
+	const tokens = badgeColors(colors, known, error);
 	const label =
 		error === "unknown_node"
 			? "unknown"
 			: error === "invalid_status"
 				? status
-				: formatStatus(status);
+				: statusLabel;
 	const labelColor =
-		error === "invalid_status"
-			? "var(--rv-status-blocked)"
-			: `var(${tokens.color})`;
+		error === "invalid_status" ? "var(--rv-status-blocked)" : tokens.color;
 
 	return (
 		<span
@@ -60,7 +60,7 @@ function StatusBadge({ status, error }: { status: string; error?: string }) {
 				borderRadius: 10,
 				fontSize: 10,
 				fontWeight: 600,
-				background: `var(${tokens.bg})`,
+				background: tokens.bg,
 				color: labelColor,
 				maxWidth: 80,
 				overflow: "hidden",

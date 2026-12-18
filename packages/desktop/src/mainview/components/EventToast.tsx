@@ -1,8 +1,11 @@
+import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
+import { unknownStatusHint } from "../../../../../packages/core/src/statusCategory";
 import {
 	commandLine,
 	PLUGIN_UPDATE_STEPS,
 } from "../../../../../shared/claudePlugin";
 import type { MismatchRemedy } from "../../../../../shared/types";
+import { useRoadmapStore } from "../store/roadmapStore";
 import type { ActiveToast, ToastType } from "../store/toastStore";
 import { CopyCommand, openPluginDialog } from "./PluginUpdateDialog";
 
@@ -73,6 +76,16 @@ function renderMismatchRemedy(detail?: string): Remedy | null {
 	return MISMATCH_REMEDY[remedy as MismatchRemedy](producerVersion, appVersion);
 }
 
+/**
+ * An invalid_status detail is `<status>|<accepted ids>` (eventServer.ts); one
+ * without the ids is the status alone.
+ */
+function invalidStatusParts(detail?: string): { status: string; ids?: string } {
+	const cut = detail?.lastIndexOf("|") ?? -1;
+	if (!detail || cut < 0) return { status: detail ?? "?" };
+	return { status: detail.slice(0, cut), ids: detail.slice(cut + 1) };
+}
+
 /** D-23 exact single-event headline strings, keyed by toast type. */
 const SINGLE_HEADLINE: Record<
 	ToastType,
@@ -81,7 +94,7 @@ const SINGLE_HEADLINE: Record<
 	malformed: (source) => `Invalid event from ${source}.`,
 	unknown_node: (source) => `Event for unknown node from ${source}.`,
 	invalid_status: (source, detail) =>
-		`Unknown status '${detail ?? "?"}' from ${source}.`,
+		`Unknown status '${invalidStatusParts(detail).status}' from ${source}.`,
 	disconnect: (source) => `Producer ${source} disconnected.`,
 	version_mismatch: (_source, detail) => {
 		const [producerVersion, appVersion] = (detail ?? "").split("|");
@@ -106,7 +119,7 @@ function renderSingleHeadline(
 const SINGLE_BODY: Record<ToastType, string | null> = {
 	malformed: "See event log for details.",
 	unknown_node: "Node id not found in the current roadmap.",
-	invalid_status: "Extend statusConfig in the schema to accept this status.",
+	invalid_status: "See event log for details.",
 	disconnect: null,
 	version_mismatch: "Update the RoadRaven plugin or the app.",
 	file_info: null,
@@ -115,8 +128,16 @@ const SINGLE_BODY: Record<ToastType, string | null> = {
 
 /**
  * Build single-event body string per D-23. Returns null for disconnect (no body).
+ * An unknown status offers the category names the open roadmap takes.
  */
-function renderSingleBody(type: ToastType): string | null {
+function renderSingleBody(
+	type: ToastType,
+	detail: string | undefined,
+	schema: RoadmapSchema | null,
+): string | null {
+	const { ids } = invalidStatusParts(detail);
+	if (type === "invalid_status" && ids)
+		return unknownStatusHint(ids, schema ?? {});
 	return SINGLE_BODY[type];
 }
 
@@ -174,6 +195,7 @@ function renderMergedBody(type: ToastType): string | null {
  * No Retry button per D-22.
  */
 export function EventToast({ toast, onDismiss }: Props) {
+	const schema = useRoadmapStore((s) => s.schema);
 	const isMerged = toast.count > 1;
 	const headline = isMerged
 		? renderMergedHeadline(toast.type, toast.source, toast.count)
@@ -186,7 +208,9 @@ export function EventToast({ toast, onDismiss }: Props) {
 			: null;
 	const body =
 		remedy?.body ??
-		(isMerged ? renderMergedBody(toast.type) : renderSingleBody(toast.type));
+		(isMerged
+			? renderMergedBody(toast.type)
+			: renderSingleBody(toast.type, toast.detail, schema));
 	const isInfo = toast.type === "disconnect";
 	const stripe = isInfo
 		? "var(--rv-text-tertiary)"

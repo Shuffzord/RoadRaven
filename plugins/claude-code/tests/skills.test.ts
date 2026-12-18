@@ -14,6 +14,7 @@ const SERVER_TS = join(PLUGIN_ROOT, "src", "server.ts");
 
 const EXPECTED_SKILLS = ["orchestrate", "work-node"];
 const SKILL_MAX_LINES = 120;
+const WORK_NODE_LINE_LIMIT = 110;
 const REFERENCE_MAX_LINES = 60;
 const DESCRIPTION_MAX_CHARS = 1024;
 
@@ -113,7 +114,47 @@ it("orchestrate links its worklog fallback reference, which exists", () => {
 	expect(existsSync(join(SKILLS_DIR, "orchestrate", reference))).toBe(true);
 });
 
+it("keeps work-node under its own, tighter line budget", () => {
+	const text = read(join(SKILLS_DIR, "work-node", "SKILL.md"));
+	expect(lineCount(text)).toBeLessThan(WORK_NODE_LINE_LIMIT);
+});
+
+it("starts the brief template with the node marker line", () => {
+	const template = read(
+		join(SKILLS_DIR, "orchestrate", "references", "brief-template.md"),
+	);
+	// Everything above the first rule is instructions for the orchestrator;
+	// the brief itself starts below it.
+	const brief = template.split(/^---$/m)[1]?.trim() ?? "";
+	expect(brief.split("\n")[0]).toBe("RoadRaven node: <id>");
+});
+
+it("links one shared app-unavailable reference from both skills", () => {
+	const shared = join(
+		SKILLS_DIR,
+		"orchestrate",
+		"references",
+		"app-unavailable.md",
+	);
+	expect(existsSync(shared)).toBe(true);
+	expect(read(shared)).toContain("`app_not_running`");
+	for (const skill of EXPECTED_SKILLS) {
+		const skillMd = join(SKILLS_DIR, skill, "SKILL.md");
+		const targets = relativeLinks(read(skillMd)).map((href) =>
+			resolve(dirname(skillMd), href),
+		);
+		expect(targets, skill).toContain(shared);
+		expect(read(skillMd), skill).not.toContain("`app_not_running`");
+	}
+});
+
 describe.each(listSkillDirs())("skill %s", (skill) => {
+	it("uses no stage metadata key", () => {
+		for (const file of skillFiles(skill)) {
+			expect(read(file), file).not.toMatch(/\bstage["'`]?\s*:|["'`]stage["'`]/);
+		}
+	});
+
 	it("has frontmatter with name equal to its directory and a bounded description", () => {
 		const text = read(join(SKILLS_DIR, skill, "SKILL.md"));
 		expect(frontmatterField(text, "name")).toBe(skill);
@@ -192,5 +233,123 @@ describe.each(listSkillDirs())("skill %s", (skill) => {
 				).toBe(true);
 			}
 		}
+	});
+});
+
+// Fix round 2 (proof run of both skills on a sandbox roadmap): each test pins
+// the sentence that closed one finding, F1-F10.
+describe("proof-run fixes", () => {
+	const flat = (skill: string, file = "SKILL.md") =>
+		read(join(SKILLS_DIR, skill, file)).replace(/\s+/g, " ");
+	const orchestrate = () => flat("orchestrate");
+	const workNode = () => flat("work-node");
+
+	it("F1: lets a uat child carry type uat when the document defines no types", () => {
+		expect(orchestrate()).toContain(
+			"except `uat`, which the app and the pane know without it",
+		);
+	});
+
+	it("F2: says when the goal and the stage nodes change status", () => {
+		expect(orchestrate()).toContain("A stage is active while its phases run");
+		expect(orchestrate()).toContain(
+			"the goal is active from the first brief until you close it",
+		);
+	});
+
+	it("F3: puts the round heading on the reopened task node", () => {
+		expect(workNode()).toContain(
+			"append `## Round <n>` to the task node's notes",
+		);
+		expect(workNode()).not.toContain("to that node's notes");
+	});
+
+	it("F4: a send-back leaves the phase status as it is", () => {
+		expect(orchestrate()).toContain("| Sent back (fix round) | stays active |");
+	});
+
+	it("F5: an agent finishes in one updateNodes call, with a fallback", () => {
+		const text = workNode();
+		expect(text).toContain("`updateNodes({ updates })`");
+		expect(text).toContain('notesMode: "append"');
+		expect(text).toContain("`version_mismatch`");
+	});
+
+	it("F6: resumes after getOpenFile with a sweep of the plan, not the roadmap", () => {
+		const text = orchestrate();
+		expect(text).not.toContain('findNodes({ status: "in-progress" })');
+		expect(text).toContain("right after `getOpenFile()`");
+		expect(text).toContain(
+			"`getRoadmap({ rootId, depth })` with the goal's id",
+		);
+		expect(text).toContain("`updatedAt`");
+	});
+
+	it("F7: says an append needs no expectedRevision", () => {
+		expect(orchestrate()).toContain("an append never needs it");
+		expect(workNode()).toContain("Appends need no `expectedRevision`");
+	});
+
+	it("F8: has a fallback for a project that is not a git repository", () => {
+		expect(orchestrate()).toContain("not a git repository");
+	});
+
+	it("F9: fits the view in the loop step that builds the tree", () => {
+		const text = orchestrate();
+		const fit = text.indexOf("`cameraFitView()`");
+		expect(fit).toBeGreaterThan(-1);
+		expect(fit).toBeLessThan(text.indexOf("## The roadmap shape"));
+	});
+
+	it("F10: tells work that fixes no bug what to write under tests", () => {
+		expect(workNode()).toContain("fixes no bug");
+		expect(flat("orchestrate", "references/brief-template.md")).toContain(
+			"fixes no bug",
+		);
+	});
+});
+
+// Statuses per roadmap (st-skills): the lifecycle is written in categories,
+// with the default set's ids as the example and the older four still read.
+describe("status categories", () => {
+	const flat = (skill: string) =>
+		read(join(SKILLS_DIR, skill, "SKILL.md")).replace(/\s+/g, " ");
+
+	it.each(
+		EXPECTED_SKILLS,
+	)("%s reads the statuses once and uses their ids", (skill) => {
+		const text = flat(skill);
+		expect(text).not.toContain("Statuses are always");
+		expect(text).toContain("`getStatusConfig()` once and use its ids");
+	});
+
+	it.each(
+		EXPECTED_SKILLS,
+	)("%s still reads for a roadmap with the older four", (skill) => {
+		expect(flat(skill)).toContain("`in-progress` as its active status");
+	});
+
+	it("orchestrate writes the phase lifecycle in categories with default ids", () => {
+		const text = flat("orchestrate");
+		for (const row of [
+			"| Brief sent | active (`building`) |",
+			"| Agent reports | active (`review` if the roadmap has it) |",
+			"| Verified and, where the project uses pull requests, merged | done (`completed`) |",
+			"| Needs a decision | waiting (`blocked`) |",
+		]) {
+			expect(text).toContain(row);
+		}
+		expect(text).toContain("Only you or the human set a done status.");
+	});
+
+	it("work-node finishes at review, or leaves the node active, and never sets done for a phase", () => {
+		const text = flat("work-node");
+		expect(text).toContain(
+			"`review` when the checks pass and the roadmap has it; otherwise no `status` (it stays active)",
+		);
+		expect(text).toContain(
+			"Only the orchestrator or the human sets a done status",
+		);
+		expect(text).not.toContain('status: "completed"');
 	});
 });

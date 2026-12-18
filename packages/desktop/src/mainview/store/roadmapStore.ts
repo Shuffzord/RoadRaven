@@ -1,21 +1,35 @@
 import type { RawNodeDatum } from "react-d3-tree";
 import { create } from "zustand";
+import {
+	applyGitPatch,
+	type GitLinkPatch,
+} from "../../../../../packages/core/src/gitLink";
 import type {
-	NodeStatus,
+	GitLink,
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
-import { NodeStatusSchema } from "../../../../../packages/core/src/schema";
+import {
+	defaultStatusFor,
+	isDeclaredStatus,
+	NEW_ROADMAP_STATUS_CONFIG,
+} from "../../../../../packages/core/src/statusCategory";
 import {
 	focusTargetOf,
 	type HistoryDirection,
 	type HistoryEntry,
 	isApplicable,
+	type LinkState,
 	type UnstampedEntry,
 } from "../lib/historyEntries";
 import { indentTarget, outdentTarget } from "../lib/treeEdits";
 import { findParentAndIndex, isDescendantOf } from "../lib/treeWalk";
-import { parseSubtree, refreshNodeIds, serializeSubtree } from "./clipboard";
+import {
+	parseSubtree,
+	refreshNodeIds,
+	serializeSubtree,
+	withKnownStatuses,
+} from "./clipboard";
 import { useHistoryStore } from "./historyStore";
 
 // Re-exported so existing importers (useKeyboardRouter.ts,
@@ -131,10 +145,11 @@ export function getAncestorPath(
 // ----------------------------------------------------------------------------
 
 type NewNodeOptions = {
-	status?: NodeStatus;
+	status?: string;
 	type?: string;
 	notes?: string;
 	metadata?: Record<string, unknown>;
+	git?: GitLink;
 	liveEvent?: {
 		lastEventAt: number;
 		source?: string;
@@ -142,31 +157,83 @@ type NewNodeOptions = {
 	};
 };
 
+/** What updateNodeGit answers. */
+export type GitWriteResult =
+	| { ok: true; changed: string[] }
+	| { ok: false; field: string; value: unknown };
+
 // Conditional fields keep node creation atomic without follow-up mutations.
 // fallow-ignore-next-line complexity
 function makeNewNode(
+	schema: RoadmapSchema,
 	title = "Untitled",
 	id?: string,
 	options?: NewNodeOptions,
 ): RoadmapNode {
 	const now = new Date().toISOString();
-	return {
+	const node: RoadmapNode = {
 		id: id ?? crypto.randomUUID(),
 		title,
-		status: options?.status ?? "not-started",
+		status: options?.status ?? defaultStatusFor(schema, "open"),
 		...(options?.type === undefined ? {} : { type: options.type }),
 		...(options?.notes === undefined ? {} : { notes: options.notes }),
 		...(options?.metadata === undefined ? {} : { metadata: options.metadata }),
 		createdAt: now,
 		updatedAt: now,
 	};
+	writeGitInPlace(node, options?.git, now);
+	return node;
+}
+
+/** Whether two JSON values are equal; object key order does not matter. */
+function sameValue(a: unknown, b: unknown): boolean {
+	if (a === b) return true;
+	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+	if (Array.isArray(a) !== Array.isArray(b)) return false;
+	const other = b as Record<string, unknown>;
+	const entries = Object.entries(a);
+	return (
+		entries.length === Object.keys(b).length &&
+		entries.every(([k, v]) => k in other && sameValue(v, other[k]))
+	);
+}
+
+/** The keys whose values differ between two objects, as `<prefix>.<key>`. */
+function changedKeys(
+	prefix: string,
+	before: Record<string, unknown> = {},
+	after: Record<string, unknown> = {},
+): string[] {
+	return Object.keys({ ...before, ...after })
+		.filter((key) => !sameValue(before[key], after[key]))
+		.map((key) => `${prefix}.${key}`);
+}
+
+/**
+ * v0.9.3: the one writer of `node.git` (in place). Sets the link, or removes
+ * the key when `git` is undefined, and stamps updatedAt when it changed.
+ * Returns the changed keys as `git.<key>`. Callers get `git` from
+ * applyGitPatch, which also gives the metadata without the legacy keys.
+ */
+function writeGitInPlace(
+	node: RoadmapNode,
+	git: GitLink | undefined,
+	now: string,
+): string[] {
+	const changed = changedKeys("git", node.git, git);
+	if (changed.length === 0) return changed;
+	if (git === undefined) delete node.git;
+	else node.git = git;
+	node.updatedAt = now;
+	return changed;
 }
 
 /**
  * v0.7 Phase 2 (batch updateNodes): apply one batch item to a node IN PLACE.
  * Mirrors the single-item updateNodeStatus/Notes/Metadata mutations, including
  * their no-op short-circuits and updatedAt rules (status changes do not touch
- * updatedAt; notes/metadata do). Returns true when anything actually changed.
+ * updatedAt; notes/metadata do). Returns the names of the fields that actually
+ * changed; metadata is compared by value.
  */
 function applyNodePatchInPlace(
 	node: RoadmapNode,
@@ -174,23 +241,30 @@ function applyNodePatchInPlace(
 		status?: string;
 		notes?: string;
 		metadata?: Record<string, unknown>;
+		git?: GitLink | null;
 	},
 	now: string,
-): boolean {
-	let changed = false;
+): string[] {
+	const changed: string[] = [];
 	if (patch.status !== undefined && node.status !== patch.status) {
 		node.status = patch.status as RoadmapNode["status"];
-		changed = true;
+		changed.push("status");
 	}
 	if (patch.notes !== undefined && node.notes !== patch.notes) {
 		node.notes = patch.notes;
 		node.updatedAt = now;
-		changed = true;
+		changed.push("notes");
 	}
-	if (patch.metadata !== undefined && node.metadata !== patch.metadata) {
-		node.metadata = patch.metadata;
-		node.updatedAt = now;
-		changed = true;
+	if (patch.git !== undefined) {
+		changed.push(...writeGitInPlace(node, patch.git ?? undefined, now));
+	}
+	if (patch.metadata !== undefined) {
+		const keys = changedKeys("metadata", node.metadata, patch.metadata);
+		if (keys.length > 0) {
+			node.metadata = patch.metadata;
+			node.updatedAt = now;
+			changed.push(...keys);
+		}
 	}
 	return changed;
 }
@@ -494,15 +568,32 @@ interface RoadmapState {
 	 *  pre-validated by the caller (agentRpcHandler batch gate); unknown nodeIds
 	 *  are skipped defensively. `metadata` is the FINAL object per node (D-04
 	 *  patch-merge happens in the caller). Keeps the D-02 no-clone contract:
-	 *  in-place mutation, no treeData ref change, no dataKey bump. */
+	 *  in-place mutation, no treeData ref change, no dataKey bump. Returns the
+	 *  changed field names of each item, in input order. `git` is the FINAL
+	 *  link from applyGitPatch (null removes it). */
 	updateNodesBatch: (
 		updates: Array<{
 			nodeId: string;
 			status?: string;
 			notes?: string;
 			metadata?: Record<string, unknown>;
+			git?: GitLink | null;
 		}>,
-	) => void;
+	) => string[][];
+	/** v0.9.3: write a node's branch / pull request link — the agents' patch
+	 *  (a null value deletes that key, null removes the link), landing on
+	 *  readGitLink(node); the node's legacy metadata link keys go in the same
+	 *  write. One revision bump, none when nothing changed. A change is one
+	 *  undo step (link and metadata together); agents call it inside
+	 *  withoutHistory. Returns the changed field names, or the refused field
+	 *  and value with nothing written. */
+	updateNodeGit: (nodeId: string, patch: GitLinkPatch | null) => GitWriteResult;
+	/** st-editor: replace the roadmap's status list (the status list window's
+	 *  Save; parseStatusListText validated it). An empty list removes the key,
+	 *  so the roadmap is back on the built-in four. In place like a notes edit:
+	 *  one statusTick + revision bump. Not undoable, and it clears history: an
+	 *  older step could put a node back on a status the list no longer has. */
+	setStatusConfig: (list: NonNullable<RoadmapSchema["statusConfig"]>) => void;
 	setSelectedNode: (id: string | null) => void;
 	setFocusedNode: (id: string | null) => void;
 	setLayout: (orientation: "TB" | "LR") => void;
@@ -731,7 +822,7 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		const nodes = schema.nodes;
 		const found = findParentAndIndex(nodes, nodeId);
 		if (!found) return null;
-		const newNode = makeNewNode();
+		const newNode = makeNewNode(schema);
 		const parentId = found.parent ? found.parent.id : null;
 		const index = found.index + offset;
 		bumpStructural(insertAt(nodes, parentId, index, newNode));
@@ -761,12 +852,33 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		},
 		move: (e) => get().moveNode(e.nodeId, e.toParentId, e.toIndex),
 		rename: (e) => get().renameNode(e.nodeId, e.after),
-		status: (e) => get().updateNodeStatus(e.nodeId, e.after),
+		// Straight to the field: undo restores what the node had, also a status
+		// the roadmap's list does not declare (lenient on load).
+		status: (e) => editField(e.nodeId, "status", e.after),
 		// An `undefined` after removes the field again (writeField).
 		type: (e) => get().updateNodeType(e.nodeId, e.after),
 		metadata: (e) => get().updateNodeMetadata(e.nodeId, e.after),
 		notes: (e) => get().updateNodeNotes(e.nodeId, e.after),
+		git: (e) => {
+			writeLink(e.nodeId, e.after);
+		},
 	};
+
+	/** Write a node's link and its metadata patch as one in-place batch item. */
+	function writeLink(nodeId: string, link: LinkState): string[] {
+		let metadata: Record<string, unknown> | undefined;
+		if (link.metadata) {
+			metadata = { ...get().nodeIndex.get(nodeId)?.metadata };
+			for (const [key, value] of Object.entries(link.metadata)) {
+				if (value === null) delete metadata[key];
+				else metadata[key] = value;
+			}
+		}
+		const [changed] = get().updateNodesBatch([
+			{ nodeId, git: link.git ?? null, metadata },
+		]);
+		return changed;
+	}
 
 	/**
 	 * The one in-place field edit: capture before, mutate the node object in
@@ -928,20 +1040,16 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			// useAutosave's flushNow → saveFileAs RPC.
 			const rootId = crypto.randomUUID();
 			const now = new Date().toISOString();
+			const statusConfig = NEW_ROADMAP_STATUS_CONFIG.map((e) => ({ ...e }));
 			const schema: RoadmapSchema = {
 				version: "1.0",
 				title: "Untitled Roadmap",
-				statusConfig: [
-					{ id: "not-started", label: "Not Started" },
-					{ id: "in-progress", label: "In Progress" },
-					{ id: "completed", label: "Completed" },
-					{ id: "blocked", label: "Blocked" },
-				],
+				statusConfig,
 				nodes: [
 					{
 						id: rootId,
 						title: "Untitled",
-						status: "not-started",
+						status: defaultStatusFor({ statusConfig }, "open"),
 						createdAt: now,
 						updatedAt: now,
 					},
@@ -964,7 +1072,7 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			if (!found) return null;
 			// v0.7 Phase 4: caller-supplied id (uniqueness is the caller's gate —
 			// agentRpcHandler rejects collisions with duplicate_id before this).
-			const newNode = makeNewNode(title, id, options);
+			const newNode = makeNewNode(schema, title, id, options);
 			const index = childCount(parentId);
 			const nextNodes = insertAt(nodes, parentId, index, newNode);
 			bumpStructural(
@@ -1216,9 +1324,11 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 
 		// --- In-place mutations --------------------------------------------------
 
+		// Strict on write: only a status the open roadmap declares (statusListOf).
 		updateNodeStatus: (nodeId, status) => {
-			const parsed = NodeStatusSchema.safeParse(status);
-			if (parsed.success) editField(nodeId, "status", parsed.data);
+			const schema = get().schema;
+			if (schema && isDeclaredStatus(schema, status))
+				editField(nodeId, "status", status);
 		},
 
 		updateNodeType: (nodeId, type) => editField(nodeId, "type", type),
@@ -1231,18 +1341,49 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		updateNodesBatch: (updates) => {
 			const nodeIndex = get().nodeIndex;
 			const now = new Date().toISOString();
-			let changed = false;
-			for (const u of updates) {
+			const changed = updates.map((u) => {
 				const node = nodeIndex.get(u.nodeId);
-				if (node) changed = applyNodePatchInPlace(node, u, now) || changed;
-			}
+				return node ? applyNodePatchInPlace(node, u, now) : [];
+			});
 			// Mirror the single-item no-op short-circuits: an all-no-op batch
 			// leaves revision/statusTick untouched.
-			if (!changed) return;
-			set({
-				statusTick: get().statusTick + 1,
-				...advanceRevisions(),
-			});
+			if (changed.some((fields) => fields.length > 0)) {
+				set({
+					statusTick: get().statusTick + 1,
+					...advanceRevisions(),
+				});
+			}
+			return changed;
+		},
+
+		setStatusConfig: (list) => {
+			const revisions = advanceRevisions();
+			if (!revisions) return;
+			const { statusConfig: _replaced, ...rest } = revisions.schema;
+			const schema = list.length > 0 ? { ...rest, statusConfig: list } : rest;
+			set({ statusTick: get().statusTick + 1, ...revisions, schema });
+			useHistoryStore.getState().clear();
+		},
+
+		updateNodeGit: (nodeId, patch) => {
+			const node = get().nodeIndex.get(nodeId);
+			if (!node) return { ok: false, field: "nodeId", value: nodeId };
+			const link = applyGitPatch(node, patch);
+			if (!link.ok) return link;
+			const removed = Object.keys(node.metadata ?? {}).filter(
+				(key) => !(key in (link.metadata ?? {})),
+			);
+			const before: LinkState = { git: node.git };
+			const after: LinkState = { git: link.git };
+			if (removed.length > 0) {
+				before.metadata = Object.fromEntries(
+					removed.map((key) => [key, node.metadata?.[key]]),
+				);
+				after.metadata = Object.fromEntries(removed.map((key) => [key, null]));
+			}
+			const changed = writeLink(nodeId, after);
+			if (changed.length > 0) record({ kind: "git", nodeId, before, after });
+			return { ok: true, changed };
 		},
 
 		setSelectedNode: (id) => {
@@ -1337,9 +1478,9 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 				subtree = get().lastCopiedSubtree;
 			}
 			if (!subtree) return null;
-			const fresh = refreshNodeIds(subtree);
 			const schema = get().schema;
 			if (!schema) return null;
+			const fresh = withKnownStatuses(refreshNodeIds(subtree), schema);
 			// Insert into parent (or as root sibling if parentId null)
 			const index = childCount(parentId);
 			bumpStructural(insertAt(schema.nodes, parentId, index, fresh));

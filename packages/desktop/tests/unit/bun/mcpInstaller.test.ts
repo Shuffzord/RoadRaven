@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -13,12 +14,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	commandLine,
 	PLUGIN_INSTALL_STEPS,
 } from "../../../../../shared/claudePlugin";
 import type { McpInstallStep } from "../../../../../shared/types";
+import { APP_VERSION } from "../../../src/bun/appVersion";
 import {
 	CLI_NOT_FOUND_LABEL,
 	CLI_UNSAFE_PATH_LABEL,
@@ -30,6 +33,7 @@ import {
 	buildOpenCodeServerEntry,
 	detectClaudeCode,
 	detectPluginInstall,
+	devServerStub,
 	getClaudeConfigPath,
 	getInstalledMcpServerPath,
 	getOpenCodeConfigPath,
@@ -39,12 +43,15 @@ import {
 	isInstalledMcpServerCurrent,
 	isMcpInstalled,
 	MCP_SERVER_NAME,
+	MCP_VERSION_LINE,
 	mergeMcpConfig,
 	mergeOpenCodeConfig,
 	refreshInstalledMcpServer,
 	resolveBundledMcpServer,
 	writeClaudeConfig,
 } from "../../../src/bun/mcpInstaller";
+import * as renameModule from "../../../src/bun/renameSync";
+import { saveSettings } from "../../../src/bun/settings";
 
 // --- Pure merge logic (no filesystem) --------------------------------------
 
@@ -209,6 +216,17 @@ describe("writeClaudeConfig (file mode + symlinks)", () => {
 			expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({ a: 2 });
 		},
 	);
+
+	it("renames through renameWithRetry (Windows refuses EPERM while the old config is held)", () => {
+		const path = join(dir, ".claude.json");
+		writeFileSync(path, "{}");
+		const rename = vi.spyOn(renameModule, "renameWithRetry");
+
+		writeClaudeConfig(path, { a: 1 });
+
+		expect(rename).toHaveBeenCalledWith(`${path}.roadraven-tmp`, path);
+		rename.mockRestore();
+	});
 
 	posixOnly("keeps an existing 0600 file at 0600", () => {
 		const path = join(dir, ".claude.json");
@@ -531,10 +549,51 @@ describe("installMcpIntegration (sandboxed)", () => {
 		return installed;
 	}
 
-	it("refreshInstalledMcpServer never creates the wizard copy when absent", () => {
-		expect(refreshInstalledMcpServer()).toBe("absent");
-		expect(existsSync(getInstalledMcpServerPath())).toBe(false);
+	it("refreshInstalledMcpServer installs the copy when absent (the plugin runs it)", () => {
 		expect(isInstalledMcpServerCurrent()).toBe(false);
+		expect(refreshInstalledMcpServer()).toBe("installed");
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
+		);
+		expect(isInstalledMcpServerCurrent()).toBe(true);
+	});
+
+	// --- v0.9.3: dev mode points the installed copy at a local checkout -------
+
+	it("refreshInstalledMcpServer writes a stub that runs the dev checkout's build", () => {
+		const checkout = join(sandbox, "checkout");
+		saveSettings({ mcpServer: { devCheckout: checkout } });
+		writeWizardCopy(readFileSync(sourceServer, "utf-8"));
+		expect(isInstalledMcpServerCurrent()).toBe(false);
+
+		expect(refreshInstalledMcpServer()).toBe("refreshed");
+
+		const stub = readFileSync(getInstalledMcpServerPath(), "utf-8");
+		expect(stub).toBe(devServerStub(checkout) + MCP_VERSION_LINE);
+		expect(stub).toContain(
+			pathToFileURL(join(checkout, "plugins/claude-code/dist/index.js")).href,
+		);
+		expect(isInstalledMcpServerCurrent()).toBe(true);
+	});
+
+	it("clearing dev mode restores the bundled server", () => {
+		saveSettings({ mcpServer: { devCheckout: join(sandbox, "checkout") } });
+		refreshInstalledMcpServer();
+		saveSettings({ mcpServer: {} });
+
+		expect(refreshInstalledMcpServer()).toBe("refreshed");
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
+		);
+	});
+
+	it("installMcpIntegration installs the dev stub when dev mode is on", async () => {
+		const checkout = join(sandbox, "checkout");
+		saveSettings({ mcpServer: { devCheckout: checkout } });
+		await installMcpIntegration(["opencode"]);
+		expect(readFileSync(getInstalledMcpServerPath(), "utf-8")).toBe(
+			devServerStub(checkout) + MCP_VERSION_LINE,
+		);
 	});
 
 	it("refreshInstalledMcpServer overwrites a stale wizard copy with the bundled server", () => {
@@ -546,14 +605,27 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(refreshInstalledMcpServer()).toBe("refreshed");
 
 		expect(readFileSync(installed, "utf-8")).toBe(
-			readFileSync(sourceServer, "utf-8"),
+			readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE,
 		);
 		expect(existsSync(`${installed}.roadraven-tmp`)).toBe(false);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
 	});
 
+	it("refreshInstalledMcpServer renames through renameWithRetry (Windows refuses EPERM while the old copy is held)", () => {
+		const installed = writeWizardCopy("// stale\n");
+		const rename = vi.spyOn(renameModule, "renameWithRetry");
+
+		refreshInstalledMcpServer();
+
+		expect(rename).toHaveBeenCalledWith(
+			`${installed}.roadraven-tmp`,
+			installed,
+		);
+		rename.mockRestore();
+	});
+
 	it("refreshInstalledMcpServer leaves a current wizard copy alone", () => {
-		writeWizardCopy(readFileSync(sourceServer, "utf-8"));
+		writeWizardCopy(readFileSync(sourceServer, "utf-8") + MCP_VERSION_LINE);
 		expect(isInstalledMcpServerCurrent()).toBe(true);
 		expect(refreshInstalledMcpServer()).toBe("current");
 	});
@@ -563,6 +635,33 @@ describe("installMcpIntegration (sandboxed)", () => {
 		refreshInstalledMcpServer();
 		expect(existsSync(getClaudeConfigPath())).toBe(false);
 		expect(existsSync(getOpenCodeConfigPath())).toBe(false);
+	});
+
+	// --- v0.9.3: the plugin's launcher refuses a server older than the plugin ---
+
+	it("ends every installed server file with the app version, dev stub included", () => {
+		const versionLine = `\n// roadraven-mcp-version: ${APP_VERSION}\n`;
+		refreshInstalledMcpServer();
+		expect(
+			readFileSync(getInstalledMcpServerPath(), "utf-8").endsWith(versionLine),
+		).toBe(true);
+		saveSettings({ mcpServer: { devCheckout: join(sandbox, "checkout") } });
+		refreshInstalledMcpServer();
+		expect(
+			readFileSync(getInstalledMcpServerPath(), "utf-8").endsWith(versionLine),
+		).toBe(true);
+	});
+
+	it("the plugin's launcher runs the server file the app installed", () => {
+		writeFileSync(sourceServer, 'process.stdout.write("app server ran");\n');
+		refreshInstalledMcpServer();
+		const launcher = join(
+			__dirname,
+			"../../../../../plugins/claude-code/launcher.mjs",
+		);
+		const res = spawnSync(process.execPath, [launcher], { encoding: "utf8" });
+		expect(res.stderr).toBe("");
+		expect(res.stdout).toBe("app server ran");
 	});
 
 	it("refreshInstalledMcpServer reports no-bundle and keeps the copy when no bundled server is found", () => {

@@ -123,7 +123,7 @@ User edits -> store updates in-memory state -> rpc.saveFile({ schema })
 Bun saveFile handler writes JSON atomically -> response flows back
 ```
 
-Validation catches malformed JSON early while still rendering partially valid data, and the `.bak.json` backup guards against corruption. The Zustand store is an in-memory cache, so the UI stays responsive while the slower disk write happens asynchronously — if a write fails, in-memory state is intact and no work is lost mid-session.
+Validation catches malformed JSON early (a file with any schema issue is refused, not partly rendered), and the `.bak.json` backup guards against corruption. The Zustand store is an in-memory cache, so the UI stays responsive while the slower disk write happens asynchronously — if a write fails, in-memory state is intact and no work is lost mid-session.
 
 **File watching.** When the loaded file (or a `$ref`-referenced file) changes externally, `fs.watch` fires in the Bun process. After a debounce window the Bun process re-reads and validates the file and pushes the result to the webview, which calls `roadmapStore.reloadSchema(data)` — preserving the file path and incrementing `dataKey`.
 
@@ -241,12 +241,13 @@ Roadmap JSON files are validated at load time using Zod v4 schemas in `packages/
 
 ```typescript
 export const RoadmapNodeSchema = z.object({
-  id: z.string().uuid(),
+  id: NodeIdSchema,                   // UUID or caller-supplied slug
   title: z.string().min(1),
-  status: NodeStatusSchema,          // "not-started" | "in-progress" | "completed" | "blocked"
+  status: z.string(),                // an id of the roadmap's statuses (checked below)
   type: z.string().optional(),
   notes: z.string().optional(),       // Markdown content
   metadata: z.record(z.string(), z.unknown()).optional(),
+  git: GitLinkSchema.optional(),      // branch / pull request link
   $ref: z.string().optional(),        // Reference to external JSON file
   get children() {
     return z.array(RoadmapNodeSchema).optional();
@@ -260,10 +261,36 @@ export const RoadmapSchemaSchema = z.object({
   statusConfig: z.array(StatusConfigSchema).optional(),
   typeConfig: z.array(TypeConfigSchema).optional(),
   nodes: z.array(RoadmapNodeSchema),
-});
+}).superRefine(/* every node status must be known to this roadmap */);
 ```
 
-TypeScript types are inferred from the schemas (`z.infer<typeof ...>`) and re-exported through `shared/types.ts`, keeping the JSON format, validation, and types always in sync. On validation failure, the `loadFile` handler returns both the raw parsed data (for partial rendering) and the error array (for display in SchemaErrorPanel), so a file with minor violations can still be viewed.
+### Statuses
+
+`statusConfig` lists the roadmap's statuses. Each entry is `{ id, label, color?, category? }`, and `category` is one of four fixed values: `open`, `active`, `waiting`, `done`. App logic never tests a status id; it asks for the category (`categoryOf`, `isDone`, `isActive`, `isWaiting`, `defaultStatusFor` in `packages/core/src/statusCategory.ts`).
+
+- **No `statusConfig`:** the roadmap has the four built-in statuses `not-started` (open), `in-progress` (active), `blocked` (waiting) and `completed` (done), as every file had before categories.
+- **A new roadmap** (File > New, `createRoadmap` without `statusConfig`) is written with five: `not-started` (open), `building` and `review` (active), `blocked` (waiting), `completed` (done).
+- **Load is lenient.** A node may carry any id listed in `statusConfig` or one of the four built-in ids (`isKnownStatus`); any other id refuses the file. A missing `category` reads as the built-in category for the four built-in ids and as `open` for any other id, so files written before categories open and save unchanged.
+- **Write is strict.** Agent tools, the Event API and the pickers use `statusListOf`: the `statusConfig` entries, or the built-in four when there are none. A status outside that list is refused (`isDeclaredStatus`), even a built-in id the file does not declare. A new `statusConfig` (`createRoadmap`, `NewStatusConfigSchema`) must give a category to every id other than the built-in four.
+- **Category names as input.** Where agents or events set a status, a category name means the roadmap's first status of that category (`defaultStatusFor`); a declared id with the same spelling wins.
+
+A custom set:
+
+```json
+"statusConfig": [
+  { "id": "todo", "label": "To do", "category": "open" },
+  { "id": "building", "label": "Building", "category": "active" },
+  { "id": "in-review", "label": "In Review", "color": "#8b5cf6", "category": "active" },
+  { "id": "parked", "label": "Parked", "category": "waiting" },
+  { "id": "shipped", "label": "Shipped", "category": "done" }
+]
+```
+
+The app saves the keys of each entry in the order `id`, `label`, `color`, `category` (`packages/desktop/src/bun/canonicalJson.ts`).
+
+`git` links a node to its work in git: `{ repo?, branch?, pr?, head?, auto? }`. `repo` is `owner/name`, the repository the pull request belongs to (the side panel sets it from a pasted pull request link; the card and the panel open the pull request only when it is known), `branch` has no whitespace, `pr` is a positive integer, `head` is a 7-40 character hex commit (the one a reviewer last verified, not the pull request's head), and `auto` records the last status change made by GitHub sync (written by sync, not by agents). Files from before the field kept the link in the metadata keys `branch`, `pr`, `pr_url` and `head`: `readGitLink` in `packages/core/src/gitLink.ts` reads `node.git` first and those keys otherwise, and a link write, from the agent tools or the side panel, removes a legacy key only when its value was read into the link (a legacy-named key on a node that already has `git`, or with a value that cannot be read, stays).
+
+TypeScript types are inferred from the schemas (`z.infer<typeof ...>`) and re-exported through `shared/types.ts`, keeping the JSON format, validation, and types always in sync. On validation failure, the `loadFile` handler (`parseAndValidate` in `packages/desktop/src/bun/rpc/fileRpc.ts`) returns no data and the error array (for display in SchemaErrorPanel), so a file with any schema issue is refused, not partly rendered.
 
 Source: [`packages/core/src/schema.ts`](../packages/core/src/schema.ts)
 

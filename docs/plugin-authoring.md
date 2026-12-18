@@ -32,7 +32,7 @@ Every event is a single WebSocket text frame containing JSON:
 ```json
 {
   "nodeId": "8a7b...uuid",
-  "status": "in-progress",
+  "status": "active",
   "meta": { "branch": "main", "commit": "abc123" },
   "source": "my-tool"
 }
@@ -41,7 +41,7 @@ Every event is a single WebSocket text frame containing JSON:
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `nodeId` | string | yes | Must match a node in the loaded roadmap. Not necessarily a UUID — any non-empty string the producer agrees on with the roadmap author. |
-| `status` | string | yes | Must match a `statusConfig` id in the loaded schema OR a built-in status (`not-started`, `in-progress`, `completed`, `blocked`). |
+| `status` | string | yes | A status the loaded roadmap declares: an id from its `statusConfig`, or `not-started`, `in-progress`, `completed`, `blocked` when it has none. A category name (`open`, `active`, `waiting`, `done`) means the roadmap's first status of that category. The event is stored and logged with the status it resolved to. Anything else is dropped with `invalid_status` (see Errors); no reply is sent to the producer. |
 | `meta` | object | no | Arbitrary key-value metadata. Surfaces in the side-panel Integration zone and the event log. |
 | `source` | string | no | Producer identifier; used for toast titles, event log filtering, and connection tracking. Strongly recommended. |
 
@@ -151,7 +151,7 @@ land in `.events.jsonl` (a sidecar file next to the source roadmap) with an
 |-----------|-------|------------|
 | Bad JSON / missing required field | `Invalid event from [source]. See event log.` | `_error: "malformed"` |
 | `nodeId` not in the loaded roadmap | `Event for unknown node from [source].` | `_error: "unknown_node"` |
-| `status` not in the loaded `statusConfig` | `Unknown status '[s]' from [source].` | `_error: "invalid_status"` |
+| `status` is neither a status of the loaded roadmap nor a category name | `Unknown status '[s]' from [source].` with the body `Use one of: [ids], or a category name: open, active, waiting, done.` | `_error: "invalid_status"` |
 | Producer disconnect (abnormal close) | `Producer [source] disconnected.` | (no log entry; connection-only) |
 
 Toasts of the same type from the same `source` within 5s are merged into one

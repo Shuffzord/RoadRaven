@@ -128,9 +128,42 @@ describe("EventLogFilterBar (D-20)", () => {
 		// "All statuses" + 3 status entries = 4 options
 		expect(options.length).toBe(4);
 		expect(options[0]).toHaveAccessibleName("All statuses");
-		expect(options[1]).toHaveAccessibleName("not-started");
-		expect(options[2]).toHaveAccessibleName("in-progress");
-		expect(options[3]).toHaveAccessibleName("done");
+		expect(options[1]).toHaveAccessibleName("Not Started");
+		expect(options[2]).toHaveAccessibleName("In Progress");
+		expect(options[3]).toHaveAccessibleName("Done");
+	});
+
+	it("status filter shows the roadmap's labels, and the built-in four without statusConfig", () => {
+		act(() => {
+			useRoadmapStore.setState({
+				schema: {
+					version: "1.0",
+					title: "Test",
+					nodes: [],
+					statusConfig: [
+						{ id: "todo", label: "To do", category: "open" },
+						{ id: "review", label: "In Review", category: "active" },
+					],
+				},
+			});
+		});
+		const { unmount } = render(<EventLogFilterBar />);
+		openMenu("Status filter");
+		expect(
+			screen
+				.getAllByRole("menuitemradio")
+				.map((o) => o.firstChild?.textContent ?? null),
+		).toEqual(["All statuses", "To do", "In Review"]);
+		unmount();
+
+		act(() => {
+			useRoadmapStore.setState({
+				schema: { version: "1.0", title: "Test", nodes: [] },
+			});
+		});
+		render(<EventLogFilterBar />);
+		openMenu("Status filter");
+		expect(screen.getAllByRole("menuitemradio")).toHaveLength(5);
 	});
 
 	it("picking a source sets the source filter; All sources clears it", () => {
@@ -158,7 +191,7 @@ describe("EventLogFilterBar (D-20)", () => {
 		});
 		render(<EventLogFilterBar />);
 
-		pick("Status filter", "blocked");
+		pick("Status filter", "Blocked");
 		expect(useEventLogStore.getState().filter.status).toBe("blocked");
 	});
 

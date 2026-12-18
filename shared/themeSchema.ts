@@ -12,21 +12,26 @@
  * built-in registry, the linter and the editor all read from it.
  */
 
+import { categoryOf } from "../packages/core/src/statusCategory.ts";
 import {
 	composite,
 	contrastRatio,
 	mix,
 	parseColor,
 	type RGB,
+	suggestInk,
 	toHex,
 	withAlpha,
 } from "./contrast";
 import {
+	CATEGORY_TOKEN_STATUS,
 	DERIVED_TOKENS,
 	STATUS_IDS,
 	STATUS_TOKENS,
 	TEXT_NODE_TOKEN,
 	THEME_TOKENS,
+	TOKEN_STATUS_IDS,
+	type TokenStatusId,
 } from "./themeContract";
 
 export type ThemeMode = "dark" | "light";
@@ -224,6 +229,63 @@ const onAccent: DerivationRule = (t) => {
 const BASE = "--rv-bg-base";
 const TEXT = "--rv-text-primary";
 const ACCENT = "--rv-accent";
+const NODE = "--rv-bg-node";
+const SURFACE = "--rv-bg-surface";
+
+/** A status's four colours as CSS values: `var(...)` chains or `#rrggbb`. */
+export interface StatusColors {
+	ink: string;
+	card: string;
+	fg: string;
+	bg: string;
+}
+
+/**
+ * The four inks of a status painted from one colour in this theme. Each ink
+ * is the colour stepped by `suggestInk` until it reaches its pair's minimum:
+ * general ink 3:1 on the sidebar (outline dot), card ink 3:1 on the card
+ * (stripe, ribbon), badge ink 4.5:1 on the badge fill over the card. The
+ * fill is the colour at 10 %, the rule the themes use. `fill` overrides it
+ * when the theme sets its own. Null when the colour or a surface cannot be
+ * read, or no step reaches the minimum.
+ */
+function inksFrom(
+	seed: string,
+	t: Record<string, string>,
+	mode: ThemeMode,
+	fill?: string,
+): StatusColors | null {
+	const c = parseColor(seed);
+	const node = parseColor(t[NODE]);
+	if (!c || !node || t[SURFACE] === undefined) return null;
+	const bg = fill ?? withAlpha([c[0], c[1], c[2]], 0.1);
+	const bgLayer = parseColor(bg);
+	if (!bgLayer) return null;
+	const badge = toHex(composite(bgLayer, [node[0], node[1], node[2]]));
+	const ink = suggestInk(seed, t[SURFACE], 3, mode);
+	const card = suggestInk(seed, t[NODE], 3, mode);
+	const fg = suggestInk(seed, badge, 4.5, mode);
+	return ink && card && fg ? { ink, card, fg, bg } : null;
+}
+
+/**
+ * The colour the review family starts from when a theme leaves it unset: a
+ * violet, a hue no shipped theme uses for another status.
+ */
+const REVIEW_SEED: Record<ThemeMode, string> = {
+	dark: "#b48cff",
+	light: "#7c4dff",
+};
+const REVIEW = STATUS_TOKENS.review;
+
+/** The review family's rules, each from the ink the theme set or got. */
+const reviewRule =
+	(role: "ink" | "card" | "fg"): DerivationRule =>
+	(t, mode) => {
+		const seed = role === "ink" ? REVIEW_SEED[mode] : t[REVIEW.ink];
+		const fill = role === "fg" ? t[REVIEW.bg] : undefined;
+		return seed ? inksFrom(seed, t, mode, fill)?.[role] : undefined;
+	};
 
 /**
  * Every optional token's rule, in dependency order: a rule may read tokens
@@ -299,6 +361,12 @@ export const TOKEN_DERIVATIONS: readonly (readonly [string, DerivationRule])[] =
 			[STATUS_TOKENS[s].fg, DERIVED_TOKENS[STATUS_TOKENS[s].fg]],
 			[STATUS_TOKENS[s].bg, tint(STATUS_TOKENS[s].ink, 0.1)],
 		]),
+		// Review (optional family): from the violet seed, each ink stepped to
+		// its pair's minimum, so a theme written before it still passes.
+		[REVIEW.ink, reviewRule("ink")],
+		[REVIEW.card, reviewRule("card")],
+		[REVIEW.bg, tint(REVIEW.ink, 0.1)],
+		[REVIEW.fg, reviewRule("fg")],
 		// Rings
 		["--rv-pulse", same("--rv-status-completed")],
 		["--rv-search", same(ACCENT)],
@@ -321,4 +389,42 @@ export function resolveTheme(file: ThemeFile): Record<string, string> {
 		if (value !== undefined) tokens[name] = value;
 	}
 	return tokens;
+}
+
+const isTokenStatus = (id: string): id is TokenStatusId =>
+	(TOKEN_STATUS_IDS as readonly string[]).includes(id);
+
+/** A token family as the CSS the components paint, with its fallbacks. */
+function tokenColors(s: TokenStatusId): StatusColors {
+	const t = STATUS_TOKENS[s];
+	const card = `var(${t.card}, var(${t.ink}))`;
+	return {
+		ink: `var(${t.ink})`,
+		card,
+		fg: `var(${t.fg}, ${card})`,
+		bg: `var(${t.bg})`,
+	};
+}
+
+/**
+ * Colours for a status in a roadmap, in the current theme (st-theme). A
+ * status with its own token family (the four built-in ids and `review`)
+ * paints it. Any other status takes its category's family; when its
+ * statusConfig entry has a `color` in the theme colour format, the inks are
+ * painted from that colour instead (`inksFrom`). `theme` is the resolved
+ * token map; without it a colour cannot be checked and is not used.
+ */
+export function statusColors(
+	schema: Parameters<typeof categoryOf>[0],
+	statusId: string,
+	theme: { tokens: Record<string, string>; mode: ThemeMode } | null,
+): StatusColors {
+	if (isTokenStatus(statusId)) return tokenColors(statusId);
+	const color = schema.statusConfig?.find((e) => e.id === statusId)?.color;
+	const tinted =
+		color && theme && COLOR_VALUE_PATTERN.test(color)
+			? inksFrom(color, theme.tokens, theme.mode)
+			: null;
+	const category = categoryOf(schema, statusId) ?? "open";
+	return tinted ?? tokenColors(CATEGORY_TOKEN_STATUS[category]);
 }

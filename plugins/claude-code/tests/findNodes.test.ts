@@ -175,6 +175,21 @@ describe("findNodes", () => {
 		});
 	});
 
+	it("{ parentId, omitNotes } answers under a few kilobytes on a branch with long notes", async () => {
+		const nodes = Array.from({ length: 20 }, (_, i) => ({
+			node: { id: `n${i}`, title: `N${i}`, notes: "x".repeat(5_000) },
+			parentId: "p",
+		}));
+		const client = { request: vi.fn().mockResolvedValue({ nodes }) };
+		const out = await findNodesCallback(client)({
+			parentId: "p",
+			omitNotes: true,
+		});
+		expect(client.request).toHaveBeenCalledWith("findNodes", { parentId: "p" });
+		expect(JSON.parse(out.content[0].text).nodes).toHaveLength(20);
+		expect(out.content[0].text.length).toBeLessThan(2_000);
+	});
+
 	it("passes a structured error through unchanged", async () => {
 		const client = {
 			request: vi

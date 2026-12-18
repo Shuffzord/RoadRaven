@@ -1,14 +1,22 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type {
-	NodeStatus,
 	RoadmapNode,
+	StatusConfig,
 	TypeConfig,
 } from "../../../../../packages/core/src/schema";
 import {
-	STATUS_TOKENS,
-	TEXT_NODE_TOKEN,
-} from "../../../../../shared/themeContract";
+	categoryOf,
+	LEGACY_STATUS_CONFIG,
+	type StatusCategory,
+} from "../../../../../packages/core/src/statusCategory";
+import { TEXT_NODE_TOKEN } from "../../../../../shared/themeContract";
+import {
+	resolveTheme,
+	type StatusColors,
+	statusColors,
+	type ThemeFile,
+} from "../../../../../shared/themeSchema";
 import { isKeyboardNav } from "../hooks/useKeyboardRouter";
 import type { NodeDragHandlers } from "../hooks/useNodeDrag";
 import {
@@ -20,38 +28,16 @@ import {
 	NODE_PROGRESS_ATTR,
 	NODE_RIBBON_ATTR,
 	NODE_STATUS_ATTR,
+	NODE_STATUS_CATEGORY_ATTR,
 	NODE_SURFACE_ATTR,
 	NODE_TYPE_CHIP_ATTR,
 } from "../lib/domContract";
 import { requestNodeFocus } from "../lib/focusRequest";
 import { countDone, formatAge } from "../lib/nodeProgress";
 import { useIsNodeLive, useRoadmapStore } from "../store/roadmapStore";
-
-// Token names come from the shared theme contract (the linter and the
-// rendered sampler read the same names). `color` is the general status ink
-// (chrome, menus, dialogs — what every consumer outside this card reads);
-// `card` is the ink on the card (stripe) and falls back to `color` in the
-// CSS `var()` below; `fg` is the ink on the badge fill and falls back to
-// `card`, then `color`; `bg` is the badge fill.
-const statusTokens = (s: NodeStatus) => ({
-	color: STATUS_TOKENS[s].ink,
-	card: STATUS_TOKENS[s].card,
-	fg: STATUS_TOKENS[s].fg,
-	bg: STATUS_TOKENS[s].bg,
-});
-
-// Typed as Record<NodeStatus, ...> so the schema's status enum is the single
-// source of truth — adding/removing a status in schema.ts forces this map to
-// be updated, preventing the silent drift that fallow flagged.
-export const STATUS_TOKEN_MAP: Record<
-	NodeStatus,
-	{ color: string; bg: string; card: string; fg: string }
-> = {
-	"not-started": statusTokens("not-started"),
-	"in-progress": statusTokens("in-progress"),
-	completed: statusTokens("completed"),
-	blocked: statusTokens("blocked"),
-};
+import { userThemeFiles, useThemeStore } from "../store/themeStore";
+import { resolveThemeFile } from "../themes";
+import { NodeGitChip } from "./NodeGitChip";
 
 // Node ink: a theme with light cards on dark chrome (contrast, moss) sets
 // --rv-text-node; every other theme falls through to --rv-text-primary.
@@ -65,11 +51,57 @@ function dataFlag(on: boolean | undefined): "true" | undefined {
 	return on ? "true" : undefined;
 }
 
-export function formatStatus(status: string): string {
+function formatStatus(status: string): string {
 	return status
 		.split("-")
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ");
+}
+
+type StatusSource = { statusConfig?: readonly StatusConfig[] } | null;
+
+/**
+ * A status's display label: its statusConfig label, else the built-in label
+ * of the four, else one made from the id.
+ */
+export function statusLabelOf(schema: StatusSource, statusId: string): string {
+	return (
+		schema?.statusConfig?.find((e) => e.id === statusId)?.label ??
+		LEGACY_STATUS_CONFIG.find((e) => e.id === statusId)?.label ??
+		formatStatus(statusId)
+	);
+}
+
+const resolvedTokens = new WeakMap<ThemeFile, Record<string, string>>();
+
+/** The theme being painted, resolved once per file object. */
+function paintedTokens(file: ThemeFile): Record<string, string> {
+	let tokens = resolvedTokens.get(file);
+	if (!tokens) {
+		tokens = resolveTheme(file);
+		resolvedTokens.set(file, tokens);
+	}
+	return tokens;
+}
+
+/**
+ * Colours for a status of the open roadmap in the theme being painted (the
+ * editor's draft, else the chosen theme, as ThemeProvider paints it). The
+ * card, the outline and the event log read it; see `statusColors`.
+ */
+export function useStatusColors(statusId: string): StatusColors {
+	const statusConfig = useRoadmapStore((s) => s.schema?.statusConfig);
+	const draft = useThemeStore((s) => s.draft);
+	const resolvedTheme = useThemeStore((s) => s.resolvedTheme);
+	const userThemes = useThemeStore((s) => s.userThemes);
+	return useMemo(() => {
+		const file =
+			draft ?? resolveThemeFile(resolvedTheme, userThemeFiles(userThemes));
+		return statusColors({ statusConfig }, statusId, {
+			tokens: paintedTokens(file),
+			mode: file.meta.mode,
+		});
+	}, [statusConfig, statusId, draft, resolvedTheme, userThemes]);
 }
 
 // Plugin attribution glyph — small badge in the top-left of the node card,
@@ -98,32 +130,32 @@ const PLUGIN_GLYPH_STYLES: Record<
 interface CardSource {
 	nodeIndex: Map<string, RoadmapNode>;
 	liveEventMeta: Record<string, { lastEventAt: number; source?: string }>;
-	schema: { typeConfig?: TypeConfig[] } | null;
+	schema: { typeConfig?: TypeConfig[]; statusConfig?: StatusConfig[] } | null;
 }
 
 const LIVE_WINDOW_MS = 30_000;
 
 /**
- * The in-progress card's extra line: `n / m done` over the direct children
- * for a parent, `last event Xs ago` for a leaf inside the live window, else
+ * The card's extra line: `n / m done` over the direct children for a
+ * parent, `last event Xs ago` for an active leaf inside the live window, else
  * nothing. Children come from `nodeIndex` — in-place status flips do not
  * touch treeData, so react-d3-tree's `nodeDatum.children` is stale (D-02).
  */
 function progressText(
 	s: CardSource,
 	nodeId: string | undefined,
-	status: NodeStatus,
+	category: StatusCategory,
 ): string | null {
 	if (!nodeId) return null;
 	const children = s.nodeIndex.get(nodeId)?.children ?? [];
 	// v0.8.4 Phase 7 (UAT-1): every parent with children shows the count,
 	// whatever its own status — a completed phase with 2 of 5 done is exactly
 	// the information the owner wants. Only the leaf "last event" line below
-	// stays gated to In Progress.
+	// stays gated to the active category.
 	if (children.length > 0) {
-		return `${countDone(children)} / ${children.length} done`;
+		return `${countDone(children, s.schema ?? {})} / ${children.length} done`;
 	}
-	if (status !== "in-progress") return null;
+	if (category !== "active") return null;
 	const live = s.liveEventMeta[nodeId];
 	if (!live) return null;
 	const age = Date.now() - live.lastEventAt;
@@ -176,19 +208,24 @@ function pluginIdOf(s: CardSource, nodeId: string | undefined): string | null {
 function readCardLive(
 	s: CardSource,
 	nodeId: string | undefined,
-	propStatus: NodeStatus,
+	propStatus: string,
 ): {
-	status: NodeStatus;
+	status: string;
+	category: StatusCategory;
+	label: string;
 	pluginGlyph: string | null;
 	progress: string | null;
 	typeChip: string | null;
 } {
 	const live = nodeId ? s.nodeIndex.get(nodeId)?.status : undefined;
 	const status = live ?? propStatus;
+	const category = categoryOf(s.schema ?? {}, status) ?? "open";
 	return {
 		status,
+		category,
+		label: statusLabelOf(s.schema, status),
 		pluginGlyph: pluginIdOf(s, nodeId),
-		progress: progressText(s, nodeId, status),
+		progress: progressText(s, nodeId, category),
 		typeChip: typeLabel(s, nodeId),
 	};
 }
@@ -209,7 +246,7 @@ function pluginGlyphFor(id: string): {
 
 interface RoadmapNodeCardProps {
 	title: string;
-	status: NodeStatus;
+	status: string;
 	nodeId?: string;
 	isSelected?: boolean;
 	isFocused?: boolean;
@@ -328,14 +365,11 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 	// fields, so only the card whose values changed re-renders. Status, the
 	// plugin glyph, the progress line (children's statuses, live-event age)
 	// and the type chip all come from this one read (readCardLive).
-	const { status, pluginGlyph, progress, typeChip } = useRoadmapStore(
-		useShallow((s) => readCardLive(s, nodeId, propStatus)),
-	);
-	const tokens = STATUS_TOKEN_MAP[status] ?? STATUS_TOKEN_MAP["not-started"];
-	// Ink on the card: the status stripe (index.css `.node::before`).
-	const statusCard = `var(${tokens.card}, var(${tokens.color}))`;
-	// Ink on the badge fill: badge text, badge dot, chevron text and border.
-	const statusFg = `var(${tokens.fg}, ${statusCard})`;
+	const { status, category, label, pluginGlyph, progress, typeChip } =
+		useRoadmapStore(useShallow((s) => readCardLive(s, nodeId, propStatus)));
+	// card: the stripe and ribbon (index.css `.node::before`); fg: badge text,
+	// badge dot, chevron text and border; bg: the badge fill.
+	const colors = useStatusColors(status);
 
 	// Live pulse: true iff this node received an event within the last 30s (D-14/D-15).
 	// Re-evaluates on every 1Hz liveTick bump from App.tsx setInterval.
@@ -350,6 +384,7 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 				[NODE_FOCUSED_ATTR]: dataFlag(isFocused),
 				[NODE_SURFACE_ATTR]: "node",
 				[NODE_STATUS_ATTR]: status,
+				[NODE_STATUS_CATEGORY_ATTR]: category,
 			}}
 			data-selected={dataFlag(isSelected)}
 			data-live={dataFlag(isLive)}
@@ -358,12 +393,12 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 			data-search-dim={dataFlag(isSearchDimmed)}
 			style={
 				{
-					// index.css sets --node-shadow on in-progress cards.
+					// index.css sets --node-shadow on active cards.
 					boxShadow: "var(--node-shadow, var(--rv-shadow-node))",
 					color: NODE_INK,
-					"--node-stripe-color": statusCard,
-					"--badge-color": statusFg,
-					"--badge-bg": `var(${tokens.bg})`,
+					"--node-stripe-color": colors.card,
+					"--badge-color": colors.fg,
+					"--badge-bg": colors.bg,
 				} as React.CSSProperties
 			}
 			role="treeitem"
@@ -410,7 +445,7 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 				<div
 					className="node-ribbon"
 					{...{ [NODE_RIBBON_ATTR]: "" }}
-					style={{ backgroundColor: statusCard }}
+					style={{ backgroundColor: colors.card }}
 				/>
 			</div>
 
@@ -479,6 +514,9 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 				</span>
 			)}
 
+			{/* Branch / pull request line — renders nothing without a link. */}
+			<NodeGitChip nodeId={nodeId} />
+
 			{/* Type chip — card ink, smaller, on a subtle border. Card ink, not
 			   --rv-text-secondary: on the light-card themes that is chrome ink. */}
 			{typeChip && (
@@ -494,10 +532,10 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 			{/* Badge pill */}
 			<span className="inline-flex align-middle items-center gap-[5px] px-2 py-[2px] rounded-[10px] text-[11px] font-semibold bg-[var(--badge-bg)] text-[var(--badge-color)]">
 				<span className="w-1.5 h-1.5 rounded-full bg-[var(--badge-color)]" />
-				{formatStatus(status)}
+				{label}
 			</span>
 
-			{/* Progress line — in-progress cards only (see progressText). */}
+			{/* Progress line — parents, and active leaves (see progressText). */}
 			{progress && (
 				<div
 					className="mt-[4px] text-[11px] font-normal leading-[1.3]"
@@ -524,9 +562,9 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 						isCollapsed ? CHEVRON_EXPAND_LABEL : CHEVRON_COLLAPSE_LABEL
 					}
 					style={{
-						backgroundColor: `var(${tokens.bg})`,
-						borderColor: statusFg,
-						color: statusFg,
+						backgroundColor: colors.bg,
+						borderColor: colors.fg,
+						color: colors.fg,
 					}}
 					onClick={(e) => {
 						e.stopPropagation();

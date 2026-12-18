@@ -3,6 +3,11 @@ import type {
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema.ts";
+import {
+	defaultStatusFor,
+	isKnownStatus,
+	NEW_ROADMAP_STATUS_CONFIG,
+} from "../../../../../packages/core/src/statusCategory.ts";
 import type { RoadmapRPCType } from "../../../../../shared/types.ts";
 import { atomicWrite } from "../atomicWrite";
 import { writeLoadBackup } from "../backups";
@@ -290,28 +295,26 @@ async function resolveRefs(
 	pushOwnershipMapSafely(mainWindow);
 }
 
-type CoreSchemaModule =
-	typeof import("../../../../../packages/core/src/schema");
 type SidecarOverlay = Awaited<ReturnType<typeof replayEventLog>>["overlay"];
 
 // Map the sidecar overlay (nodeId -> last-known status) to the pushable
-// sidecarUpdates shape, dropping entries whose status fails NodeStatusSchema.
+// sidecarUpdates shape, dropping entries whose status the loaded roadmap does
+// not know (isKnownStatus: the load-time rule).
 // Split out of hydrateSidecarStatuses so the validate/skip loop doesn't add
 // to that function's complexity.
 function mapOverlayToSidecarUpdates(
 	overlay: SidecarOverlay,
-	NodeStatusSchema: CoreSchemaModule["NodeStatusSchema"],
+	schemaData: RoadmapSchema,
 ): SidecarUpdate[] {
 	const sidecarUpdates: SidecarUpdate[] = [];
 	for (const value of overlay.values()) {
-		const status = NodeStatusSchema.safeParse(value.status);
-		if (!status.success) {
+		if (!isKnownStatus(schemaData, value.status)) {
 			bunLogger.warn`Ignoring invalid sidecar status ${value.status} for node ${value.nodeId}`;
 			continue;
 		}
 		sidecarUpdates.push({
 			nodeId: value.nodeId,
-			status: status.data,
+			status: value.status,
 			meta: value.meta,
 			source: value.source,
 			lastEventAt: value.lastEventAt,
@@ -325,19 +328,16 @@ function mapOverlayToSidecarUpdates(
 // the previously displayed roadmap while this request is in flight.
 async function hydrateSidecarStatuses(
 	filePath: string,
+	schemaData: RoadmapSchema,
 	eventServerHandle: EventServerHandle | null,
 	mainWindow: MainWindow,
 ): Promise<SidecarUpdate[]> {
-	const { NodeStatusSchema } = await import(
-		"../../../../../packages/core/src/schema"
-	);
-
 	const sidecarPath = getEventSidecarPath(filePath);
 	eventServerHandle?.setSidecarPath(sidecarPath);
 	let sidecarUpdates: SidecarUpdate[] = [];
 	try {
 		const { overlay, events } = await replayEventLog(sidecarPath);
-		sidecarUpdates = mapOverlayToSidecarUpdates(overlay, NodeStatusSchema);
+		sidecarUpdates = mapOverlayToSidecarUpdates(overlay, schemaData);
 		if (events.length > 0) {
 			mainWindow.webview.rpc?.send.pushEventLog({ events });
 		}
@@ -474,6 +474,7 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 
 			const sidecarUpdates = await hydrateSidecarStatuses(
 				filePath,
+				schemaData,
 				ctx.getEventServerHandle(),
 				ctx.getMainWindow(),
 			);
@@ -513,20 +514,16 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 		newFile: async () => {
 			const rootId = crypto.randomUUID();
 			const now = new Date().toISOString();
+			const statusConfig = NEW_ROADMAP_STATUS_CONFIG.map((e) => ({ ...e }));
 			const schema: RoadmapSchema = {
 				version: "1.0",
 				title: "Untitled Roadmap",
-				statusConfig: [
-					{ id: "not-started", label: "Not Started" },
-					{ id: "in-progress", label: "In Progress" },
-					{ id: "completed", label: "Completed" },
-					{ id: "blocked", label: "Blocked" },
-				],
+				statusConfig,
 				nodes: [
 					{
 						id: rootId,
 						title: "Untitled",
-						status: "not-started",
+						status: defaultStatusFor({ statusConfig }, "open"),
 						createdAt: now,
 						updatedAt: now,
 					},

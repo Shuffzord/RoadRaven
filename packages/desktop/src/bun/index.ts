@@ -110,7 +110,8 @@ let currentConnectedCount = 0;
 
 // v0.8: bring a stale Setup Wizard copy of the MCP server up to date with the
 // one bundled in this app, before the event server starts judging producer
-// versions. Skipped on the dev channel so `bun run dev` never overwrites the
+// versions. v0.9.3: also installed when absent, since the Claude Code plugin
+// runs this copy (or a dev-mode stub, see AppSettings.mcpServer). Skipped on the dev channel so `bun run dev` never overwrites the
 // user's installed copy with a workspace build.
 if ((await getReleaseChannel()) === "dev") {
 	bunLogger.info("MCP server refresh skipped on the dev channel");

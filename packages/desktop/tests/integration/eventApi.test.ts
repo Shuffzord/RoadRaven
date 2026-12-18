@@ -76,6 +76,57 @@ describe("Event API integration", () => {
 		expect(nodeAUpdate?.status).toBe("done");
 	}, 5000);
 
+	it("resolves a category name before classifying, logging and showing the event", async () => {
+		const flushes: CoalescedUpdate[][] = [];
+		const shown: Array<{ status: string; _error?: string }> = [];
+		const errors: Array<{ type: string; detail?: string }> = [];
+		const result = await startEventServer({
+			...NO_OP,
+			requestedPort: 0,
+			isUserSpecified: true,
+			onFlush: (updates) => flushes.push(updates),
+			onEvent: (event) => shown.push(event),
+			onError: (err) => errors.push(err),
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		handles.push(result.handle);
+		const sidecar = join(
+			mkdtempSync(join(tmpdir(), "rr-alias-")),
+			"x.events.jsonl",
+		);
+		result.handle.setSidecarPath(sidecar);
+		result.handle.setAllowlist(["node-a"], ["building", "completed"], {
+			active: "building",
+		});
+
+		const ws = new WebSocket(`ws://127.0.0.1:${result.handle.port}`);
+		await new Promise<void>((r) => ws.addEventListener("open", () => r()));
+		ws.send(JSON.stringify({ nodeId: "node-a", status: "active" }));
+		ws.send(JSON.stringify({ nodeId: "node-a", status: "nope" }));
+		await new Promise((r) => setTimeout(r, 150));
+		ws.close();
+
+		expect(flushes.flat().map((u) => u.status)).toEqual(["building"]);
+		// Order between the two frames is not asserted: the server awaits each
+		// frame's sidecar append before onEvent, and Bun runs the two message
+		// handlers concurrently, so whichever append finishes first is shown and
+		// logged first (behaviour that predates category names).
+		expect(shown.map((e) => e.status).sort()).toEqual(["building", "nope"]);
+		const lines = readFileSync(sidecar, "utf8").trim().split("\n");
+		expect(lines.map((l) => JSON.parse(l).status).sort()).toEqual([
+			"building",
+			"nope",
+		]);
+		expect(errors).toEqual([
+			{
+				type: "invalid_status",
+				source: "unknown",
+				detail: "nope|building, completed",
+			},
+		]);
+	}, 5000);
+
 	it("producer disconnect emits one info toast per source", async () => {
 		const errors: Array<{ type: string; source: string }> = [];
 		const result = await startEventServer({

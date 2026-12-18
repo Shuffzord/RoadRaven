@@ -17,12 +17,53 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
+// The four built-in statuses: valid in every roadmap, and the only ones a
+// file without statusConfig may use. Any other status must be declared in
+// the file's statusConfig; an entry other than the four should name its
+// category (same rules as packages/core).
 export const VALID_STATUSES = new Set([
 	"not-started",
 	"in-progress",
 	"completed",
 	"blocked",
 ]);
+
+export const STATUS_CATEGORIES = new Set(["open", "active", "waiting", "done"]);
+
+/**
+ * A custom entry without a category only warns: the app loads it and reads it
+ * as open. A category outside the four is an error.
+ */
+function statusEntryProblem({ id, category }) {
+	if (category === undefined)
+		return VALID_STATUSES.has(id)
+			? null
+			: ["warnings", `status_missing_category:${id} (read as open)`];
+	return STATUS_CATEGORIES.has(category)
+		? null
+		: ["errors", `invalid_status_category:${category} on ${id}`];
+}
+
+/**
+ * Check statusConfig entries and return the status ids a node may use: the
+ * built-in four plus every declared id.
+ */
+function collectStatusIds(statusConfig, result) {
+	const entries = Array.isArray(statusConfig) ? statusConfig : [];
+	for (const problem of entries.map(statusEntryProblem)) {
+		if (problem) result[problem[0]].push(problem[1]);
+	}
+	return new Set([...VALID_STATUSES, ...entries.map((e) => e.id)]);
+}
+
+/** A part file's statuses come from its root, so an unknown one only warns. */
+function checkNodeStatus(n, statusIds, isPart, result) {
+	if (statusIds.has(n.status)) return;
+	const [list, code, note] = isPart
+		? [result.warnings, "unverified_status", " (part file; the root's statusConfig decides)"]
+		: [result.errors, "invalid_status", ""];
+	list.push(`${code}:${n.status} on ${n.id ?? "?"}${note}`);
+}
 
 // Type is z.string().optional() in the Zod schema — any non-empty string is
 // valid. Convention so far uses project/milestone/phase/plan/task/gate/research,
@@ -133,12 +174,15 @@ export function validateRoadmapFile(filePath) {
 				}
 			}
 		};
+		const statusIds = collectStatusIds(data.statusConfig, result);
 		for (const node of data.nodes) {
 			walkNodes(node, checkRef);
-			validateNodeTree(node, result);
+			validateNodeTree(node, result, statusIds);
 		}
 	} else {
-		validateNodeTree(data, result);
+		// A part file has no statusConfig of its own: its statuses come from
+		// the root file, which this check cannot see.
+		validateNodeTree(data, result, VALID_STATUSES, true);
 	}
 
 	result.stats.leafHours = Number(result.stats.leafHours.toFixed(2));
@@ -146,7 +190,7 @@ export function validateRoadmapFile(filePath) {
 	return result;
 }
 
-function validateNodeTree(root, result) {
+function validateNodeTree(root, result, statusIds, isPart = false) {
 	const seenIds = new Set();
 	walkNodes(root, (n, depth) => {
 		// Required fields
@@ -157,10 +201,8 @@ function validateNodeTree(root, result) {
 				);
 			}
 		}
-		// Status whitelist
-		if (n.status && !VALID_STATUSES.has(n.status)) {
-			result.errors.push(`invalid_status:${n.status} on ${n.id ?? "?"}`);
-		}
+		// Status: one of the roadmap's status ids
+		if (n.status) checkNodeStatus(n, statusIds, isPart, result);
 		// Type: Zod accepts any non-empty string. Surface unknown types as
 		// info-level warnings (might be a typo, might be a new convention).
 		if (n.type !== undefined && n.type !== null) {

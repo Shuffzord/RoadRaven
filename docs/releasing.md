@@ -24,27 +24,28 @@ layout: default
    Set the `## [X.Y.Z] - date` heading in `CHANGELOG.md`.
 3. `bun run verify`, then commit `chore(release): bump version to X.Y.Z`.
 4. `bun scripts/release-smoke.ts` (fresh install + upgrade from the previous tag in an isolated Claude config, running the app's update-toast commands). It upgrades to the committed `HEAD`, so run it after the bump commit; it refuses to run while the working tree's version differs from `HEAD`'s.
-5. Open the PR, wait for green CI, merge.
-6. Tag the merge commit (lightweight, like previous tags) and push:
+5. Rebuild the demo page: `bun run demo:build`, then commit `docs/demo` if it changed (`chore(demo): rebuild`). GitHub Pages serves it from master, and nothing else keeps it in step with the app.
+6. Open the PR, wait for green CI, merge.
+7. Tag the merge commit (lightweight, like previous tags) and push:
    ```bash
    git switch master && git pull
    git tag vX.Y.Z && git push origin vX.Y.Z
    ```
-7. Watch the Release workflow: `gh run watch`. It builds the installers, stages `@roadraven/mcp` (`npm stage publish`) and creates the GitHub release.
-8. Approve the npm stage. Find the id in the run's "Publish @roadraven/mcp" log:
+8. Watch the Release workflow: `gh run watch`. It builds the installers, stages `@roadraven/mcp` (`npm stage publish`) and creates the GitHub release.
+9. Approve the npm stage. Find the id in the run's "Publish @roadraven/mcp" log:
    ```bash
    npm stage approve <stage-id>     # 2FA; or approve on npmjs.com
    ```
-9. Publish to the MCP Registry:
+10. Publish to the MCP Registry:
    ```bash
    cd plugins/claude-code
    mcp-publisher login github && mcp-publisher publish
    ```
-10. Replace the GitHub release body with the CHANGELOG notes, including an "already on the plugin" section for users who only need `/plugin marketplace update`:
+11. Replace the GitHub release body with the CHANGELOG notes, including an "already on the plugin" section for users who only need `/plugin marketplace update`:
     ```bash
     gh release edit vX.Y.Z --notes-file notes.md
     ```
-11. Verify, then announce:
+12. Verify, then announce:
     ```bash
     bun scripts/release-verify.ts
     ```
@@ -54,4 +55,5 @@ layout: default
 - Claude Code does not auto-update third-party marketplaces. Users need `/plugin marketplace update roadraven`, or auto-update enabled for it.
 - Plugin `update` does not install newly added dependencies; call it out in the notes when a release adds one.
 - `raw.githubusercontent.com` caches up to 5 minutes; a marketplace FAIL right after merge may just need a retry.
-- The npm publish is stage-only by design: until step 8, `release-verify` reports npm FAIL.
+- The npm publish is stage-only by design: until step 9, `release-verify` reports npm FAIL.
+- The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. `bump-version.ts` does not touch it: raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.

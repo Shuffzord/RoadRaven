@@ -17,8 +17,10 @@ export function createEventApiRpcHandlers(ctx: EventApiRpcContext): {
 } {
 	return {
 		// setNodeAllowlist handler — routes to the event server's classification allowlist
-		setNodeAllowlist: ({ nodeIds, statusIds }) => {
-			ctx.getEventServerHandle()?.setAllowlist(nodeIds, statusIds);
+		setNodeAllowlist: ({ nodeIds, statusIds, statusAliases }) => {
+			ctx
+				.getEventServerHandle()
+				?.setAllowlist(nodeIds, statusIds, statusAliases);
 			return { ok: true as const };
 		},
 

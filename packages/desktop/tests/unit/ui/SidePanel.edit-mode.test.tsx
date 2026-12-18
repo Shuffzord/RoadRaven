@@ -8,6 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
+import { NEW_ROADMAP_STATUS_CONFIG } from "../../../../../packages/core/src/statusCategory";
+import { STATUS_TOKENS } from "../../../../../shared/themeContract";
 import { SidePanel } from "../../../src/mainview/components/SidePanel";
 import {
 	COPY_NOTES_LABEL,
@@ -173,6 +175,66 @@ describe("SidePanel — edit mode", () => {
 		expect(useRoadmapStore.getState().nodeIndex.get(ROOT_ID)?.status).toBe(
 			"in-progress",
 		);
+	});
+
+	it("lists a custom roadmap's statuses by label in config order, and picking one sets it", () => {
+		seedStore({
+			statusConfig: [
+				{ id: "todo", label: "To do", category: "open" },
+				{ id: "review", label: "In Review", category: "active" },
+				{ id: "shipped", label: "Shipped", category: "done" },
+			],
+		});
+		render(<SidePanel isOpen onClose={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("Edit node"));
+		// The root's not-started is not in this list: it stays the current value.
+		expect(menuOptions("Status")).toEqual([
+			"To do",
+			"In Review",
+			"Shipped",
+			"Not Started",
+		]);
+		fireEvent.click(screen.getByRole("menuitemradio", { name: "In Review" }));
+		expect(useRoadmapStore.getState().nodeIndex.get(ROOT_ID)?.status).toBe(
+			"review",
+		);
+	});
+
+	it("keeps a status the roadmap does not declare as the current value until it changes", () => {
+		seedStore({ statusConfig: [...NEW_ROADMAP_STATUS_CONFIG] }, {}, CHILD_ID);
+		render(<SidePanel isOpen onClose={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("Edit node"));
+		expect(
+			screen.getByRole("button", { name: "Status" }).textContent,
+		).toContain("In Progress");
+		expect(menuOptions("Status")).toEqual([
+			"Not Started",
+			"Building",
+			"Review",
+			"Blocked",
+			"Completed",
+			"In Progress",
+		]);
+		const checked = screen.getByRole("menuitemradio", { checked: true });
+		expect(checked.firstChild?.textContent).toBe("In Progress");
+		fireEvent.click(screen.getByRole("menuitemradio", { name: "Building" }));
+		expect(useRoadmapStore.getState().nodeIndex.get(CHILD_ID)?.status).toBe(
+			"building",
+		);
+		expect(menuOptions("Status")).not.toContain("In Progress");
+	});
+
+	it("preview shows a custom status by its label in its category colour", () => {
+		seedStore({
+			statusConfig: [
+				...NEW_ROADMAP_STATUS_CONFIG,
+				{ id: "parked", label: "Parked for later", category: "waiting" },
+			],
+		});
+		act(() => useRoadmapStore.getState().updateNodeStatus(ROOT_ID, "parked"));
+		const { container } = render(<SidePanel isOpen onClose={vi.fn()} />);
+		expect(screen.getByText("Parked for later")).toBeTruthy();
+		expect(container.innerHTML).toContain(STATUS_TOKENS.blocked.ink);
 	});
 
 	it("type dropdown renders typeConfig options when present", () => {

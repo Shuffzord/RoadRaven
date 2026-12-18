@@ -2,11 +2,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RoadRavenContextMenu } from "../../../src/mainview/components/ContextMenu";
+import { useStatusListDialogStore } from "../../../src/mainview/components/StatusListDialog";
 import {
 	CHEVRON_COLLAPSE_LABEL,
 	CHEVRON_EXPAND_LABEL,
 	COLLAPSE_ALL_LABEL,
 	collapseToDepthLabel,
+	EDIT_STATUSES_LABEL,
 	EXPAND_ALL_LABEL,
 	INDENT_LABEL,
 	OUTDENT_LABEL,
@@ -770,5 +772,45 @@ describe("Canvas menu — Undo / Redo (Phase 6)", () => {
 		expect(useRoadmapStore.getState().nodeIndex.get("child-1")?.title).toBe(
 			"Renamed",
 		);
+	});
+});
+
+// v0.9.3: the Change Status submenu ends with a separator and the item that
+// opens the status list window.
+describe("Change Status submenu — Edit statuses…", () => {
+	function pressKey(key: string): void {
+		fireEvent.keyDown(document.activeElement ?? document.body, { key });
+	}
+
+	async function openStatusSubmenu(): Promise<HTMLElement> {
+		const menu = screen.getByRole("menu", { name: /node actions/i });
+		menu.focus();
+		pressKey("End");
+		pressKey("ArrowUp");
+		await waitFor(() => {
+			expect(menu.querySelector("[data-highlighted]")?.textContent).toContain(
+				"Change Status",
+			);
+		});
+		pressKey("ArrowRight");
+		return screen.findByRole("menu", { name: /change status/i });
+	}
+
+	afterEach(() => {
+		useStatusListDialogStore.setState({ open: false });
+	});
+
+	it("holds the item after a separator, below the statuses, and selecting it opens the window", async () => {
+		seedSchema();
+		render(<NodeHarness />);
+		openMenu(screen.getByTestId("trigger"));
+		const sub = await openStatusSubmenu();
+		const item = screen.getByRole("menuitem", { name: EDIT_STATUSES_LABEL });
+		expect(sub.contains(item)).toBe(true);
+		expect(item.previousElementSibling?.getAttribute("role")).toBe("separator");
+
+		fireEvent.click(item);
+
+		expect(useStatusListDialogStore.getState().open).toBe(true);
 	});
 });

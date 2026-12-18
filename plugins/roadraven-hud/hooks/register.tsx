@@ -1,4 +1,9 @@
-import type { EngineInterface, Register, ToolCallInput } from "claude-code";
+import type {
+	AgentSpawnInput,
+	EngineInterface,
+	Register,
+	ToolCallInput,
+} from "claude-code";
 import { atom, read, update } from "claude-code";
 
 import type {
@@ -11,14 +16,17 @@ import type {
 import {
 	type Data,
 	drawAgent,
+	drawElsewhere,
 	drawFixing,
 	drawFullNotes,
 	drawHeader,
+	drawNoNode,
 	drawProgress,
 	drawSaved,
 	drawSent,
 	drawUatTitle,
 	drawUnowned,
+	drawWaitingTitle,
 	hasMoreNotes,
 	isBusy,
 	notReady,
@@ -31,15 +39,19 @@ import {
 	CHOICE,
 	type Decision,
 	decisionLine,
+	digestNote,
 	errText,
 	framed,
 	goneToast,
 	inTree,
-	isNotStarted,
+	isInScope,
+	isOpen,
 	itemNote,
 	keptAgents,
 	mergeOwners,
 	nextPlan,
+	ownerAfter,
+	parseMarker,
 	plainError,
 	q,
 	revealFailure,
@@ -53,10 +65,16 @@ import {
 	storeKey,
 	textOf,
 	toAgent,
+	toDigestAgent,
 	tokensOf,
 	type Update,
 	uatNoteLine,
 	uatToast,
+	unknownNodeNote,
+	untouchedNodes,
+	untouchedNote,
+	withDecision,
+	writtenNodes,
 } from "./plan";
 import {
 	CONN,
@@ -68,10 +86,12 @@ import {
 	isFixingUat,
 	isReadyUat,
 	isUat,
+	isWaitingNode,
 	notesById,
 	parseReply,
 	type RawNode,
 	roadmapTitle,
+	type StatusEntry,
 	shownKind,
 	uatQueries,
 	withNotes,
@@ -89,6 +109,10 @@ const BACKLOG_MAX = 12;
 // The server is `roadraven` when configured by hand, `plugin:roadraven:roadraven` when the plugin ships it.
 const SERVERS = ["roadraven", "plugin:roadraven:roadraven"];
 const RR_TOOL = /^mcp__(plugin_roadraven_)?roadraven__/;
+// The SessionStart sources after which the orchestrator gets the digest; startup, clear and fork don't.
+const DIGEST_SOURCES: ReadonlySet<string> = new Set(["compact", "resume"]);
+const SETTLE_MS = 100;
+const SETTLE_TRIES = 30;
 
 const S = { plugin: "roadraven-hud" } as const;
 const agents = atom({ ...S, key: "agents" } as const, {});
@@ -110,6 +134,8 @@ const sent = atom({ ...S, key: "sent" } as const, null);
 const openNotes = atom({ ...S, key: "openNotes" } as const, {});
 // The roadmap whose attribution the atoms hold; "" until the first refresh, or while untitled.
 const roadmapPath = atom({ ...S, key: "roadmapPath" } as const, "");
+// The file of another project's roadmap open in RoadRaven; "" while the open one is this session's.
+const elsewhere = atom({ ...S, key: "elsewhere" } as const, "");
 const isSending = atom({ ...S, key: "isSending" } as const, false);
 // The backlog node whose Run waits for its confirm; "" for none.
 const confirmRun = atom({ ...S, key: "confirmRun" } as const, "");
@@ -129,6 +155,8 @@ const refreshing = atom({ ...S, key: "refreshing" } as const, "idle");
 // `filePath@revision` of the snapshot drawn; "" after a failed read, so the next answer is drawn.
 const seenRevision = atom({ ...S, key: "seenRevision" } as const, "");
 const motion = atom({ ...S, key: "motion" } as const, { still: false });
+// Each agent's current run (H4), from its spawn or resume.
+const runs = atom({ ...S, key: "runs" } as const, {});
 
 // --- RoadRaven and the session ---------------------------------------------------------------
 
@@ -167,20 +195,25 @@ async function callRR(
 // Claude Code's tool-result limit. A server older than 0.9.2 drops hideCompleted and answers as before.
 const LEAN = { omitNotes: true, hideCompleted: true };
 
+// The roadmap's own statuses come with the tree; a file without them has the four built-in ones.
 async function freshRead($: EngineInterface) {
 	const { revision, schema = {} } = await callRR($, "getRoadmap", LEAN);
+	const statuses = (schema.statusConfig ?? []) as StatusEntry[];
 	return {
 		revision: revision as number,
-		nodes: flatten((schema.nodes ?? []) as RawNode[]),
+		nodes: flatten((schema.nodes ?? []) as RawNode[], statuses),
+		statuses,
 	};
 }
 
+type Plan<T> = (nodes: HudNode[], statuses: StatusEntry[]) => T;
+
 async function batchOnce<T extends { updates: Update[] }>(
 	$: EngineInterface,
-	plan: (nodes: HudNode[]) => T,
+	plan: Plan<T>,
 ) {
-	const { revision, nodes } = await freshRead($);
-	const p = plan(nodes);
+	const { revision, nodes, statuses } = await freshRead($);
+	const p = plan(nodes, statuses);
 	if (p.updates.length > 0)
 		await callRR($, "updateNodes", {
 			updates: p.updates,
@@ -192,7 +225,7 @@ async function batchOnce<T extends { updates: Update[] }>(
 // One atomic updateNodes built from a fresh read; a stale revision re-reads and rebuilds it once.
 async function batch<T extends { updates: Update[] }>(
 	$: EngineInterface,
-	plan: (nodes: HudNode[]) => T,
+	plan: Plan<T>,
 ) {
 	try {
 		return await batchOnce($, plan);
@@ -394,10 +427,14 @@ async function pruneOwners($: EngineInterface, nodes: HudNode[]) {
 	await saveAttribution($);
 }
 
-type Schema = { nodes?: RawNode[]; title?: unknown };
+type Schema = {
+	nodes?: RawNode[];
+	title?: unknown;
+	statusConfig?: StatusEntry[];
+};
 
 async function applySnapshot($: EngineInterface, schema: Schema, key: string) {
-	const lean = flatten(schema.nodes ?? []);
+	const lean = flatten(schema.nodes ?? [], schema.statusConfig ?? []);
 	const nodes = withNotes(lean, await uatNotesFor($, lean, key));
 	await update($, snapshot, () => ({
 		title: roadmapTitle(schema.nodes ?? [], schema.title),
@@ -405,10 +442,7 @@ async function applySnapshot($: EngineInterface, schema: Schema, key: string) {
 	}));
 	await update($, seenRevision, () => key);
 	await pruneOwners($, nodes);
-	await announceUat(
-		$,
-		nodes.filter((n) => isUat(n) && n.status === "in-progress"),
-	);
+	await announceUat($, nodes.filter(isReadyUat));
 	const { working, awaiting } = workCounts(nodes);
 	$.ui.status(
 		`RR ${working} active · ${awaiting} awaiting · ${nodes.filter(isReadyUat).length} UAT`,
@@ -421,11 +455,41 @@ async function isUnchanged($: EngineInterface, key: string) {
 	return seen === key && !(await read($, uatNotes)).isFailing;
 }
 
-async function markOnline($: EngineInterface) {
+async function clearOffline($: EngineInterface) {
 	if ((await read($, error)) !== null) await update($, error, () => null);
 	if ((await read($, offlineSince)) !== 0)
 		await update($, offlineSince, () => 0);
+}
+
+async function markOnline($: EngineInterface) {
+	await clearOffline($);
 	await openOnce($);
+}
+
+// The session's project root; "" where the host can't say, and then every roadmap counts as its own.
+async function sessionDir($: EngineInterface) {
+	try {
+		return await $.session.root();
+	} catch {
+		return "";
+	}
+}
+
+// An untitled roadmap has no folder to compare: it is drawn, as before.
+async function isOurs($: EngineInterface, filePath: unknown) {
+	if (typeof filePath !== "string" || filePath === "") return true;
+	const dir = await sessionDir($);
+	return dir === "" || isInScope(filePath, dir);
+}
+
+// Another project's roadmap: nothing of it is adopted, drawn or counted, and the pane doesn't open.
+// The poll keeps asking, so opening this project's roadmap brings the pane back.
+async function markElsewhere($: EngineInterface, path: string) {
+	await clearOffline($);
+	if ((await read($, elsewhere)) === path) return;
+	await update($, elsewhere, () => path);
+	await update($, seenRevision, () => "");
+	$.ui.status(undefined);
 }
 
 async function syncSnapshot($: EngineInterface) {
@@ -434,6 +498,8 @@ async function syncSnapshot($: EngineInterface) {
 		filePath,
 		revision,
 	} = await callRR($, "getRoadmap", LEAN);
+	if (!(await isOurs($, filePath))) return markElsewhere($, String(filePath));
+	if ((await read($, elsewhere)) !== "") await update($, elsewhere, () => "");
 	await adoptRoadmap($, filePath);
 	const key = `${filePath}@${revision}`;
 	if (!(await isUnchanged($, key))) await applySnapshot($, schema, key);
@@ -547,6 +613,54 @@ async function setOwner($: EngineInterface, nodeId: string, agentId: string) {
 	await saveAttribution($);
 }
 
+// A resumed agent runs again as it was: its node, label, tokens and decision stay.
+async function resumeAgent($: EngineInterface, agent: HudAgent) {
+	await update($, agents, (a) => {
+		const was = a[agent.id];
+		return { ...a, [agent.id]: was ? { ...was, isDone: false } : agent };
+	});
+	await saveAttribution($);
+}
+
+// In the last snapshot, or else asked once: a node created since the last poll is in the roadmap too.
+async function isInRoadmap($: EngineInterface, nodeId: string) {
+	if ((await read($, snapshot)).nodes.some((n) => n.id === nodeId)) return true;
+	try {
+		await callRR($, "getNode", { nodeId });
+		return true;
+	} catch (err) {
+		if (codeOf(errText(err)) === "node_not_found") return false;
+		throw err;
+	}
+}
+
+// The brief names the agent's node: the agent owns it from now on. Silent while RoadRaven isn't answering.
+async function linkFromBrief(
+	$: EngineInterface,
+	agent: HudAgent,
+	nodeId: string,
+) {
+	if (!(await isConnected($))) return;
+	if (await isInRoadmap($, nodeId)) await setOwner($, nodeId, agent.id);
+	else await tell($, unknownNodeNote(agent.label, nodeId));
+}
+
+// After the agent started: record it, then act on its brief's marker. A resume carries no marker.
+async function onSpawned(
+	$: EngineInterface,
+	e: AgentSpawnInput,
+	agent: HudAgent,
+) {
+	await update($, runs, (all) => ({
+		...all,
+		[agent.id]: { wrote: [], isReported: false },
+	}));
+	if (e.resume) return resumeAgent($, agent);
+	const marker = parseMarker(e.prompt);
+	await recordAgent($, withDecision(agent, marker));
+	if (marker?.kind === "node") await linkFromBrief($, agent, marker.nodeId);
+}
+
 async function finishAgent($: EngineInterface, id: string, tokens: number) {
 	await update($, agents, (a) => {
 		const agent = a[id];
@@ -564,6 +678,55 @@ async function finishAgent($: EngineInterface, id: string, tokens: number) {
 	await saveAttribution($);
 }
 
+// A sub-agent's status or notes write, kept on its current run.
+async function noteWrite($: EngineInterface, e: ToolCallInput) {
+	const agentId = e.agentId;
+	const ids = writtenNodes(e.tool, e as unknown as Record<string, unknown>);
+	if (!agentId || ids.length === 0) return;
+	await update($, runs, (all) => {
+		const run = all[agentId];
+		return run
+			? { ...all, [agentId]: { ...run, wrote: [...run.wrote, ...ids] } }
+			: all;
+	});
+}
+
+// A run that ends with an open node of the agent's untouched: the orchestrator is told once per run.
+// Nothing while RoadRaven isn't answering or the open roadmap is another project's (isConnected).
+async function tellUntouched($: EngineInterface, agentId: string) {
+	const left = await untouchedOf($, agentId);
+	if (left.length === 0 || !(await claimReport($, agentId))) return;
+	await tell($, untouchedNote(await labelOf($, agentId), agentId, left));
+}
+
+// The open nodes the agent's current run left untouched; none once reported, or while not connected.
+async function untouchedOf($: EngineInterface, agentId: string) {
+	const run = (await read($, runs))[agentId];
+	if (!run || run.isReported || !(await isConnected($))) return [];
+	return untouchedNodes(
+		agentId,
+		await read($, owners),
+		(await read($, snapshot)).nodes,
+		run.wrote,
+	);
+}
+
+// Marks the run reported in one update: false when it already was (a second turn.complete).
+async function claimReport($: EngineInterface, agentId: string) {
+	let isFirst = false;
+	await update($, runs, (all) => {
+		const run = all[agentId];
+		if (!run || run.isReported) return all;
+		isFirst = true;
+		return { ...all, [agentId]: { ...run, isReported: true } };
+	});
+	return isFirst;
+}
+
+async function labelOf($: EngineInterface, agentId: string) {
+	return (await read($, agents))[agentId]?.label ?? agentId;
+}
+
 async function noteActivity($: EngineInterface, e: ToolCallInput) {
 	const agentId = e.agentId;
 	if (agentId)
@@ -573,12 +736,85 @@ async function noteActivity($: EngineInterface, e: ToolCallInput) {
 		}));
 }
 
-// An agent that sets a node's status is the one working it.
-async function linkOwner($: EngineInterface, e: ToolCallInput) {
+// The node an updateNodeStatus call names; undefined for any other call.
+function statusNode(e: ToolCallInput) {
 	const nodeId = (e as { nodeId?: unknown }).nodeId;
-	if (typeof nodeId !== "string" || !e.tool.endsWith("__updateNodeStatus"))
+	return typeof nodeId === "string" && e.tool.endsWith("__updateNodeStatus")
+		? nodeId
+		: undefined;
+}
+
+// An agent that sets a node's status is the one working it; the orchestrator's write
+// (no agentId) to a node a running agent owns leaves that agent the owner.
+async function linkOwner($: EngineInterface, e: ToolCallInput) {
+	const nodeId = statusNode(e);
+	if (nodeId === undefined) return;
+	const owner = ownerAfter(
+		await read($, owners),
+		await read($, agents),
+		nodeId,
+		e.agentId,
+	);
+	if (owner) await setOwner($, nodeId, owner);
+}
+
+// After a RoadRaven call: link its writer, then refresh. Another project's roadmap: nothing.
+// Not answering: no refresh here; the poll, with its back-off, asks again.
+async function afterRoadRavenCall(
+	$: EngineInterface,
+	e: ToolCallInput,
+	themeChoice: string,
+) {
+	if ((await read($, elsewhere)) !== "") return;
+	await linkOwner($, e);
+	if (await isConnected($)) void refresh($, themeChoice).catch(() => undefined);
+}
+
+// Waits until no read is in flight, up to SETTLE_TRIES × SETTLE_MS.
+async function settled($: EngineInterface) {
+	for (
+		let i = 0;
+		i < SETTLE_TRIES && (await read($, refreshing)) !== "idle";
+		i++
+	)
+		await $.clock.sleep(SETTLE_MS);
+}
+
+// The note, from the state the last read left; nothing unless that read found this project's roadmap.
+async function tellDigest($: EngineInterface, source: string) {
+	if (!(await isConnected($))) return;
+	const list = await $.agent.list();
+	await tell(
+		$,
+		digestNote({
+			source,
+			file: await read($, roadmapPath),
+			nodes: (await read($, snapshot)).nodes,
+			owners: await read($, owners),
+			agents: list.map(toDigestAgent),
+		}),
+	);
+}
+
+// Known offline or another project's roadmap: no note, no call. Otherwise a fresh read first, so the
+// note carries this moment's statuses and, in a fresh process, the file's saved owners. A read already
+// in flight (a fresh process's first) is waited out in the background, not asked for again, so the
+// session start is not held up meanwhile.
+async function sendDigest(
+	$: EngineInterface,
+	themeChoice: string,
+	source: string,
+) {
+	if ((await read($, error)) !== null || (await read($, elsewhere)) !== "")
 		return;
-	await setOwner($, nodeId, e.agentId ?? "main");
+	if ((await read($, refreshing)) !== "idle") {
+		void settled($)
+			.then(() => tellDigest($, source))
+			.catch(() => undefined);
+		return;
+	}
+	await refresh($, themeChoice);
+	await tellDigest($, source);
 }
 
 // --- what the pane's buttons do ---------------------------------------------------------------
@@ -632,17 +868,14 @@ async function reportPartial(
 	const missing = plan.items.filter((n) => left[n.id]).map((n) => q(n.title));
 	await tell(
 		$,
-		`${reviewedText(plan.items.length, lines)}\nThe UAT note(s) of ${missing.join(", ")} could not be appended (${errText(err)}); the user may send them again.`,
+		`${reviewedText(plan, lines)}\nThe UAT note(s) of ${missing.join(", ")} could not be appended (${errText(err)}); the user may send them again.`,
 	);
 }
 
 async function finishSend($: EngineInterface, plan: SendPlan, lines: string[]) {
 	const text = await read($, note);
 	const userNote = text ? `\nUser note: ${text}` : "";
-	const isAwake = await wake(
-		$,
-		`${reviewedText(plan.items.length, lines)}${userNote}`,
-	);
+	const isAwake = await wake($, `${reviewedText(plan, lines)}${userNote}`);
 	await update($, sent, () => ({
 		count: plan.items.length,
 		at: Date.now(),
@@ -658,7 +891,9 @@ async function writeStatuses(
 	marked: HudNode[],
 	chosen: Record<string, Decision>,
 ) {
-	const plan = await batch($, (nodes) => sendPlan(marked, chosen, nodes));
+	const plan = await batch($, (nodes, statuses) =>
+		sendPlan(marked, chosen, nodes, statuses),
+	);
 	const reasons = await read($, itemNotes);
 	const why = Object.fromEntries(
 		plan.items.map((n) => [n.id, itemNote(reasons, n.id)]),
@@ -785,7 +1020,7 @@ async function claimStart($: EngineInterface, id: string) {
 
 async function runIfStillNew($: EngineInterface, n: HudNode) {
 	const { nodes } = await freshRead($);
-	if (!isNotStarted(nodes, n.id)) return $.ui.toast(goneToast(n));
+	if (!isOpen(nodes, n.id)) return $.ui.toast(goneToast(n));
 	await runNode($, n);
 }
 
@@ -806,7 +1041,7 @@ async function markNext($: EngineInterface, n: HudNode) {
 	if (updates.length === 0) return $.ui.toast(goneToast(n));
 	await tell(
 		$,
-		`The user asks to prioritise node ${q(n.title)} (${n.id}) next. Its metadata now has priority: "next"; pick it up before other not-started work.`,
+		`The user asks to prioritise node ${q(n.title)} (${n.id}) next. Its metadata now has priority: "next"; pick it up before other open work (status in the open category).`,
 	);
 	$.ui.toast(`RoadRaven · ${n.title} marked next`);
 }
@@ -961,9 +1196,10 @@ function drawActive(
 	v: View,
 	d: Data,
 	active: HudNode[],
-	loose: HudAgent[],
+	unlinked: HudAgent[],
 ) {
 	const { Box } = v.els;
+	const loose = unlinked.filter((a) => a.noNode === undefined);
 	return (
 		<Box flexDirection="column">
 			{pill(v, "ACTIVE WORK", active.length)}
@@ -973,6 +1209,10 @@ function drawActive(
 			{loose.map((a) => (
 				<Box key={a.id}>{drawAgent(v, a, d.act[a.id])}</Box>
 			))}
+			{drawNoNode(
+				v,
+				unlinked.filter((a) => a.noNode !== undefined),
+			)}
 		</Box>
 	);
 }
@@ -1035,7 +1275,7 @@ function drawUat(
 	d: Data,
 	uat: HudNode[],
 	fixing: HudNode[],
-	waiting: number,
+	notYet: number,
 ) {
 	const { Box } = v.els;
 	return (
@@ -1044,10 +1284,38 @@ function drawUat(
 			{uat.length === 0 && quiet(v, "nothing waiting for acceptance")}
 			{uat.map((n) => drawUatItem($, v, d, n))}
 			{fixing.map((n) => drawFixing(v, n))}
-			{notReady(v, waiting)}
+			{notReady(v, notYet)}
 			{uat.length > 0 && drawUatSend($, v, d, uat)}
 			{drawSent(v, d.lastSent)}
 		</Box>
+	);
+}
+
+function drawWaitingRow($: EngineInterface, v: View, n: HudNode) {
+	const { Box } = v.els;
+	return (
+		<Box key={n.id}>
+			<Box flexGrow={1}>{drawWaitingTitle(v, n)}</Box>
+			{drawGoTo($, v, n)}
+		</Box>
+	);
+}
+
+// The user's inbox: nodes in a waiting status, plus the UAT items ready below. Drawn only while a
+// node waits, so a roadmap with none looks as before.
+function drawWaiting(
+	$: EngineInterface,
+	v: View,
+	waiting: HudNode[],
+	ready: number,
+) {
+	if (waiting.length === 0) return null;
+	return (
+		<v.els.Box flexDirection="column">
+			{pill(v, "WAITING FOR YOU", waiting.length + ready)}
+			{waiting.map((n) => drawWaitingRow($, v, n))}
+			{ready > 0 && quiet(v, `+ ${ready} UAT check(s) below`)}
+		</v.els.Box>
 	);
 }
 
@@ -1179,12 +1447,10 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 	const nodes = d.snap.nodes;
 	const { active, working, awaiting } = workCounts(nodes);
 	const uat = nodes.filter(isReadyUat);
-	const waiting = nodes.filter(
-		(n) => isUat(n) && n.status === "not-started",
-	).length;
-	const backlog = nodes.filter((n) => n.status === "not-started" && !isUat(n));
+	const notYet = nodes.filter((n) => isUat(n) && n.category === "open").length;
+	const backlog = nodes.filter((n) => n.category === "open" && !isUat(n));
 	const linked = new Set(Object.values(d.owner));
-	const loose = Object.values(d.who).filter(
+	const unlinked = Object.values(d.who).filter(
 		(a) => !a.isDone && !linked.has(a.id),
 	);
 	return (
@@ -1201,8 +1467,9 @@ function drawPane($: EngineInterface, v: View, d: Data) {
 				`${working} active · ${awaiting} awaiting UAT · ${uat.length} UAT · ${backlog.length} backlog`,
 				d,
 			)}
-			{drawActive($, v, d, active, loose)}
-			{drawUat($, v, d, uat, nodes.filter(isFixingUat), waiting)}
+			{drawActive($, v, d, active, unlinked)}
+			{drawWaiting($, v, nodes.filter(isWaitingNode), uat.length)}
+			{drawUat($, v, d, uat, nodes.filter(isFixingUat), notYet)}
 			{drawBacklog($, v, d, backlog)}
 		</v.els.Box>
 	);
@@ -1292,7 +1559,8 @@ async function readData($: EngineInterface): Promise<Data> {
 	};
 }
 
-// Answering now: a snapshot is drawn (`seenRevision` is empty before the first and after a failed read).
+// Answering now: a snapshot is drawn (`seenRevision` is empty before the first, after a failed read
+// and while another project's roadmap is open).
 async function isConnected($: EngineInterface) {
 	return (
 		(await read($, error)) === null && (await read($, seenRevision)) !== ""
@@ -1355,29 +1623,45 @@ export const register: Register = (on, options) => {
 		return { text: "RoadRaven pane opened." };
 	});
 
+	// Every hook's own part is caught: a pane failure never fails a tool call, a spawn or a turn.
 	on("tool.call", async ($, e, next) => {
-		rememberEffort(e);
-		await noteActivity($, e);
+		try {
+			rememberEffort(e);
+			await noteActivity($, e);
+		} catch {
+			// dropped: the call goes ahead
+		}
 		if (!RR_TOOL.test(e.tool)) return next(e);
 		const ran = await next(e);
-		await linkOwner($, e);
-		void refresh($, themeChoice).catch(() => undefined);
+		await noteWrite($, e).catch(() => undefined);
+		await afterRoadRavenCall($, e, themeChoice).catch(() => undefined);
 		return ran;
 	});
 
 	on("agent.spawn", async ($, e, next) => {
 		const r = await next(e);
-		if (r.agentId)
-			await recordAgent(
-				$,
-				toAgent(e, r.agentId, r.model, takeEffort(e.tool_use_id)),
-			);
+		if (r.agentId) {
+			const agent = toAgent(e, r.agentId, r.model, takeEffort(e.tool_use_id));
+			await onSpawned($, e, agent).catch(() => undefined);
+		}
 		return r;
 	});
 
 	on("turn.complete", async ($, e, next) => {
-		if (e.agentId) await finishAgent($, e.agentId, tokensOf(e.usage));
-		return next(e);
+		const r = await next(e);
+		if (e.agentId) {
+			await finishAgent($, e.agentId, tokensOf(e.usage)).catch(() => undefined);
+			await tellUntouched($, e.agentId).catch(() => undefined);
+		}
+		return r;
+	});
+
+	// After a compaction or a resume of the main loop: one note on where the roadmap work stands.
+	on("classic.SessionStart", async ($, e, next) => {
+		const r = await next(e);
+		if (DIGEST_SOURCES.has(e.source) && !e.agent_id)
+			await sendDigest($, themeChoice, e.source).catch(() => undefined);
+		return r;
 	});
 
 	// Props only, never a tree: Claude Code keeps drawing its own spinner, elapsed time and tokens.
@@ -1393,6 +1677,8 @@ export const register: Register = (on, options) => {
 			columns: e.props.bodyColumns,
 		};
 		const err = await read($, error);
-		return err ? drawError($, v, err) : drawPane($, v, await readData($));
+		if (err) return drawError($, v, err);
+		const other = await read($, elsewhere);
+		return other ? drawElsewhere(v, other) : drawPane($, v, await readData($));
 	});
 };

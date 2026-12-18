@@ -10,7 +10,7 @@ import {
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import { requestNodeFocus } from "../lib/focusRequest";
 import { useRoadmapStore } from "../store/roadmapStore";
-import { STATUS_TOKEN_MAP } from "./RoadmapNode";
+import { useStatusColors } from "./RoadmapNode";
 
 /**
  * Sidebar Navigator (v0.8.2 Phase 3b): a flat, indented outline of the open
@@ -39,8 +39,6 @@ export function flattenOutline(
 	}
 	return out;
 }
-
-const FALLBACK_DOT_TOKEN = "--rv-text-tertiary";
 
 type KeyTarget = { focus?: number; toggle?: string };
 
@@ -184,7 +182,7 @@ const OutlineRow = memo(function OutlineRow({
 	const status = useRoadmapStore(
 		(s) => s.nodeIndex.get(node.id)?.status ?? node.status,
 	);
-	const dotToken = STATUS_TOKEN_MAP[status]?.color ?? FALLBACK_DOT_TOKEN;
+	const dotColor = useStatusColors(status).ink;
 	const rowRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
@@ -243,7 +241,7 @@ const OutlineRow = memo(function OutlineRow({
 			<span
 				aria-hidden="true"
 				className="w-[7px] h-[7px] rounded-full shrink-0"
-				style={{ backgroundColor: `var(${dotToken})` }}
+				style={{ backgroundColor: dotColor }}
 			/>
 			<span className="truncate">{node.title}</span>
 		</button>

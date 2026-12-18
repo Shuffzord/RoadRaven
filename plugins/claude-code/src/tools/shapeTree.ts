@@ -1,6 +1,7 @@
 // getRoadmap tree shaping (v0.9.2 D-1, D-4, D-5): pure functions over the app's
 // plain result, so `rootId`, `depth` and `hideCompleted` work with any app
 // version. Nothing here does I/O; getRoadmapCallback composes them.
+import { isDone } from "../../../../packages/core/src/statusCategory";
 import type { AgentErrorPayload } from "./errors";
 
 type TreeNode = {
@@ -20,8 +21,11 @@ type Stub = {
 	childCount: number;
 };
 
+// The roadmap's statuses, as core's helpers read them.
+type StatusSource = Parameters<typeof isDone>[0];
+
 export type RoadmapResult = {
-	schema: { nodes: TreeNode[]; [key: string]: unknown };
+	schema: StatusSource & { nodes: TreeNode[]; [key: string]: unknown };
 	[key: string]: unknown;
 };
 
@@ -43,9 +47,14 @@ function toStub(n: TreeNode): Stub {
 	};
 }
 
-// D-4: only a node whose whole subtree is completed may become a stub.
-function allCompleted(n: TreeNode): boolean {
-	return n.status === "completed" && (n.children ?? []).every(allCompleted);
+// D-4: only a node whose whole subtree is done may become a stub. Done is the
+// category of the node's status in this roadmap (st-mcp).
+function allDone(statuses: StatusSource, n: TreeNode): boolean {
+	return (
+		typeof n.status === "string" &&
+		isDone(statuses, n.status) &&
+		(n.children ?? []).every((c) => allDone(statuses, c))
+	);
 }
 
 type Found = { node: TreeNode; ancestorIds: unknown[] };
@@ -76,24 +85,23 @@ function findSubtree(nodes: TreeNode[], id: string): Found {
 }
 
 // `depth` counts levels of children below `nodes` (undefined = no cut).
+// `hide` is the roadmap's statuses when hideCompleted is set, else undefined.
 // hideCompleted is judged on the uncut node, so an open descendant below the
 // cut still keeps its completed ancestors expanded (D-4).
 function shapeNodes(
 	nodes: TreeNode[],
 	depth: number | undefined,
-	hideCompleted: boolean,
+	hide: StatusSource | undefined,
 ): Array<TreeNode | Stub> {
 	return nodes.map((n) =>
-		hideCompleted && allCompleted(n)
-			? toStub(n)
-			: expand(n, depth, hideCompleted),
+		hide && allDone(hide, n) ? toStub(n) : expand(n, depth, hide),
 	);
 }
 
 function expand(
 	n: TreeNode,
 	depth: number | undefined,
-	hideCompleted: boolean,
+	hide: StatusSource | undefined,
 ): TreeNode {
 	if (!Array.isArray(n.children)) return n;
 	const children =
@@ -102,7 +110,7 @@ function expand(
 			: shapeNodes(
 					n.children,
 					depth === undefined ? undefined : depth - 1,
-					hideCompleted,
+					hide,
 				);
 	return { ...n, children };
 }
@@ -118,15 +126,16 @@ export function shapeRoadmap(
 	r: RoadmapResult,
 	{ rootId, depth, hideCompleted = false }: ShapeOptions,
 ): RoadmapResult {
+	const hide = hideCompleted ? r.schema : undefined;
 	if (rootId !== undefined) {
 		// The rootId node is always expanded; only its descendants can be stubs.
 		const { node, ancestorIds } = findSubtree(r.schema.nodes, rootId);
 		return {
-			...withNodes(r, [expand(node, depth, hideCompleted)]),
+			...withNodes(r, [expand(node, depth, hide)]),
 			rootId,
 			ancestorIds,
 		};
 	}
 	if (depth === undefined && !hideCompleted) return r;
-	return withNodes(r, shapeNodes(r.schema.nodes, depth, hideCompleted));
+	return withNodes(r, shapeNodes(r.schema.nodes, depth, hide));
 }

@@ -16,17 +16,16 @@
 
 import {
 	chmodSync,
-	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
 	type ClaudeCommand,
 	commandLine,
@@ -37,8 +36,10 @@ import type {
 	McpHost,
 	McpInstallStep,
 } from "../../../../shared/types";
+import { APP_VERSION } from "./appVersion";
 import { runClaudeSteps } from "./claudeCli";
-import { getUserDataDir } from "./settings";
+import * as renameModule from "./renameSync";
+import { getUserDataDir, loadSettings } from "./settings";
 
 /** Key under `mcpServers` / `mcp` that RoadRaven owns. Only this key is ever touched. */
 export const MCP_SERVER_NAME = "roadraven";
@@ -166,47 +167,86 @@ export function resolveBundledMcpServer(anchorDirs?: string[]): string | null {
 	return candidates.find((p) => existsSync(p)) ?? null;
 }
 
+/** The dev-mode checkout from settings (Preferences › Integrations), if set. */
+function devCheckout(): string | undefined {
+	return loadSettings().mcpServer?.devCheckout?.trim() || undefined;
+}
+
 /**
- * True when the Setup Wizard's copy of the MCP server exists and is
- * byte-identical to the server bundled with this app. Never throws — an
- * unreadable file counts as not current.
+ * Dev mode: the installed server is a one-line stub that runs a local
+ * checkout's MCP build, so every host (the Claude Code plugin included) picks
+ * up the checkout without touching its own config.
+ */
+export function devServerStub(checkout: string): string {
+	const entry = pathToFileURL(
+		join(checkout, "plugins", "claude-code", "dist", "index.js"),
+	).href;
+	return `// Written by RoadRaven: MCP dev mode (Preferences > Integrations).\n// Build the checkout with: bun run --cwd plugins/claude-code build\nawait import(${JSON.stringify(entry)});\n`;
+}
+
+/**
+ * Last line of every server file the app installs. The Claude Code plugin's
+ * launcher (plugins/claude-code/launcher.mjs) reads it and refuses a server
+ * older than the plugin; a file without it came from RoadRaven 0.9.2 or older.
+ */
+export const MCP_VERSION_LINE = `\n// roadraven-mcp-version: ${APP_VERSION}\n`;
+
+/**
+ * What the installed server file should hold: the dev stub when dev mode is
+ * on, else the server bundled with this app, then MCP_VERSION_LINE. Null when
+ * neither is available.
+ */
+function installedServerContent(
+	source = resolveBundledMcpServer(),
+): Buffer | null {
+	const checkout = devCheckout();
+	const server = checkout
+		? Buffer.from(devServerStub(checkout), "utf-8")
+		: source
+			? readFileSync(source)
+			: null;
+	return server && Buffer.concat([server, Buffer.from(MCP_VERSION_LINE)]);
+}
+
+/**
+ * True when the app's installed copy of the MCP server exists and is
+ * byte-identical to what it should be (see installedServerContent). Never
+ * throws — an unreadable file counts as not current.
  */
 export function isInstalledMcpServerCurrent(): boolean {
 	const dest = getInstalledMcpServerPath();
-	const source = resolveBundledMcpServer();
-	if (!source || !existsSync(dest)) return false;
 	try {
-		return readFileSync(source).equals(readFileSync(dest));
+		const wanted = installedServerContent();
+		return !!wanted && existsSync(dest) && wanted.equals(readFileSync(dest));
 	} catch {
 		return false;
 	}
 }
 
 /**
- * Bring the Setup Wizard's copy of the MCP server up to date with the server
- * bundled in this app. A copy made by an older app goes stale when the app
- * updates and keeps reporting the old version. Only an existing copy is ever
- * overwritten — never created (the user didn't opt in) — and no host config
- * is touched: registrations point at the same path. MCP processes already
- * running keep the old code until their agent host restarts them.
+ * Install or update the app's copy of the MCP server at startup (v0.9.3: also
+ * when absent — the Claude Code plugin runs this copy, so it must exist even
+ * if the Setup Wizard never ran). No host config is touched: registrations
+ * point at the same path. MCP processes already running keep the old code
+ * until their agent host restarts them.
  */
 export function refreshInstalledMcpServer():
-	| "absent"
+	| "installed"
 	| "no-bundle"
 	| "current"
 	| "refreshed" {
 	const dest = getInstalledMcpServerPath();
-	if (!existsSync(dest)) return "absent";
-	const source = resolveBundledMcpServer();
-	if (!source) return "no-bundle";
-	const bundled = readFileSync(source);
-	if (bundled.equals(readFileSync(dest))) return "current";
+	const wanted = installedServerContent();
+	if (!wanted) return "no-bundle";
+	const existed = existsSync(dest);
+	if (existed && wanted.equals(readFileSync(dest))) return "current";
 	// Temp file + rename, like writeClaudeConfig, so a crash can't leave a
 	// truncated server behind.
+	mkdirSync(dirname(dest), { recursive: true });
 	const tmp = `${dest}.roadraven-tmp`;
-	writeFileSync(tmp, bundled);
-	renameSync(tmp, dest);
-	return "refreshed";
+	writeFileSync(tmp, wanted);
+	renameModule.renameWithRetry(tmp, dest);
+	return existed ? "refreshed" : "installed";
 }
 
 /** Build the stdio server entry that points Claude Code at our server file. */
@@ -329,7 +369,7 @@ export function writeClaudeConfig(
 	});
 	chmodSync(tmp, mode);
 	try {
-		renameSync(tmp, target);
+		renameModule.renameWithRetry(tmp, target);
 	} catch (e) {
 		// Windows refuses to rename over a read-only target.
 		rmSync(tmp, { force: true });
@@ -631,7 +671,7 @@ export async function installMcpIntegration(
 	const dest = getInstalledMcpServerPath();
 	try {
 		mkdirSync(dirname(dest), { recursive: true });
-		copyFileSync(source, dest);
+		writeFileSync(dest, installedServerContent(source) as Buffer);
 		steps.push({
 			id: "copy",
 			label: "Install MCP server files",

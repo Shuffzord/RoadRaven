@@ -16,7 +16,7 @@ import {
 	type MarkMode,
 	type MarkProps,
 } from "./raven-mark";
-import { kTokens, lastFailure, shortModel, since } from "./roadmap";
+import { clean, kTokens, lastFailure, shortModel, since } from "./roadmap";
 
 const NOTES_LONG = 80;
 // Below this many body columns the header drops the raven mark rather than wrap around it.
@@ -190,6 +190,22 @@ export function drawUnowned(
 	);
 }
 
+// Agents whose brief says `none (<reason>)`: a decision, so a quiet line instead of the warning pill.
+export function drawNoNode(v: View, decided: HudAgent[]) {
+	if (decided.length === 0) return null;
+	const { Box, Text } = v.els;
+	return (
+		<Box flexDirection="column">
+			{quiet(v, `no node by decision: ${decided.length}`)}
+			{decided.map((a) => (
+				<Text key={a.id} color={v.P.tertiary} wrap="truncate-end">
+					{`    ${a.label}${a.noNode ? ` · ${a.noNode}` : ""}`}
+				</Text>
+			))}
+		</Box>
+	);
+}
+
 // What a field holds, drawn under it: a surface may clear the field itself on Enter.
 export function drawSaved({ els, P }: View, text: string) {
 	if (!text) return null;
@@ -265,6 +281,18 @@ export function drawFixing(v: View, n: HudNode) {
 	);
 }
 
+// A node that waits on the user, with the status it waits in.
+export function drawWaitingTitle({ els, P }: View, n: HudNode) {
+	const { Text } = els;
+	return (
+		<Text wrap="truncate-end">
+			<Text color={P.blocked}>{"  ◼ "}</Text>
+			<Text color={P.primary}>{n.title}</Text>
+			<Text color={P.tertiary}> · {clean(n.status)}</Text>
+		</Text>
+	);
+}
+
 export const hasMoreNotes = (notes: string) =>
 	notes.includes("\n") || notes.length > NOTES_LONG;
 
@@ -276,6 +304,22 @@ export function drawFullNotes({ els, P }: View, notes: string) {
 
 export const notReady = (v: View, waiting: number) =>
 	waiting > 0 && quiet(v, `${waiting} not ready yet`);
+
+// Another project's roadmap is open in RoadRaven: one quiet line names it, none of its nodes are drawn.
+export function drawElsewhere({ els, P }: View, path: string) {
+	return (
+		<els.Box
+			borderStyle="round"
+			borderColor={P.border}
+			backgroundColor={P.bg}
+			paddingX={1}
+		>
+			<els.Text color={P.tertiary}>
+				RoadRaven · the open roadmap is another project's: {clean(path)}
+			</els.Text>
+		</els.Box>
+	);
+}
 
 // An agent on the node: one starting from here, or one linked that hasn't finished.
 export const isBusy = (d: Data, id: string) => {

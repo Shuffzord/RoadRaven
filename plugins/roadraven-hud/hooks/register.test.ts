@@ -8,7 +8,7 @@ import {
 } from "claude-code/testing";
 import { barKey, EASE_MS } from "./bar";
 import { MARK_MIN_COLUMNS } from "./draw";
-import { CHOICE } from "./plan";
+import { CHOICE, NODE_MARKER } from "./plan";
 import { MARK_CYCLE_MS, MARK_KEY, MARK_MODE, MARK_TICK_MS } from "./raven-mark";
 import { SPINNER, SPINNER_VERBS, TITLE_MAX } from "./spinner";
 
@@ -278,8 +278,8 @@ test("a result_too_large answer reads as too large, not as unreachable", async (
 // --- the write paths ------------------------------------------------------------------------------
 
 type Call = { server: string; tool: string; args: Record<string, unknown> };
-// An answer per call: a string is the tool's text, an Error its error text, `hang()` no answer ever.
-type Answer = (c: Call) => string | Error | Promise<never>;
+// An answer per call: a string is the tool's text, an Error its error text, `hang()` none until ended.
+type Answer = (c: Call) => string | Error | Promise<string>;
 
 const answerOk: Answer = (c) => answerRR(c);
 
@@ -746,14 +746,16 @@ test("↗ against an app without revealNode says to update the app", async ($, o
 	const answer = { current: answerOk };
 	const r = rig(on, answer);
 	const ui = await markAndSend($, []);
-	answer.current = (c) =>
-		c.tool === "revealNode"
-			? new Error(
-					"Error (unknown_tool): Unknown agent tool: 'revealNode'. Update the plugin to a version that matches the app.",
-				)
-			: answerOk(c);
-	await ui.press({ key: "goto-n1" });
-	expect(r.toasts.at(-1)).toMatch(/update the RoadRaven app/);
+	for (const text of [
+		"Error (unknown_tool): Unknown agent tool: 'revealNode'. Update the plugin to a version that matches the app.",
+		"Error (version_mismatch): revealNode needs app >= 0.9.0; app is older than 0.9.3, plugin is 0.9.3.",
+	]) {
+		answer.current = (c) =>
+			c.tool === "revealNode" ? new Error(text) : answerOk(c);
+		await ui.press({ key: "goto-n1" });
+		expect(r.toasts.at(-1)).toMatch(/Go to app needs a newer app/);
+		r.toasts.length = 0;
+	}
 });
 
 test("Next marks a not-started node next and tells the session", async ($, on) => {
@@ -779,7 +781,7 @@ test("Next on a node that has started writes nothing and says so", async ($, on)
 	await ui.press({ key: "next-root" });
 	expect(r.writes("updateNodes")).toEqual([]);
 	expect(r.toasts).toContain(
-		"RoadRaven · Root is no longer not-started; nothing done",
+		"RoadRaven · Root is no longer open; nothing done",
 	);
 });
 
@@ -808,7 +810,7 @@ test("Run on a node that has started since the confirm starts nothing", async ($
 	await ui.press({ key: "run-start-root" });
 	expect(spawns).toEqual([]);
 	expect(r.toasts).toContain(
-		"RoadRaven · Root is no longer not-started; nothing done",
+		"RoadRaven · Root is no longer open; nothing done",
 	);
 });
 
@@ -944,17 +946,23 @@ test("refreshes run one at a time; one asked for meanwhile runs once after", asy
 
 // A reload (a theme change, /reload-plugins, a respawned hooks worker) drops the old environment and
 // cancels its waits, so work it had in flight never settles; the kit has no reload, so a wait that
-// never settles stands in for the cancelled one, and the fresh load's session.start is raised again.
-function hang() {
+// stays open stands in for the cancelled one, and the fresh load's session.start is raised again.
+// The kit cuts a hook's wait after ten seconds of real time, and the mod's late answer then lands in
+// whichever test is running: a test ends its open wait (`end`) and awaits what it held before returning.
+function hang<T>() {
 	let reached: () => void = () => undefined;
+	let end: (value: T) => void = () => undefined;
 	const isReached = new Promise<void>((done) => {
 		reached = done;
 	});
-	const never = () => {
+	const ended = new Promise<T>((done) => {
+		end = done;
+	});
+	const wait = () => {
 		reached();
-		return new Promise<never>(() => undefined);
+		return ended;
 	};
-	return { never, isReached };
+	return { wait, isReached, end };
 }
 
 function sessions($: Engine, on: On) {
@@ -970,51 +978,57 @@ function sessions($: Engine, on: On) {
 }
 
 test("a session start clears a refresh the previous load left in flight", async ($, on) => {
-	const stall = hang();
-	const answer = { current: (() => stall.never()) as Answer };
+	const stall = hang<string>();
+	const answer = { current: (() => stall.wait()) as Answer };
 	const r = rig(on, answer);
 	const start = sessions($, on);
-	void $.command.run({ command: "roadraven", args: "" } as never);
+	const cancelled = $.command.run({ command: "roadraven", args: "" } as never);
 	await stall.isReached;
 	answer.current = answerOk;
 	await start();
 	for (let i = 0; i < 3; i++)
 		await $.command.run({ command: "roadraven", args: "" } as never);
 	expect(r.writes("getRoadmap").length).toBeGreaterThan(1);
+	stall.end(answerRR({ tool: "getRoadmap", args: {} }));
+	await cancelled;
 });
 
 test("a session start clears a Send the previous load left in flight", async ($, on) => {
-	const stall = hang();
+	const stall = hang<string>();
 	const answer = { current: answerOk };
 	const r = rig(on, answer);
 	const start = sessions($, on);
 	const ui = await markAndSend($, ["pass-u1"]);
 	answer.current = (c) =>
-		c.tool === "updateNodes" ? stall.never() : answerOk(c);
-	void ui.press({ key: "uat-submit" });
+		c.tool === "updateNodes" ? stall.wait() : answerOk(c);
+	const cancelled = ui.press({ key: "uat-submit" });
 	await stall.isReached;
 	answer.current = answerOk;
 	await start();
 	await ui.press({ key: "uat-submit" });
 	expect(r.writes("updateNodes")).toHaveLength(2);
+	stall.end(answerRR({ tool: "updateNodes", args: {} }));
+	await cancelled;
 });
 
 test("a session start clears a Run the previous load left in flight", async ($, on) => {
-	const stall = hang();
+	const stall = hang<{ deny: string }>();
 	rig(on, { current: answerOk });
 	const start = sessions($, on);
 	const spawns: unknown[] = [];
 	on("agent.spawn", (_$, e) => {
 		spawns.push(e);
-		return spawns.length === 1 ? stall.never() : { deny: "refused" };
+		return spawns.length === 1 ? stall.wait() : { deny: "refused" };
 	});
 	const ui = await markAndSend($, ["backlog-toggle", "run-root"]);
-	void ui.press({ key: "run-start-root" });
+	const cancelled = ui.press({ key: "run-start-root" });
 	await stall.isReached;
 	await start();
 	await ui.press({ key: "run-root" });
 	await ui.press({ key: "run-start-root" });
 	expect(spawns).toHaveLength(2);
+	stall.end({ deny: "refused" });
+	await cancelled;
 });
 
 test("an unchanged file and revision skips the snapshot work", async ($, on) => {
@@ -1367,3 +1381,789 @@ for (const surface of SURFACES) {
 		},
 	);
 }
+
+// --- the brief's node marker: H1, H3, H5 --------------------------------------------------------
+
+const spawnAgent = (
+	$: Engine,
+	prompt: string,
+	more: Record<string, unknown> = {},
+) =>
+	$.agent.spawn({
+		prompt,
+		description: "build step",
+		name: "marked-worker",
+		subagentType: "general-purpose",
+		parentModel: "claude-opus-5-5",
+		tool_use_id: "t1",
+		...more,
+	} as never);
+
+// A tool call the session makes; agentId absent: the orchestrator's.
+const callTool = ($: Engine, tool: string, args: Record<string, unknown>) =>
+	$.tool.call({
+		tool: `mcp__roadraven__${tool}`,
+		tool_use_id: "t9",
+		...args,
+	} as never);
+
+// The real server's answer for an id it doesn't have.
+const answerKnown: Answer = (c) =>
+	c.tool === "getNode" &&
+	!walk(roadmap.schema.nodes).some((n) => n.id === c.args.nodeId)
+		? new Error(`Error (node_not_found): Node ${c.args.nodeId} not found`)
+		: answerOk(c);
+
+// A run of agent z1 ends, as core raises it.
+const finishRun = ($: Engine) =>
+	$.turn.complete({
+		agentId: "z1",
+		reason: "answer",
+		answer: "done",
+		durationMs: 1,
+		isAborted: false,
+		turnId: "turn-1",
+	} as never);
+
+function markerRig(
+	on: On,
+	answer: { current: Answer } = { current: answerKnown },
+) {
+	const r = rig(on, answer);
+	const session = mock.session(on);
+	on("agent.spawn", () => ({ model: "claude-haiku-5-5", agentId: "z1" }));
+	on("tool.call", () => ({ result: { content: [] } }) as never);
+	on("turn.complete", (_$, e) => ({ text: e.answer }));
+	return { ...r, session };
+}
+
+test("a brief naming its node puts the agent on that node, though it never calls RoadRaven", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `Build the login form.\n${NODE_MARKER} n1\nReport back.`);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeUndefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(r.session.appended()).toEqual([]);
+	expect(r.writes("getNode")).toEqual([]);
+});
+
+test("a brief marked none (reason) is not counted as without a node, and shows its reason", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `Review the diff.\n${NODE_MARKER} none (review only)`);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(await ui.find({ text: /no node by decision: 1/ })).toBeDefined();
+	expect(await ui.find({ text: /review only/ })).toBeDefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("the orchestrator setting a status on a node a running agent owns leaves the agent as owner", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, "No marker: the agent links itself.");
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await callTool($, "updateNodeStatus", {
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await callTool($, "updateNodes", {
+		updates: [{ nodeId: "n1", status: "in-progress" }],
+	});
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /main session/ })).toBeUndefined();
+});
+
+test("once the owner is done, the orchestrator's status write takes the node", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await callTool($, "updateNodeStatus", {
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /main session/ })).toBeDefined();
+});
+
+test("a resumed agent keeps its node and its decision, and needs no marker", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeUndefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	// The first run ended with n1 untouched (H4); nothing else is said.
+	expect(
+		textsOf(r.session.appended()).filter((t) => !UNTOUCHED.test(t)),
+	).toEqual([]);
+});
+
+test("a resumed none (reason) agent stays out of the warning", async ($, on) => {
+	markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} none (lookup)`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(await ui.find({ text: /no node by decision: 1/ })).toBeDefined();
+});
+
+test("a marker naming a node not in the roadmap tells the orchestrator once, as context, and the agent stays loose", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} ghost`);
+	const rows = r.session.appended();
+	expect(rows).toHaveLength(1);
+	expect(rows[0]?.agentId).toBeUndefined();
+	expect(rows[0]?.message).toMatchObject({ type: "user" });
+	expect(JSON.stringify(rows[0]?.message)).toContain(
+		"node ghost not in the open roadmap",
+	);
+	expect(r.prompts).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+});
+
+test("a marker naming a node created since the last poll still links the agent", async ($, on) => {
+	const grown = JSON.parse(JSON.stringify(roadmap));
+	grown.schema.nodes[0].children.push({
+		id: "fresh",
+		title: "Fresh step",
+		status: "in-progress",
+	});
+	const answer = {
+		current: ((c) =>
+			c.tool === "getNode" ? answerRR(c, grown) : answerKnown(c)) as Answer,
+	};
+	const r = markerRig(on, answer);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} fresh`);
+	answer.current = (c) => answerRR(c, { ...grown, revision: 2 });
+	await open($);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /Fresh step/ })).toBeDefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeUndefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("no marker: no note, no link, the agent is counted without a node", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, "Find where the parser lives.");
+	expect(r.session.appended()).toEqual([]);
+	expect(r.writes("getNode")).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+	expect(await ui.find({ text: /no agent/ })).toBeDefined();
+});
+
+test("RoadRaven closed: a spawn with a marker makes no call, no note and no error", async ($, on) => {
+	const r = markerRig(on, {
+		current: () =>
+			new Error("Error (app_not_running): RoadRaven is not running."),
+	});
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	for (const prompt of [`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`])
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
+});
+
+// --- scope and silence: hk-scope ----------------------------------------------------------------
+
+// The session runs in /work/app; /work/plan.roadraven.json is this project's, /other's is not.
+const OTHER_FILE = "/other/plan.roadraven.json";
+const elsewhere = { ...roadmap, filePath: OTHER_FILE };
+const answerElsewhere: Answer = (c) =>
+	c.tool === "getRoadmap"
+		? JSON.stringify(ANSWERS.getRoadmap?.(c, elsewhere))
+		: answerKnown(c);
+const answerClosed: Answer = () =>
+	new Error("Error (app_not_running): RoadRaven is not running.");
+
+function scopeRig(on: On, answer: Answer) {
+	const r = markerRig(on, { current: answer });
+	on("session.root", () => ({ value: "/work/app" }));
+	on("session.cwd", () => ({ value: "/work/app" }));
+	const logs: string[] = [];
+	on("ui.log", (_$, e) => {
+		logs.push(String((e as { text?: unknown }).text ?? e));
+		return { value: undefined };
+	});
+	return { ...r, logs };
+}
+
+// 50 spawns (marker n1, marker ghost, none), 500 RoadRaven tool calls, 50 finished runs.
+async function burst($: Engine) {
+	for (let i = 0; i < 50; i++) {
+		const prompt =
+			[`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`, "no marker"][i % 3] ?? "";
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+		await finishRun($);
+	}
+	for (let i = 0; i < 500; i++)
+		await callTool($, "updateNodeStatus", {
+			agentId: "z1",
+			nodeId: "n1",
+			status: "in-progress",
+		});
+}
+
+test("another project's roadmap: the pane names it in one quiet line and draws none of its nodes", async ($, on) => {
+	scopeRig(on, answerElsewhere);
+	await open($);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(
+		await ui.find({ text: /\/other\/plan\.roadraven\.json/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: /Wire auth/ })).toBeUndefined();
+	expect(await ui.find({ text: /Login works/ })).toBeUndefined();
+	expect(await ui.find({ text: /BACKLOG/ })).toBeUndefined();
+});
+
+test("another project's roadmap: a spawn with a marker links nothing, notes nothing and calls nothing", async ($, on) => {
+	const answer = { current: answerElsewhere };
+	const r = scopeRig(on, (c) => answer.current(c));
+	await open($);
+	const before = r.calls.length;
+	for (const prompt of [`${NODE_MARKER} n1`, `${NODE_MARKER} ghost`])
+		expect(await spawnAgent($, prompt)).toMatchObject({ agentId: "z1" });
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	expect(r.calls.slice(before)).toEqual([]);
+	expect(r.session.appended()).toEqual([]);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /marked-worker/ })).toBeUndefined();
+	// This project's roadmap opens: the agent was never put on n1.
+	answer.current = answerKnown;
+	await open($);
+	expect(await ui.find({ text: /Wire auth/ })).toBeDefined();
+	expect(await ui.find({ text: /AGENTS WITHOUT A NODE/ })).toBeDefined();
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("another project's roadmap: the pane does not open by itself", async ($, on) => {
+	const clock = mock.clock(on);
+	const r = scopeRig(on, answerElsewhere);
+	on("command.register", () => ({ value: { command: "roadraven" } }));
+	on("session.start", (_$, e) => ({ cwd: e.cwd }));
+	await $.session.start({
+		cwd: "/work/app",
+		surface: "terminal",
+		isInteractive: true,
+	} as never);
+	await clock.advance(8000);
+	expect(r.writes("getRoadmap").length).toBeGreaterThan(0);
+	expect(r.opens).toEqual([]);
+});
+
+test("acceptance 6: RoadRaven closed, 50 spawns and 500 tool calls make no MCP call, no note, no error", async ($, on) => {
+	const r = scopeRig(on, answerClosed);
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	await burst($);
+	expect(r.calls.length - before).toBe(0);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.toasts).toEqual([]);
+	expect(r.logs).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+test("acceptance 7: another project's roadmap, 50 spawns and 500 tool calls make no MCP call, no note, no error", async ($, on) => {
+	const r = scopeRig(on, answerElsewhere);
+	await open($);
+	const before = r.calls.length;
+	await burst($);
+	expect(r.calls.length - before).toBe(0);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.toasts).toEqual([]);
+	expect(r.logs).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+test("this project's roadmap, connected: a RoadRaven tool call still refreshes the pane", async ($, on) => {
+	const r = scopeRig(on, answerKnown);
+	await open($);
+	const before = r.writes("getRoadmap").length;
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await new Promise<void>((done) => later(done, 20));
+	expect(r.writes("getRoadmap").length - before).toBe(1);
+	const ui = await $.ui.mount(PANE_PROPS);
+	expect(await ui.find({ text: /Wire auth/ })).toBeDefined();
+});
+
+// --- H7: the digest after a compaction or a resume: hk-digest -----------------------------------
+
+// The session's agents as core lists them: z1 runs on n1 (its marker), z2 runs loose, z3 is done.
+const SESSION_AGENTS = [
+	{
+		id: "z1",
+		name: "marked-worker",
+		description: "build step",
+		type: "general-purpose",
+		status: "running",
+	},
+	{
+		id: "z2",
+		description: "find the parser",
+		type: "Explore",
+		status: "running",
+	},
+	{
+		id: "z3",
+		name: "finished-worker",
+		description: "old step",
+		type: "general-purpose",
+		status: "completed",
+	},
+];
+
+function digestRig(on: On, answer: Answer, list = () => SESSION_AGENTS) {
+	const r = scopeRig(on, answer);
+	on("agent.list", () => ({ value: list() }) as never);
+	const seen: { source: string; agent_id?: string }[] = [];
+	on("classic.SessionStart", (_$, e) => {
+		seen.push({ source: e.source, agent_id: e.agent_id });
+		return {};
+	});
+	return { ...r, seen };
+}
+
+const startAs = (
+	$: Engine,
+	source: string,
+	more: Record<string, unknown> = {},
+) => $.classic.SessionStart({ source, ...more } as never);
+
+const textsOf = (rows: readonly { message: unknown }[]) =>
+	rows.map((row) =>
+		(row.message as { content: { text: string }[] }).content
+			.map((c) => c.text)
+			.join(""),
+	);
+
+for (const [source, opening] of [
+	["compact", "After a context compaction"],
+	["resume", "After a session resume"],
+] as const)
+	test(`after a ${source} the orchestrator gets one note: roadmap file, owned nodes, running agents, reload line`, async ($, on) => {
+		const r = digestRig(on, answerKnown);
+		await open($);
+		await spawnAgent($, `${NODE_MARKER} n1`);
+		await startAs($, source);
+		expect(r.seen).toEqual([{ source, agent_id: undefined }]);
+		const rows = r.session.appended();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.agentId).toBeUndefined();
+		expect(rows[0]?.message).toMatchObject({ type: "user" });
+		const [text] = textsOf(rows);
+		expect(text).toContain(`[RoadRaven pane] ${opening}`);
+		expect(text).toContain('Roadmap file: "/work/plan.roadraven.json"');
+		expect(text).toContain('- n1 "Wire auth": in-progress');
+		expect(text).toContain('- "marked-worker" (z1): node n1 "Wire auth"');
+		expect(text).toContain('- "find the parser" (z2): no node');
+		expect(text).not.toContain("finished-worker");
+		expect(text).toContain(
+			"RoadRaven tools may be unloaded: load them before the next write",
+		);
+		expect(r.prompts).toEqual([]);
+	});
+
+test("startup, clear and fork add no note, nor does a sub-agent's compaction", async ($, on) => {
+	const r = digestRig(on, answerKnown);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	for (const source of ["startup", "clear", "fork"]) await startAs($, source);
+	await startAs($, "compact", {
+		agent_id: "z1",
+		agent_type: "general-purpose",
+	});
+	expect(r.seen.map((s) => s.source)).toEqual([
+		"startup",
+		"clear",
+		"fork",
+		"compact",
+	]);
+	expect(r.session.appended()).toEqual([]);
+	expect(r.prompts).toEqual([]);
+});
+
+for (const [why, answer] of [
+	["RoadRaven closed", answerClosed],
+	["another project's roadmap", answerElsewhere],
+	[
+		"no roadmap open",
+		() => new Error("Error (no_file_loaded): No roadmap is open."),
+	],
+] as const)
+	test(`${why}: a compaction adds no note and makes no MCP call`, async ($, on) => {
+		const r = digestRig(on, answer);
+		await open($).catch(() => undefined);
+		const before = r.calls.length;
+		for (const source of ["compact", "resume"]) await startAs($, source);
+		expect(r.calls.length - before).toBe(0);
+		expect(r.session.appended()).toEqual([]);
+		expect(r.toasts).toEqual([]);
+		expect(r.logs).toEqual([]);
+		expect(r.prompts).toEqual([]);
+	});
+
+test("a digest that fails leaves the session start alone and adds no note", async ($, on) => {
+	const r = digestRig(on, answerKnown, () => {
+		throw new Error("agent list unavailable");
+	});
+	await open($);
+	await expect(startAs($, "compact")).resolves.toBeDefined();
+	expect(r.seen.map((s) => s.source)).toEqual(["compact"]);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("a resume as the first thing a fresh process does still sends its one note", async ($, on) => {
+	const clock = mock.clock(on);
+	// What the session before the resume saved: z1 owns n1.
+	on("store.get", { key: STORE_KEY }, () => ({
+		value: { ...saved, owners: { n1: "z1" } },
+	}));
+	const r = digestRig(on, answerKnown);
+	on("command.register", () => ({ value: { command: "roadraven" } }));
+	on("session.start", (_$, e) => ({ cwd: e.cwd }));
+	await $.session.start({
+		cwd: "/work/app",
+		surface: "terminal",
+		isInteractive: true,
+	} as never);
+	// The session's first read may still be in flight: the digest waits for it, it doesn't ask again.
+	await startAs($, "resume");
+	await clock.advance(3000);
+	expect(r.writes("getRoadmap").length).toBeLessThanOrEqual(2);
+	const texts = textsOf(r.session.appended());
+	expect(texts).toHaveLength(1);
+	expect(texts[0]).toContain('- n1 "Wire auth": in-progress');
+});
+
+// --- H4: an agent that finishes without touching its node: hk-finish ----------------------------
+
+const UNTOUCHED = /finished its run without a status or notes write/;
+const untouchedRows = (r: {
+	session: { appended: () => readonly { message: unknown }[] };
+}) => textsOf(r.session.appended()).filter((t) => UNTOUCHED.test(t));
+
+test("an agent that finishes without touching its node tells the orchestrator once, as context", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	expect(await finishRun($)).toMatchObject({ text: "done" });
+	const rows = r.session.appended();
+	expect(rows).toHaveLength(1);
+	expect(rows[0]?.agentId).toBeUndefined();
+	expect(rows[0]?.message).toMatchObject({ type: "user" });
+	const [text] = textsOf(rows);
+	expect(text).toContain('agent "marked-worker" (z1) finished its run');
+	expect(text).toContain('- n1 "Wire auth": in-progress');
+	expect(text).toContain("Check the node before trusting the agent's report.");
+	expect(r.prompts).toEqual([]);
+});
+
+test("twice finishing agent is reported once", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(1);
+});
+
+test("resume then finish again: each run without a write is reported once", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await finishRun($);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	await finishRun($);
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(2);
+});
+
+test("a write before the resume does not count for the resumed run", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+	await spawnAgent($, "Carry on.", { resume: { agentId: "z1" } });
+	await finishRun($);
+	expect(untouchedRows(r)).toHaveLength(1);
+});
+
+test("wrote status only: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "n1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("wrote notes only: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeNotes", {
+		agentId: "z1",
+		nodeId: "n1",
+		notes: "step 1 done",
+		mode: "append",
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("wrote notes through updateNodes: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodes", {
+		agentId: "z1",
+		updates: [{ nodeId: "n1", notes: "x", notesMode: "append" }],
+	});
+	await finishRun($);
+	expect(untouchedRows(r)).toEqual([]);
+});
+
+test("the orchestrator's write and a child the agent created do not count as the agent touching its node", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	await callTool($, "updateNodeNotes", {
+		nodeId: "n1",
+		notes: "from main",
+		mode: "append",
+	});
+	await callTool($, "createNode", {
+		agentId: "z1",
+		parentId: "n1",
+		title: "sub-step",
+	});
+	await callTool($, "updateNodeStatus", {
+		agentId: "z1",
+		nodeId: "p1",
+		status: "in-progress",
+	});
+	await finishRun($);
+	const rows = untouchedRows(r);
+	expect(rows).toHaveLength(1);
+	expect(rows[0]).toContain('- n1 "Wire auth": in-progress');
+	expect(rows[0]).not.toContain("p1");
+});
+
+test("none (review) agent: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} none (review)`);
+	await finishRun($);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("an agent with no marker and no claim: no note", async ($, on) => {
+	const r = markerRig(on);
+	await open($);
+	await spawnAgent($, "Find where the parser lives.");
+	await finishRun($);
+	expect(r.session.appended()).toEqual([]);
+});
+
+for (const status of ["completed", "blocked"])
+	test(`a node already ${status}: no note`, async ($, on) => {
+		const tree = withStatus("n1", status);
+		const r = markerRig(on, { current: (c) => answerRR(c, tree) });
+		await open($);
+		await spawnAgent($, `${NODE_MARKER} n1`);
+		await finishRun($);
+		expect(r.session.appended()).toEqual([]);
+	});
+
+test("disconnected: an untouched node adds no note and the finish makes no MCP call", async ($, on) => {
+	const answer = { current: answerKnown };
+	const r = markerRig(on, answer);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	answer.current = answerClosed;
+	await open($).catch(() => undefined);
+	const before = r.calls.length;
+	expect(await finishRun($)).toMatchObject({ text: "done" });
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
+});
+
+test("elsewhere: with another project's roadmap open, an untouched node adds no note and no MCP call", async ($, on) => {
+	const answer = { current: answerKnown };
+	const r = scopeRig(on, (c) => answer.current(c));
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	answer.current = answerElsewhere;
+	await open($);
+	const before = r.calls.length;
+	await finishRun($);
+	expect(r.calls.length).toBe(before);
+	expect(r.session.appended()).toEqual([]);
+});
+
+// --- statuses per roadmap (D-1): the pane asks a status's category, never its id ---------------
+
+// A roadmap with its own statuses: none of these ids is one the pane's code names.
+const custom = {
+	revision: 1,
+	filePath: "/work/plan.roadraven.json",
+	schema: {
+		statusConfig: [
+			{ id: "todo", label: "To do", category: "open" },
+			{ id: "doing", label: "Doing", category: "active" },
+			{ id: "check", label: "Check", category: "active" },
+			{ id: "stuck", label: "Stuck", category: "waiting" },
+			{ id: "shipped", label: "Shipped", category: "done" },
+		],
+		nodes: [
+			{
+				id: "root",
+				title: "Root",
+				status: "todo",
+				children: [
+					{
+						id: "c1",
+						title: "Build API",
+						status: "doing",
+						children: [
+							{ id: "c2", title: "Schema", status: "shipped" },
+							{ id: "c3", title: "Handlers", status: "check" },
+						],
+					},
+					{ id: "c4", title: "Needs a key", status: "stuck" },
+					{ id: "c5", title: "Write docs", status: "todo" },
+					{ id: "cu1", title: "API answers", status: "check", type: "uat" },
+					{
+						id: "cu2",
+						title: "Docs read well",
+						status: "stuck",
+						type: "uat",
+						notes: "**UAT failed** (2026-12-01): typo",
+					},
+					{ id: "cu3", title: "Not built", status: "todo", type: "uat" },
+				],
+			},
+		],
+	},
+};
+const answerCustom: Answer = (c) => answerRR(c, custom);
+
+test("custom statuses: active work, ready UAT, backlog and done are read by category", async ($, on) => {
+	const r = rig(on, { current: answerCustom });
+	const ui = await markAndSend($, []);
+	expect(
+		await ui.find({ text: /2 active · 0 awaiting UAT · 1 UAT · 2 backlog/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: /Build API/ })).toBeDefined();
+	expect(await ui.find({ text: /Handlers/ })).toBeDefined();
+	expect(await ui.find({ key: "pass-cu1" })).toBeDefined();
+	expect(await ui.find({ key: "pass-cu3" })).toBeUndefined();
+	expect(await ui.find({ text: /1 not ready yet/ })).toBeDefined();
+	expect(
+		await ui.find({ text: /Docs read well · failed, waiting for a fix/ }),
+	).toBeDefined();
+	expect(await ui.find({ key: barKey("c1") })).toMatchObject({
+		props: { props: { done: 1, total: 2 } },
+	});
+	expect(r.statuses).toContain("RR 2 active · 0 awaiting · 1 UAT");
+});
+
+test("custom statuses: Pass writes the roadmap's first done status, Fail its first waiting status", async ($, on) => {
+	const r = rig(on, { current: answerCustom });
+	const ui = await markAndSend($, ["pass-cu1"]);
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)).toEqual([
+		[{ nodeId: "cu1", status: "shipped", metadata: { uat: "pass" } }],
+	]);
+	expect(r.prompts[0]).toContain("(pass → shipped, fail → stuck)");
+
+	await ui.press({ key: "fail-cu1" });
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)[1]).toEqual([
+		{ nodeId: "cu1", status: "stuck", metadata: { uat: "fail" } },
+	]);
+});
+
+test("Waiting for you: waiting nodes plus ready UAT, shown only while a node waits", async ($, on) => {
+	rig(on, { current: answerCustom });
+	const ui = await markAndSend($, []);
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeDefined();
+	expect(await ui.find({ text: /Needs a key/ })).toBeDefined();
+	expect(await ui.find({ text: /\+ 1 UAT check\(s\) below/ })).toBeDefined();
+	// A failed UAT item is the agent's to fix, not the user's: it stays out of the section.
+	expect(await ui.find({ key: "goto-cu2" })).toBeUndefined();
+});
+
+test("the four built-in statuses, as the app sends them: no Waiting for you without a waiting node", async ($, on) => {
+	const legacy = {
+		...roadmap,
+		schema: {
+			...roadmap.schema,
+			statusConfig: [
+				{ id: "not-started", label: "Not Started" },
+				{ id: "in-progress", label: "In Progress" },
+				{ id: "completed", label: "Completed" },
+				{ id: "blocked", label: "Blocked" },
+			],
+		},
+	};
+	const r = rig(on, { current: (c) => answerRR(c, legacy) });
+	const ui = await markAndSend($, ["pass-u1", "fail-u5"]);
+	expect(
+		await ui.find({ text: /1 active · 1 awaiting UAT · 2 UAT · 1 backlog/ }),
+	).toBeDefined();
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeUndefined();
+	await ui.press({ key: "uat-submit" });
+	expect(r.writes("updateNodes").map((c) => c.args.updates)).toEqual([
+		[
+			{ nodeId: "u5", status: "blocked", metadata: { uat: "fail" } },
+			{ nodeId: "u1", status: "completed", metadata: { uat: "pass" } },
+		],
+	]);
+	expect(r.prompts[0]).toContain("(pass → completed, fail → blocked)");
+});
+
+test("Waiting for you on the four built-in statuses: a blocked node that is not UAT", async ($, on) => {
+	const blocked = withStatus("n1", "blocked");
+	rig(on, { current: (c) => answerRR(c, blocked) });
+	const ui = await markAndSend($, []);
+	expect(await ui.find({ text: / WAITING FOR YOU / })).toBeDefined();
+	expect(await ui.find({ key: "goto-n1" })).toBeDefined();
+});

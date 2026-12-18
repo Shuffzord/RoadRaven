@@ -3,6 +3,193 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.3] - 2026-12-18
+
+### Changed
+
+- **The Claude Code plugin runs the app's own MCP server.** Instead of
+  `npx -y @roadraven/mcp@<version>`, the plugin starts the copy the app
+  installs in its user-data folder and updates at every start, so the plugin
+  and the app can no longer run different versions, even when Claude Code
+  has not updated the plugin. The app now installs that copy at startup even
+  if the Setup Wizard never ran. Without the app, the plugin's server exits
+  with a message saying to install it.
+- **The plugin refuses a server file from an app that is too old.** RoadRaven
+  0.9.2 and older leave their own server at the path the plugin starts, and
+  that server drops `notesMode` and `git`, so an append became a replace. The
+  app now ends every server file it installs with a version line. The plugin
+  refuses a file without it or from an app older than a fixed minimum, now
+  0.9.3, and says which file, which version it found and to install RoadRaven
+  0.9.3 or later. The minimum moves only when the server changes in a way the
+  plugin depends on, so a plugin update that arrives before the app update
+  keeps working. `invalid_git` joins the
+  shared list of error codes.
+- **The RoadRaven pane links agents to nodes from the brief.** A line
+  `RoadRaven node: <id>` in the brief makes the agent that is started the
+  owner of that node, without the agent calling RoadRaven; `RoadRaven node:
+  none (<reason>)` records that there is none and keeps the agent out of the
+  "agents without a node" warning. The orchestrator setting a status on a node
+  a running agent owns no longer takes the node away from that agent. A
+  marker that names an unknown node adds one note and blocks nothing, and a
+  failure inside the pane no longer fails a tool call, a start or a turn.
+- **The pane stays silent for another project's roadmap and while the app is
+  closed.** It acts only when the open roadmap's folder is the session's
+  project folder or one above it. Otherwise it does not open by itself and
+  shows one quiet line naming the other file. A RoadRaven tool call refreshes
+  the pane only while the app answers, so a closed app no longer costs an MCP
+  call per event.
+- **After a compaction or a resume, the pane tells the session where the
+  roadmap stands.** One note (never a prompt) names the roadmap file, the
+  nodes this session's agents own with their status, and the agents still
+  running with their node, and says the RoadRaven tools may need loading
+  again. Nothing is added after a start, `/clear` or a fork, for a
+  sub-agent's compaction, while the app is closed or for another project's
+  roadmap. Known limit: where Claude Code runs under managed settings (an
+  organisation account), its built-in security mod passes `classic.*` events
+  past plugins and the note does not arrive; the rest of the pane works.
+- **The pane says when an agent finishes without touching its node.** When a
+  sub-agent's run ends while it owns a node that is not completed or blocked,
+  and it wrote neither a status nor notes to that node in that run, the
+  session gets one note naming the agent and the node and asking to check
+  the node before trusting the report. Once per run; nothing for an agent
+  marked `none (<reason>)`, while the app is closed or for another
+  project's roadmap.
+- **`updateNodes` can append notes and says what it changed.** An item's
+  `notesMode: "append"` adds a blank line and your text after the existing
+  notes instead of replacing them, so one item can carry a whole transition
+  (status, metadata and a progress line). The answer now has `results`, one
+  entry per item: `{ nodeId, changed }` with the names of the fields that
+  changed (`status`, `notes`, `metadata.<key>`, `git.<key>`) or
+  `"unchanged"`. The revision advances once for the batch, and not at all when
+  nothing changed. A rejected batch now names `field` and `value` next to
+  `code` for each failed item.
+- **`getOpenFile` reports `appVersion` and `supportedTools`.** An app that
+  does not report them is older than 0.9.3. The plugin uses this to answer
+  `version_mismatch` (what is needed, which app and plugin versions are in
+  use) instead of acting on an app that would ignore `notesMode`, `git`,
+  `branch` or `hasPr`, or does not know `updateNodes` or `revealNode` at all.
+- **`mcp init` writes a fuller project section.** The block it adds to a
+  `CLAUDE.md` now says to use the roadmap only through the tools, never by
+  editing the file; sets the status at each event (work starts or is sent back,
+  pull request open, verified and merged, needs a decision); describes `uat`
+  children and the `RoadRaven node:` first line of a brief; and says what to
+  check at session start. Re-running `init` replaces the old block.
+- **The `orchestrate` and `work-node` skills are tighter.** Phases that can
+  run at the same time are siblings under a stage; the goal node's notes are
+  an overview for an agent with no earlier context. Two or more writes are one
+  `updateNodes` call. A node stays active until verified and merged
+  (a `uat` child, only when a human must look, holds the human's part);
+  every brief starts with `RoadRaven node: <id>` or `none (<reason>)`; an
+  agent given a node hands it back at `review` (or leaves it active when the
+  roadmap has no `review`) for the orchestrator, which sets the done status;
+  after an interruption, `findNodes` for active and waiting nodes comes first.
+  What to do when the app does not answer moved to one shared page.
+
+- **The logo glitch follows the waiting category.** It plays when a node
+  enters a status of the waiting category, whatever the roadmap calls it, and
+  no longer for the id `blocked` alone: a `blocked` the roadmap puts in
+  another category plays nothing, and a move between two waiting statuses
+  plays nothing.
+
+### Added
+
+- **Edit statuses… edits a roadmap's statuses.** Change Status ▸ Edit statuses… on the node menu opens the roadmap's `statusConfig` as JSON in a text area. **Save** checks it (valid JSON list, no key a status entry does not have, a category for each status of your own, unique ids, at least one `open` status, every status a node uses still listed, colours as `#rrggbb`, `rgb()` or `rgba()`) and refuses with one sentence when something is wrong; a valid list is used at once and saved with the roadmap. Saving the list clears undo history.
+- **Statuses per roadmap.** A roadmap's `statusConfig` now defines its own
+  statuses, each `{ id, label, color?, category? }`. Every status belongs to
+  one of four fixed categories: `open`, `active`, `waiting` or `done`,
+  and the app reasons in categories: done counts toward progress, active
+  cards get the larger ringed look, a new node starts in the first open
+  status. A new roadmap starts with five statuses: Not Started, Building,
+  Review, Blocked and Completed. A file without `statusConfig` keeps the
+  four it always had, and older files open and save unchanged; a custom entry
+  written without a category reads as `open`. A node whose status the file
+  does not know is still refused at load. Upgrading a roadmap that already
+  had a `statusConfig` of its own (made by an agent or by hand): give each
+  status its category in Change Status ▸ Edit statuses…; until then such a
+  status reads as `open`, and a status the list does not declare stays on
+  the nodes that have it but cannot be set again.
+- **Custom statuses have colours.** A custom status takes its category's
+  colours, or its own `color` from `statusConfig` when it is a theme colour
+  value, adjusted to the theme for readability. Review has a colour family of
+  its own, so it no longer looks like Building. In the theme editor the four
+  status colours are named by category, and a new Review group joins them.
+- **Pickers, number keys and labels follow the roadmap.** The context menu
+  and the side panel list the roadmap's statuses with their labels, in its
+  order. `1`-`9` set the nth status of the list (`1`-`4` are unchanged on
+  a roadmap with the old four). Card and event log badges show the
+  `statusConfig` label, and the event log's status filter shows labels.
+- **Agents write the roadmap's statuses.** `createNode`,
+  `updateNodeStatus` and `updateNodes` accept any status the roadmap
+  declares, or a category name (`open`, `active`, `waiting`, `done`) for
+  the roadmap's first status of that category. Anything else fails with
+  `invalid_status` and a hint listing the valid ids. A roadmap that declares
+  only some ids refuses the others, even built-in ones. `getStatusConfig`
+  returns each status with its category, `findNodes` filters by
+  `category`, and `getRoadmap`'s `hideCompleted` hides every done-category
+  status. `createRoadmap` without `statusConfig` gives the five-status set;
+  a custom id in its `statusConfig` needs a category.
+- **The Event API takes the roadmap's statuses.** An event may carry any
+  declared status id or a category name, which becomes the roadmap's first
+  status of that category before it is logged and applied. An event with any
+  other status is dropped, and its toast lists the valid ids and the four
+  category names.
+- **The RoadRaven pane reads categories.** Active work, ready UAT, backlog
+  and done counts work on any status set. A new "Waiting for you" section
+  appears while a node is in a waiting status (on the old four, a blocked
+  node that is not UAT now shows there too). The Run brief names categories
+  instead of fixed ids.
+- **The skills and `mcp init` speak in categories.** `work-node` hands a
+  node back at `review` (or leaves it active) instead of completing it; only
+  the orchestrator or the human sets a done status. Running
+  `roadraven-mcp init` again rewrites the `CLAUDE.md` block with the
+  status table by category.
+- **MCP dev checkout** (Preferences › Integrations): point the installed MCP
+  server at a local RoadRaven checkout's build, for every agent at once.
+- **A node can link to its branch and pull request.** The new `git` field is
+  `{ repo, branch, pr, head }` (`repo` as `owner/name`, the repository the
+  pull request belongs to; `head` is the commit a reviewer last verified, 7-40
+  hex characters). `createNode` and `updateNodes` take a `git` patch (a
+  `null` value deletes that key, `git: null` removes the link), `getNode` and
+  `findNodes` return it, and `findNodes` filters by `branch` and `hasPr`. A
+  value that does not fit fails with `invalid_git`, naming `field` and
+  `value`. Roadmaps that kept the link in the metadata keys `branch`, `pr`,
+  `pr_url` and `head` are read as if migrated. A write that sets `git`
+  removes a legacy key only when its value was read into the link; a
+  legacy-named key on a node that already has `git`, or with a value that
+  cannot be read, stays as it was.
+- **A side panel link section and a pill on the card** show the link. The
+  section's Pull request field takes a pasted GitHub pull request link or a
+  number; Branch is optional. The card shows the GitHub mark and `#209`, and
+  once the repository is known (from a pasted link) the pill and the side
+  panel row open the pull request in the browser. A link edit is one undo step: undoing it puts back only the legacy keys it removed
+  and leaves other metadata, including keys written since, alone.
+
+### Fixed
+
+- **Pasting nodes copied from another roadmap no longer stops the roadmap
+  from saving.** A pasted status this roadmap does not have becomes its first
+  open status.
+- **An event with a custom status no longer stops the roadmap from saving.**
+  The Event API accepted any status listed in the file's `statusConfig`, but
+  only the four built-in ones could be saved. Every declared status now saves
+  (see Statuses per roadmap). A file with no `statusConfig` accepts events
+  again; it used to refuse them all.
+
+- **An agent can no longer create a roadmap with the same status id twice.**
+- **An agent can no longer create a roadmap without an open status;** a new
+  node would have started on a status the roadmap does not have. An empty
+  list still means the built-in four.
+- **A status entry from an agent with a key a status does not have** (such as
+  `colour`) is refused with the key named, instead of being dropped.
+- **A status id with `|` or `,` is refused when a status list is written**
+  (by an agent or in the app's editor); it broke the "unknown status"
+  message. A file that already has one still opens.
+- **A roadmap an agent creates with its own status list puts the root on that
+  list's first open status**, not on `not-started`, which the list may not
+  declare.
+- **Messages about an unknown status offer only the category names that
+  work** in the open roadmap, and leave the category part out when none does.
+
 ## [0.9.2] - 2026-10-26
 
 ### Added

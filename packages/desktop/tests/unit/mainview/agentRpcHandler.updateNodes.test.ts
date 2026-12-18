@@ -138,8 +138,20 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		};
 		expect(err.code).toBe("batch_validation_failed");
 		expect(err.data?.failures).toEqual([
-			{ index: 1, nodeId: "no-such-node", code: "node_not_found" },
-			{ index: 2, nodeId: childId(2), code: "invalid_status" },
+			{
+				index: 1,
+				nodeId: "no-such-node",
+				code: "node_not_found",
+				field: "nodeId",
+				value: "no-such-node",
+			},
+			{
+				index: 2,
+				nodeId: childId(2),
+				code: "invalid_status",
+				field: "status",
+				value: "not-a-status",
+			},
 		]);
 		// NOTHING applied — even the valid item 0 — and no revision bump
 		const idx = useRoadmapStore.getState().nodeIndex;
@@ -148,7 +160,7 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		expect(useEventLogStore.getState().rows.length).toBe(0);
 	});
 
-	it("rejects a configured custom status without mutating state or poisoning save validation", async () => {
+	it("rejects a status the roadmap does not declare without mutating state or poisoning save validation", async () => {
 		useRoadmapStore.setState((state) => ({
 			schema: state.schema
 				? {
@@ -166,7 +178,7 @@ describe("agentRpcHandler — updateNodes batch (v0.7 Phase 2)", () => {
 		const result = await handleAgentRequest("updateNodes", {
 			updates: [
 				{ nodeId: childId(1), notes: "must not land" },
-				{ nodeId: childId(2), status: "custom" },
+				{ nodeId: childId(2), status: "blocked" },
 			],
 		});
 
