@@ -76,11 +76,7 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 ## Screenshots
 
-![RoadRaven's own 0.8 release line: six versions shipped, the seventh in flight, each phase attributed to the agent that did it](screenshots/promo/readme-hero-rr-timeline-amber.png)
-
-![The 0.8.6 subtree with the node panel open: status, type, notes and the agent badge on every card](screenshots/rr-detail-paper.png)
-
-![Live event log under the 0.8.6 release: status events from Claude Code and GitHub Actions stream into a filterable feed over WebSocket](screenshots/rr-events-amber.png)
+![A delivery flow as one roadmap's own statuses: Backlog, Ready, In Development, Code Review, Testing, Awaiting Release, Released and Blocked, each in its own colour on a feature tree with pull request pills, and the Change Status menu listing the same eight](screenshots/sdlc-flow-dark.png)
 
 ## Why RoadRaven
 
@@ -92,7 +88,6 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 - **Keyboard-first.** Navigate and edit the whole tree without the mouse.
 - **Your statuses and your shape.** Each roadmap defines its own statuses, types and hierarchy. Every status belongs to one of four categories (open, active, waiting, done), so progress counts and agents work with any status set.
 
-![A delivery flow as one roadmap's own statuses: Backlog, Ready, In Development, Code Review, Testing, Awaiting Release, Released and Blocked, each in its own colour on a feature tree with pull request pills, and the Change Status menu listing the same eight](screenshots/sdlc-flow-dark.png)
 
 ## Connect an MCP host
 
@@ -166,7 +161,6 @@ A **mod** for Claude Code: a brand-new kind of extension that changes Claude Cod
 - Backlog **Run** / **Next** buttons
 - Follows the app theme
 
-![UAT section with Pass and Fail buttons](screenshots/hud-uat.png)
 
 ![A rendering, not a screenshot, of the RoadRaven pane beside a Claude Code chat: active work with agents, a blocked task waiting for you, UAT checks with Pass and Fail, and a backlog with Run and Next, drawn from the mod's own code on a sample roadmap](screenshots/hud-pane-render.png)
 
