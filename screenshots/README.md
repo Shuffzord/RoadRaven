@@ -174,6 +174,27 @@ Then `bun run screenshots --scene <newId> --theme dark` to check it renders
 before deciding whether it needs a `--collage`/`--format` pass or a
 `--publish` pick.
 
+## The Claude Code pane (a rendering)
+
+`hud-pane-render.png` is not a capture of Claude Code. From the repository root:
+
+```sh
+bun run packages/desktop/scripts/screenshots/pane.ts             # artifacts/showcase/pane/hud-pane.png
+bun run packages/desktop/scripts/screenshots/pane.ts --publish   # also screenshots/hud-pane-render.png
+```
+
+`pane.ts` copies `plugins/roadraven-hud` (without its tests) into
+`artifacts/showcase/pane/mod`, adds one test from `pane/dumpTest.ts` that
+opens the pane on a staged roadmap, and runs `claude plugin test` on the
+copy. The mod's own hooks draw the pane; the test fails on purpose with the
+drawn tree as JSON. `pane/terminal.ts` lays that tree out as HTML in a
+terminal's look, beside a few chat lines written for the picture, and
+Playwright's CLI screenshots it. What the terminal paints itself (button
+frames, default text colour, the font) is imitated after the real capture
+`hud-uat.png`, which stays the reference. The agents shown are attribution
+a previous session left behind, so the mod marks them done. Needs the
+`claude` CLI on the PATH; it never starts a session or talks to the app.
+
 ## What's deliberately not here
 
 - **CI.** This is a manual, local tool; nothing regenerates screenshots automatically on a push or a release.

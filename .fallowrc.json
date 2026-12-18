@@ -41,6 +41,8 @@
     "scripts/validate-roadmap.mjs",
     "scripts/storytelling-video/run.ts",
     "scripts/storytelling-video/validate-timeline.ts",
+    // Renders the Claude Code pane from the mod's draw code (screenshots/README.md).
+    "packages/desktop/scripts/screenshots/pane.ts",
 
     // Claude Code mod: hooks/hooks.json names its module, and `claude plugin test`
     // runs its *.test.ts files; Claude Code loads both, nothing imports them.

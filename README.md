@@ -168,6 +168,8 @@ A **mod** for Claude Code: a brand-new kind of extension that changes Claude Cod
 
 ![UAT section with Pass and Fail buttons](screenshots/hud-uat.png)
 
+![A rendering, not a screenshot, of the RoadRaven pane beside a Claude Code chat: active work with agents, a blocked task waiting for you, UAT checks with Pass and Fail, and a backlog with Run and Next, drawn from the mod's own code on a sample roadmap](screenshots/hud-pane-render.png)
+
 Ships with the plugin: `/plugin install roadraven@roadraven`. [Details →](plugins/roadraven-hud/README.md)
 
 ## Install
