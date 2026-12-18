@@ -7,10 +7,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Windows and Linux are released separately.** A new version reaches
-  Windows with its tag. Linux is added to the same release once it has been
-  tested on Linux; until then Linux installs and updates stay on the previous
-  version.
 - **The Claude Code plugin runs the app's own MCP server.** Instead of
   `npx -y @roadraven/mcp@<version>`, the plugin starts the copy the app
   installs in its user-data folder and updates at every start, so the plugin
