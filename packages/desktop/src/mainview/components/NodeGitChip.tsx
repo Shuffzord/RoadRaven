@@ -61,6 +61,9 @@ export function GitHubMark({ size }: { size: number }) {
 			height={size}
 			viewBox="0 0 16 16"
 			fill="currentColor"
+			// On a card the mark sits inside a react-d3-tree node group, whose
+			// black 2px stroke it would inherit and disappear under.
+			stroke="none"
 			aria-hidden="true"
 			className="shrink-0"
 		>
@@ -109,7 +112,7 @@ export function NodeGitChip({ nodeId }: { nodeId: string | undefined }) {
 		return (
 			<span
 				// Dimmed: it cannot be opened until the repository is known.
-				className={`${PILL_CLASS} opacity-60`}
+				className={`${PILL_CLASS} opacity-90`}
 				style={PILL_STYLE}
 				title={LINK_PR_OPEN_HINT}
 				{...{ [NODE_GIT_CHIP_ATTR]: "" }}
