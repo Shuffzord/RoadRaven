@@ -80,7 +80,7 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 ![The 0.8.6 subtree with the node panel open: status, type, notes and the agent badge on every card](screenshots/rr-detail-paper.png)
 
-![Live event log: every MCP tool call streams into a filterable feed over WebSocket](screenshots/events.png)
+![Live event log under the 0.8.6 release: status events from Claude Code and GitHub Actions stream into a filterable feed over WebSocket](screenshots/rr-events-amber.png)
 
 ## Why RoadRaven
 
@@ -91,6 +91,8 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 - **Local-first.** Binds to `127.0.0.1`, works air-gapped. Nothing leaves your machine.
 - **Keyboard-first.** Navigate and edit the whole tree without the mouse.
 - **Your statuses and your shape.** Each roadmap defines its own statuses, types and hierarchy. Every status belongs to one of four categories (open, active, waiting, done), so progress counts and agents work with any status set.
+
+![A delivery flow as one roadmap's own statuses: Backlog, Ready, In Development, Code Review, Testing, Awaiting Release, Released and Blocked, each in its own colour on a feature tree with pull request pills, and the Change Status menu listing the same eight](screenshots/sdlc-flow-dark.png)
 
 ## Connect an MCP host
 

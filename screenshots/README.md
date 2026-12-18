@@ -35,6 +35,8 @@ sees it.
 | `rr-timeline` | RoadRaven's own 0.8 release line, collapsed to one row per version with the in-flight release as the focal card | `roadraven` |
 | `rr-detail` | The in-flight release as its own subtree, with its active phase selected and the detail panel open | `roadraven` |
 | `cfa-overview` | A CFA Level I study plan, all ten topics collapsed to one level | `cfa` |
+| `rr-events` | The in-flight release top-down, with the event log drawer open on eleven status events from Claude Code and GitHub Actions | `roadraven` |
+| `sdlc-flow` | A delivery flow as one roadmap's own eight statuses, with pull request pills, the detail panel's link section and the Change Status menu open | `sdlc` |
 
 `rr-timeline` and `rr-detail` show plugin attribution badges (`claude-code`,
 `github-actions`); `cfa-overview` shows none. The `roadraven` fixture is
@@ -45,6 +47,16 @@ demo progression in memory only: Ethics complete; Quantitative Methods three
 modules complete plus one active; Economics one module complete plus one
 active. Source files are checked byte-identical after every capture and are
 never saved by the generator.
+
+The `sdlc` fixture is `fixtures/sdlc-flow.json`, a fictional product
+release with its own `statusConfig`: Backlog and Ready (open), In
+Development and Testing (active), Code Review, Awaiting Release and Blocked
+(waiting), Released (done). In Development, Released and Blocked reuse the
+built-in ids `in-progress`, `completed` and `blocked`, so their colours
+come from the theme; the other five carry their own `color`. The
+`rr-events` rows are in `fixtures/eventLog.ts` and are staged straight into
+the event log store with the Event API shown as listening; no WebSocket is
+involved.
 
 ## Themes
 
@@ -194,3 +206,7 @@ byte-identical after capture.
 ![RoadRaven 0.8 release timeline in Amber](rr-timeline-amber.png)
 
 ![The in-flight release, detail view, in Paper](rr-detail-paper.png)
+
+![The event log under the in-flight release, in Amber](rr-events-amber.png)
+
+![A delivery flow as the roadmap's own statuses, in Dark](sdlc-flow-dark.png)

@@ -1,0 +1,229 @@
+{
+	"version": "1.0",
+	"title": "Storefront 3.1",
+	"statusConfig": [
+		{
+			"id": "backlog",
+			"label": "Backlog",
+			"color": "#8b95a5",
+			"category": "open"
+		},
+		{
+			"id": "ready",
+			"label": "Ready",
+			"color": "#e07bb5",
+			"category": "open"
+		},
+		{
+			"id": "in-progress",
+			"label": "In Development",
+			"category": "active"
+		},
+		{
+			"id": "code-review",
+			"label": "Code Review",
+			"color": "#a97ef0",
+			"category": "waiting"
+		},
+		{
+			"id": "testing",
+			"label": "Testing",
+			"color": "#2fc0b6",
+			"category": "active"
+		},
+		{
+			"id": "awaiting-release",
+			"label": "Awaiting Release",
+			"color": "#d9c541",
+			"category": "waiting"
+		},
+		{
+			"id": "completed",
+			"label": "Released",
+			"category": "done"
+		},
+		{
+			"id": "blocked",
+			"label": "Blocked",
+			"category": "waiting"
+		}
+	],
+	"typeConfig": [
+		{
+			"id": "release",
+			"label": "Release"
+		},
+		{
+			"id": "epic",
+			"label": "Epic"
+		},
+		{
+			"id": "feature",
+			"label": "Feature"
+		}
+	],
+	"nodes": [
+		{
+			"id": "storefront-3-1",
+			"title": "Storefront 3.1",
+			"status": "in-progress",
+			"type": "release",
+			"notes": "One release, eight statuses: the team's own delivery flow from backlog to released.",
+			"children": [
+				{
+					"id": "checkout",
+					"title": "Checkout",
+					"status": "in-progress",
+					"type": "epic",
+					"children": [
+						{
+							"id": "saved-cards",
+							"title": "Saved payment methods",
+							"status": "completed",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 412
+							},
+							"plugin": {
+								"id": "github-actions"
+							}
+						},
+						{
+							"id": "express-checkout",
+							"title": "Express checkout button",
+							"status": "code-review",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 431
+							},
+							"plugin": {
+								"id": "claude-code"
+							}
+						},
+						{
+							"id": "address-autocomplete",
+							"title": "Address autocomplete",
+							"status": "in-progress",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"branch": "feat/address-autocomplete"
+							},
+							"plugin": {
+								"id": "claude-code"
+							}
+						},
+						{
+							"id": "gift-cards",
+							"title": "Gift card redemption",
+							"status": "blocked",
+							"type": "feature",
+							"notes": "Waiting on the payment provider's sandbox keys."
+						}
+					]
+				},
+				{
+					"id": "search",
+					"title": "Search",
+					"status": "testing",
+					"type": "epic",
+					"children": [
+						{
+							"id": "typo-tolerance",
+							"title": "Typo-tolerant search",
+							"status": "awaiting-release",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 425
+							},
+							"plugin": {
+								"id": "github-actions"
+							}
+						},
+						{
+							"id": "availability-filter",
+							"title": "Filter by availability",
+							"status": "testing",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 429
+							},
+							"plugin": {
+								"id": "claude-code"
+							}
+						},
+						{
+							"id": "search-analytics",
+							"title": "Search analytics dashboard",
+							"status": "ready",
+							"type": "feature"
+						},
+						{
+							"id": "voice-search",
+							"title": "Voice search",
+							"status": "backlog",
+							"type": "feature"
+						}
+					]
+				},
+				{
+					"id": "accounts",
+					"title": "Accounts",
+					"status": "in-progress",
+					"type": "epic",
+					"children": [
+						{
+							"id": "two-factor",
+							"title": "Two-factor sign-in",
+							"status": "completed",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 398
+							},
+							"plugin": {
+								"id": "github-actions"
+							}
+						},
+						{
+							"id": "order-export",
+							"title": "Order history export",
+							"status": "code-review",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"pr": 433
+							},
+							"plugin": {
+								"id": "claude-code"
+							}
+						},
+						{
+							"id": "account-deletion",
+							"title": "Account deletion flow",
+							"status": "in-progress",
+							"type": "feature",
+							"git": {
+								"repo": "example-org/storefront",
+								"branch": "feat/account-deletion"
+							},
+							"plugin": {
+								"id": "claude-code"
+							}
+						},
+						{
+							"id": "guest-upgrade",
+							"title": "Guest to account upgrade",
+							"status": "backlog",
+							"type": "feature"
+						}
+					]
+				}
+			]
+		}
+	]
+}
