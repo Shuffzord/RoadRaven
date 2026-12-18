@@ -195,6 +195,28 @@ describe("demo player", () => {
 		await expect(run.finished).resolves.toBe(false);
 	});
 
+	it("performs nothing when stopped in the same task, even for a wait of 0", async () => {
+		vi.useFakeTimers();
+		const apply = vi.fn(async () => undefined);
+		const onSay = vi.fn();
+		const run = playDemo(
+			[
+				{
+					wait: 0,
+					say: { tag: "Act", text: "first" },
+					call: { tool: "a", args: {} },
+				},
+			],
+			{ ...quiet, apply, onSay },
+		);
+		run.stop();
+
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(onSay).not.toHaveBeenCalled();
+		expect(apply).not.toHaveBeenCalled();
+		await expect(run.finished).resolves.toBe(false);
+	});
+
 	it("holds while the rate is 0 and follows a new rate", async () => {
 		vi.useFakeTimers();
 		let rate = 0;

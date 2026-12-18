@@ -66,6 +66,8 @@ export function playDemo(
 	const finished = (async () => {
 		for (const step of steps) {
 			if (!(await wait(step.wait))) return false;
+			// A wait of 0 returns before a stop() in the same task is seen.
+			if (stopped) return false;
 			await perform(step, deps);
 		}
 		return true;

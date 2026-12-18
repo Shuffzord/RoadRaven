@@ -7,7 +7,7 @@ export default defineConfig({
 	testMatch: "record.spec.ts",
 	workers: 1,
 	retries: 0,
-	// The run is about 40 s; the GIF encode follows it.
+	// The run is about a minute; the GIF encode follows it.
 	timeout: 180_000,
 	reporter: "list",
 	outputDir: resolve(__dirname, "../../test-results/demo"),
