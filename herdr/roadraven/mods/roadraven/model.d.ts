@@ -68,7 +68,7 @@ export type AgentLike = {
 	program?: { name?: string };
 };
 export type TerminalLike = { address: string; labels?: Record<string, string> };
-export type PaneLike = { pane: string; terminal: string | null; branch: string | null };
+export type PaneLike = { pane: string; terminal: string | null; branch: string | null; cwd?: string | null };
 export type Tie = { address: string; itemId: string | null; via: "label" | "branch" | null };
 export type Update = { nodeId: string; status?: string; metadata?: Record<string, unknown> };
 export type SendPlan = { updates: Update[]; items: Item[]; skipped: Item[]; ids: Record<Decision, string> };
@@ -109,6 +109,7 @@ export type Row = RowBase &
 export const STATUS_CATEGORIES: readonly Category[];
 export const AMBER: Palette;
 export const NODE_LABEL: string;
+export const FILE_LABEL: string;
 export const ROW: Record<string, number>;
 export const CHOICE: Record<Decision, { label: string; ink: keyof Palette; category: Category; word: string; placeholder: string }>;
 export function categoryOf(statuses: readonly StatusEntry[], id: string): Category;
@@ -148,7 +149,15 @@ export function goneToast(n: Item): string;
 export function nextPlan(items: Item[], id: string): { updates: Update[] };
 export function runTabName(n: Item): string;
 export function folderOf(filePath: unknown): string | null;
-export function tieAgents(agents: AgentLike[], items: Item[], terminals: TerminalLike[], panes: PaneLike[]): Tie[];
+export function tieAgents(agents: AgentLike[], items: Item[], terminals: TerminalLike[], panes: PaneLike[], filePath?: string | null): Tie[];
+export function mayTell(agent: AgentLike | undefined): boolean;
+export function newTerminalOfTab(o: {
+	before: Set<string>;
+	terminals: TerminalLike[];
+	panes: { pane: string; terminal: string | null; tab: string }[];
+	spaces: { tabs: { id: string; name: string }[] }[];
+	tabName: string;
+}): string | null;
 export function agentName(a: Partial<AgentLike> | undefined): string;
 export function agentLine(a: Partial<AgentLike>, now: number): { label: string; meta: string; doing: string };
 export function sendTarget(o: { decided: string[]; items: Item[]; ties: Tie[]; agents: AgentLike[]; chosen: string | null }): Target | null;
@@ -159,6 +168,7 @@ export function buildView(o: {
 	agents: AgentLike[];
 	terminals: TerminalLike[];
 	panes: PaneLike[];
+	filePath?: string | null;
 }): View;
 export function panelRows(view: View, ui: Ui): Row[];
 export function retryDelay(failures: number): number;

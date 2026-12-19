@@ -14,9 +14,12 @@ import {
 	dataDirPath,
 	decisionLine,
 	defaultStatusFor,
+	FILE_LABEL,
 	flatten,
 	framed,
 	isMonospaceTheme,
+	mayTell,
+	newTerminalOfTab,
 	nextPlan,
 	nodeState,
 	PANEL_NODE,
@@ -26,6 +29,7 @@ import {
 	progressLabel,
 	q,
 	type RawNode,
+	ROW,
 	retryDelay,
 	reviewedText,
 	roleOf,
@@ -411,10 +415,16 @@ describe("herdr roadraven mod: an agent is tied to an item only when it is certa
 		pane: `p${n}0`,
 		status: "working",
 	});
-	const pane = (n: number, branch: string | null) => ({
+	const FILE = "C:/Work/Road/v.json";
+	const pane = (
+		n: number,
+		branch: string | null,
+		cwd: string | null = "C:/Work/Road/sub",
+	) => ({
 		pane: `p${n}0`,
 		terminal: `t${n}0`,
 		branch,
+		cwd,
 	});
 	const label = (n: number, id: string) => ({
 		address: `t${n}0`,
@@ -423,7 +433,7 @@ describe("herdr roadraven mod: an agent is tied to an item only when it is certa
 	const tie = (
 		terminals: ReturnType<typeof label>[],
 		panes: ReturnType<typeof pane>[],
-	) => tieAgents([agent(1)], items, terminals, panes)[0];
+	) => tieAgents([agent(1)], items, terminals, panes, FILE)[0];
 
 	it("takes the terminal label first, over the branch", () => {
 		expect(tie([label(1, "t3")], [pane(1, "feat/a")])).toEqual({
@@ -566,6 +576,159 @@ describe("herdr roadraven mod: the rows the panel draws, in the pane's order", (
 		expect(retryDelay(1)).toBe(5000);
 		expect(retryDelay(2)).toBe(30000);
 		expect(retryDelay(9)).toBe(30000);
+	});
+});
+
+describe("herdr roadraven mod: the notes row opens only when there is more to show", () => {
+	const rowFor = (notes: string, open: boolean) => {
+		const view = buildView({
+			roadmap: {
+				title: "Doc",
+				nodes: [
+					node("r", "in-progress", {
+						children: [node("u", "in-progress", { type: "uat", notes })],
+					}),
+				],
+			},
+			statusConfig: [],
+			agents: [],
+			terminals: [],
+			panes: [],
+		});
+		const ui = {
+			decided: {},
+			notesOpen: { u: open },
+			backlogOpen: false,
+			confirmId: "",
+			starting: {},
+		};
+		return panelRows(view, ui).find((r) => r.kind === "notes");
+	};
+
+	it("is one line, not open, when the notes became short, whatever notesOpen says", () => {
+		expect(rowFor("Short.", true)).toMatchObject({ open: false, h: ROW.line });
+	});
+
+	it("is open and tall when the notes have more to show and notesOpen is set", () => {
+		expect(rowFor("One.\nTwo.", true)).toMatchObject({
+			open: true,
+			h: ROW.notesOpen,
+		});
+		expect(rowFor("One.\nTwo.", false)).toMatchObject({
+			open: false,
+			h: ROW.line,
+		});
+	});
+});
+
+describe("herdr roadraven mod: an agent that is asking something is not told", () => {
+	it("may be told in every state but blocked", () => {
+		expect(mayTell({ address: "t1", status: "blocked" })).toBe(false);
+		for (const status of ["idle", "working", "done", "unknown"]) {
+			expect(mayTell({ address: "t1", status })).toBe(true);
+		}
+	});
+});
+
+describe("herdr roadraven mod: Run labels the new terminal of the tab it asked for", () => {
+	const spaces = [
+		{
+			tabs: [
+				{ id: "s-1", name: "work" },
+				{ id: "s-2", name: "rr-build-it" },
+			],
+		},
+	];
+	const panes = [
+		{ pane: "p1", terminal: "t1", tab: "s-1" },
+		{ pane: "p2", terminal: "t2", tab: "s-2" },
+		{ pane: "p3", terminal: "t3", tab: "s-1" },
+	];
+	const terminals = [{ address: "t1" }, { address: "t2" }, { address: "t3" }];
+	const pick = (before: string[]) =>
+		newTerminalOfTab({
+			before: new Set(before),
+			terminals,
+			panes,
+			spaces,
+			tabName: "rr-build-it",
+		});
+
+	it("chooses the new terminal in the asked tab", () => {
+		expect(pick(["t1"])).toBe("t2");
+	});
+
+	it("never chooses a new terminal in another tab", () => {
+		expect(pick(["t1", "t2"])).toBeNull();
+	});
+
+	it("gives null when no terminal is new", () => {
+		expect(pick(["t1", "t2", "t3"])).toBeNull();
+	});
+});
+
+describe("herdr roadraven mod: an agent of another roadmap or another repo is not tied", () => {
+	const FILE = "C:/Work/Road/v.json";
+	const items = flatten(
+		[
+			node("phase-1", "in-progress"),
+			node("m", "in-progress", { git: { branch: "main" } }),
+		],
+		[],
+	);
+	const agent = { address: "t10", pane: "p10", status: "working" };
+	const pane = (cwd: string | null) => ({
+		pane: "p10",
+		terminal: "t10",
+		branch: "main",
+		cwd,
+	});
+	const term = (labels: Record<string, string>) => [{ address: "t10", labels }];
+	const tie = (
+		terminals: { address: string; labels?: Record<string, string> }[],
+		cwd: string | null,
+		filePath: string | null = FILE,
+	) => tieAgents([agent], items, terminals, [pane(cwd)], filePath)[0];
+
+	it("ties no label that another roadmap's file stamped, and falls back to no branch", () => {
+		const t = term({
+			"roadraven.node": "phase-1",
+			[FILE_LABEL]: "C:/Other/v.json",
+		});
+		expect(tie(t, "C:/Work/Road")).toEqual({
+			address: "t10",
+			itemId: null,
+			via: null,
+		});
+	});
+
+	it("ties a label that this roadmap's file stamped, compared without case or backslashes", () => {
+		const t = term({
+			"roadraven.node": "phase-1",
+			[FILE_LABEL]: "c:\\work\\road\\V.JSON",
+		});
+		expect(tie(t, null)?.itemId).toBe("phase-1");
+	});
+
+	it("ties a label with no file stamp as before", () => {
+		expect(tie(term({ "roadraven.node": "phase-1" }), null)?.itemId).toBe(
+			"phase-1",
+		);
+	});
+
+	it("ties a branch when the pane's cwd is the roadmap's folder or inside it", () => {
+		expect(tie([], "C:/Work/Road")?.itemId).toBe("m");
+		expect(tie([], "c:\\work\\ROAD\\sub\\deeper")?.itemId).toBe("m");
+	});
+
+	it("gives no branch tie for a cwd in another repo, a sibling folder with the same prefix, or none", () => {
+		expect(tie([], "C:/Work/Other")?.itemId).toBeNull();
+		expect(tie([], "C:/Work/Road2")?.itemId).toBeNull();
+		expect(tie([], null)?.itemId).toBeNull();
+	});
+
+	it("gives no branch tie for an untitled roadmap", () => {
+		expect(tie([], "C:/Work/Road", null)?.itemId).toBeNull();
 	});
 });
 

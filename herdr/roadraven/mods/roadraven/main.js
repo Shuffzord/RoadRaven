@@ -5,7 +5,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, ScrollHandle } from "gpui-base";
 import { WebSocket } from "websocket";
-import { agents, terminals, panes, run, props, home, appHome, exec, readTextFile, checking, window, settings, nextCommand, hc, notify, fonts, knownAgents, layout, theme } from "herdr";
+import { agents, terminals, panes, spaces, run, props, home, appHome, exec, readTextFile, checking, window, settings, nextCommand, hc, notify, fonts, knownAgents, layout, theme } from "herdr";
 import * as M from "./model.js";
 import { drawRow, full, header, toggle } from "./draw.js";
 
@@ -283,8 +283,17 @@ export default class RoadRavenPanel extends View {
     const { [id]: was, ...rest } = this.ui.decided;
     this.ui.decided = was === d ? rest : { ...rest, [id]: d };
     const k = `${id}:${d}`;
-    if (was !== d && !this.inputs.has(k)) this.inputs.set(k, this.field(`why-${id}`, M.CHOICE[d].placeholder, this.itemText[id] ?? "", (v) => { this.itemText[id] = v; }));
+    if (was !== d) {
+      const field = this.inputs.get(k);
+      if (!field) this.inputs.set(k, this.field(`why-${id}`, M.CHOICE[d].placeholder, this.noteOf(id), (v) => { this.itemText[id] = v; }));
+      else if (field.value() !== this.noteOf(id)) field.set_value(this.noteOf(id));
+    }
     cx.notify();
+  }
+
+  // An item's note: the one text both decisions' fields show and Send writes.
+  noteOf(id) {
+    return this.itemText[id] ?? "";
   }
 
   itemInput(id, d) {
@@ -340,9 +349,12 @@ export default class RoadRavenPanel extends View {
     const marked = this.view.sections.uat.filter((n) => chosen[n.id]);
     if (!marked.length) return toast("RoadRaven · mark Pass or Fail on at least one UAT item first");
     const target = this.sendTarget();
+    if (target && !M.mayTell(this.view.agents.get(target.address))) {
+      return toast(`RoadRaven · ${this.agentLabel(target.address)} is asking something in its terminal. Answer it there first, then Send again.`, "warning");
+    }
     const plan = await this.batch(cx, (items, statuses) => M.sendPlan(marked, chosen, items, statuses));
     if (!plan.items.length) return toast(`RoadRaven · nothing sent${M.skippedToast(plan)}`);
-    const why = Object.fromEntries(plan.items.map((n) => [n.id, this.itemText[n.id]?.trim() || undefined]));
+    const why = Object.fromEntries(plan.items.map((n) => [n.id, this.noteOf(n.id).trim() || undefined]));
     this.drop([...plan.skipped.map((n) => n.id), ...plan.items.filter((n) => !why[n.id]).map((n) => n.id)]);
     const lines = [...plan.items.map((n) => M.decisionLine(n, chosen[n.id] ?? "pass", why[n.id])), ...plan.skipped.map(M.skippedLine)];
     const userNote = this.batchInput.value().trim();
@@ -365,8 +377,8 @@ export default class RoadRavenPanel extends View {
     this.ui.decided = {};
     this.itemText = {};
     this.inputs.clear();
-    this.batchInput.set_value("");
-    if (target && !told) toast(`RoadRaven · statuses written, but ${this.agentLabel(target.address)} could not be told`, "warning");
+    if (!target || told) this.batchInput.set_value("");
+    if (target && !told) toast(`RoadRaven · statuses written, but ${this.agentLabel(target.address)} could not be told; your note is still in the field`, "warning");
     toast(`RoadRaven · UAT ${target ? "sent" : "saved"}: ${plan.items.length} item(s)${M.skippedToast(plan)}`, "success");
   }
 
@@ -421,14 +433,15 @@ export default class RoadRavenPanel extends View {
     const before = new Set(terminals().map((t) => t.address));
     const folder = M.folderOf(this.filePath);
     run("tab.new", { name: M.runTabName(n), argv: who.argv, task: M.brief(n), ...(folder ? { folder } : {}), focus: false });
-    // Herdr names no terminal back: the new one is the one that wasn't there before.
+    // Herdr names no terminal back: the new one, in the tab just asked for, is the one.
     let address = null;
     for (let i = 0; i < 40 && !address; i++) {
       await sleep(cx, 250);
-      address = terminals().find((t) => !before.has(t.address))?.address ?? null;
+      address = M.newTerminalOfTab({ before, terminals: terminals(), panes: panes(), spaces: spaces(), tabName: M.runTabName(n) });
     }
     if (!address) throw new Error("its terminal did not appear");
-    const r = await hc(["label", address, `${M.NODE_LABEL}=${n.id}`]);
+    const file = this.filePath ? [`${M.FILE_LABEL}=${this.filePath.replace(/\\/g, "/")}`] : [];
+    const r = await hc(["label", address, `${M.NODE_LABEL}=${n.id}`, ...file]);
     if (r.code !== 0) throw new Error(`could not label ${address}: ${r.stderr.trim()}`);
     toast(`RoadRaven · agent started on ${n.title}`, "success");
   }
@@ -507,12 +520,12 @@ export default class RoadRavenPanel extends View {
     const sig = [
       this.key,
       ag.map((a) => `${a.address}:${a.status}:${a.pane}:${a.title}:${a.focused}`).join(","),
-      pn.map((p) => `${p.pane}:${p.branch ?? ""}`).join(","),
-      tm.map((t) => `${t.address}:${t.labels?.[M.NODE_LABEL] ?? ""}`).join(","),
+      pn.map((p) => `${p.pane}:${p.branch ?? ""}:${p.cwd ?? ""}`).join(","),
+      tm.map((t) => `${t.address}:${t.labels?.[M.NODE_LABEL] ?? ""}:${t.labels?.[M.FILE_LABEL] ?? ""}`).join(","),
     ].join("|");
     if (sig !== this.sig || !this.view) {
       this.sig = sig;
-      this.view = M.buildView({ roadmap: this.roadmap, statusConfig: this.statusConfig, agents: ag, terminals: tm, panes: pn });
+      this.view = M.buildView({ roadmap: this.roadmap, statusConfig: this.statusConfig, agents: ag, terminals: tm, panes: pn, filePath: this.filePath });
     }
     return this.view;
   }

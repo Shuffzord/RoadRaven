@@ -16,7 +16,7 @@ Herdr's own window with a RoadRaven button in the tab row, left of the tabs, and
 
 - The open roadmap's title and a count line, in the colours of the theme RoadRaven uses.
 - ACTIVE WORK with a progress bar and the agent on each item, AGENTS WITHOUT A NODE, WAITING FOR YOU, and a folded BACKLOG.
-- The checks ready for you with Pass and Fail buttons; Send writes the decisions into the roadmap and types one message into an agent's terminal.
+- The checks ready for you with Pass and Fail buttons; Send writes the decisions into the roadmap and types one message into an agent's terminal. When that agent is asking something, Send does nothing and warns; if the agent could not be told, the orchestrator note stays in its field.
 - Run on a backlog item (after you confirm) starts an agent in a new tab; Next flags an item; "Show in app" selects it in RoadRaven.
 - With RoadRaven closed: "RoadRaven · RoadRaven isn't running. Start the app and the pane reconnects on its own."
 
@@ -34,7 +34,7 @@ Its full brief, with every state and behaviour, is the `RECIPE.md` of the mod en
 - What the mod does outside its own folder (tell the person before adding):
   - One WebSocket to RoadRaven's Event API on this computer, `ws://127.0.0.1:<port>`, and nothing else on the network. It reads the roadmap, and writes only when Send, Save or Next is pressed.
   - It reads `event-api.json`, `settings.json` and `themes/<id>.json` in RoadRaven's data folder (`~/AppData/Local/RoadRaven` on Windows, `~/Library/Application Support/RoadRaven` on macOS, `$XDG_CONFIG_HOME/RoadRaven` or `~/.config/RoadRaven` on Linux).
-  - On Linux it runs `sh` once, to find that folder.
+  - On Linux it runs `sh` at every read of that folder, every 5 seconds while the panel shows, to find it.
   - On Send it types one message into an agent's terminal; on Run it starts an agent in a new tab.
 
 **Watch out:**

@@ -318,10 +318,17 @@ export const folderOf = (filePath) => {
 // --- Herdr's agents -----------------------------------------------------------------------------
 
 export const NODE_LABEL = "roadraven.node";
+// The roadmap file a started agent's item is in, stamped beside NODE_LABEL.
+export const FILE_LABEL = "roadraven.file";
 
-// Which item each agent is on. The terminal label roadraven.node=<id> first; else the branch of
-// the agent's pane when exactly one open (not done) item carries it. Never a guess.
-export function tieAgents(agents, items, terminals, panes) {
+const samePath = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+// Whether a path is the folder or inside it, by whole folder names.
+const isInside = (path, folder) => samePath(path) === samePath(folder) || samePath(path).startsWith(`${samePath(folder)}/`);
+
+// Which item each agent is on. The terminal label roadraven.node=<id> first (unless roadraven.file
+// names another roadmap); else the branch of the agent's pane when exactly one open (not done) item
+// carries it and the pane sits in the roadmap file's folder. Never a guess.
+export function tieAgents(agents, items, terminals, panes, filePath) {
   const byId = new Map(items.map((n) => [n.id, n]));
   const onBranch = new Map();
   for (const n of items) {
@@ -329,13 +336,21 @@ export function tieAgents(agents, items, terminals, panes) {
     onBranch.set(n.branch, onBranch.has(n.branch) ? null : n.id);
   }
   const labelOf = new Map(terminals.map((t) => [t.address, t.labels?.[NODE_LABEL]]));
+  const fileOf = new Map(terminals.map((t) => [t.address, t.labels?.[FILE_LABEL]]));
   const branchOf = new Map(panes.map((p) => [p.pane, p.branch]));
+  const cwdOf = new Map(panes.map((p) => [p.pane, p.cwd]));
+  const folder = folderOf(filePath);
   return agents.map((a) => {
     const label = labelOf.get(a.address);
     if (typeof label === "string" && label) {
-      return { address: a.address, itemId: byId.has(label) ? label : null, via: byId.has(label) ? "label" : null };
+      const stamp = fileOf.get(a.address);
+      const ours = !(typeof stamp === "string" && stamp) || (Boolean(filePath) && samePath(stamp) === samePath(filePath));
+      const id = ours && byId.has(label) ? label : null;
+      return { address: a.address, itemId: id, via: id ? "label" : null };
     }
-    const id = onBranch.get(branchOf.get(a.pane) ?? "") ?? null;
+    const cwd = cwdOf.get(a.pane);
+    const here = Boolean(folder) && typeof cwd === "string" && Boolean(cwd) && isInside(cwd, folder);
+    const id = here ? (onBranch.get(branchOf.get(a.pane) ?? "") ?? null) : null;
     return { address: a.address, itemId: id, via: id ? "branch" : null };
   });
 }
@@ -391,6 +406,17 @@ export function sendTarget({ decided, items, ties, agents, chosen }) {
   return pick(agents[0].address, "first");
 }
 
+// Whether an agent may be told now: not while it waits on an answer in its own terminal
+// (hc send refuses a blocked program, and the mod never forces it).
+export const mayTell = (agent) => agent?.status !== "blocked";
+
+// The terminal Run made: new since `before`, in a pane of a tab called tabName; null while none shows.
+export function newTerminalOfTab({ before, terminals, panes, spaces, tabName }) {
+  const tabs = new Set(spaces.flatMap((s) => s.tabs).filter((t) => t.name === tabName).map((t) => t.id));
+  const known = new Set(terminals.map((t) => t.address));
+  return panes.find((p) => tabs.has(p.tab) && p.terminal && known.has(p.terminal) && !before.has(p.terminal))?.terminal ?? null;
+}
+
 // Which agent Run starts: the `agent` prop (an argv array), else the first installed one Herdr knows.
 export function runAgent(agentProp, known) {
   if (Array.isArray(agentProp) && agentProp.length && agentProp.every((x) => typeof x === "string")) {
@@ -403,10 +429,10 @@ export function runAgent(agentProp, known) {
 // --- what is drawn --------------------------------------------------------------------------------
 
 // Everything the panel draws, from the roadmap and Herdr's live lists.
-export function buildView({ roadmap, statusConfig, agents, terminals, panes }) {
+export function buildView({ roadmap, statusConfig, agents, terminals, panes, filePath }) {
   const statuses = statusConfig ?? [];
   const items = flatten(roadmap.nodes, statuses);
-  const ties = tieAgents(agents, items, terminals, panes);
+  const ties = tieAgents(agents, items, terminals, panes, filePath);
   const onItem = new Map();
   for (const t of ties) if (t.itemId) onItem.set(t.itemId, [...(onItem.get(t.itemId) ?? []), t.address]);
   return {
@@ -465,7 +491,10 @@ export function panelRows(view, ui) {
     const choice = ui.decided[n.id];
     add("uat", `i:${n.id}`, ROW.title, { item: n, choice });
     agentRows(n);
-    if (n.notes) add("notes", `n:${n.id}`, ui.notesOpen[n.id] ? ROW.notesOpen : ROW.line, { item: n, open: Boolean(ui.notesOpen[n.id]) });
+    if (n.notes) {
+      const open = hasMoreNotes(n.notes) && Boolean(ui.notesOpen[n.id]);
+      add("notes", `n:${n.id}`, open ? ROW.notesOpen : ROW.line, { item: n, open });
+    }
     add("choices", `c:${n.id}`, ROW.choices, { item: n, choice });
     if (choice) add("itemNote", `in:${n.id}`, ROW.field, { item: n, choice });
   }
