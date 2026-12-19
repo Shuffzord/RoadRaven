@@ -510,3 +510,42 @@ export function panelRows(view, ui) {
 
 // After a failed try: again in 5 s, then every 30 s.
 export const retryDelay = (failures) => (failures <= 1 ? 5000 : 30000);
+
+// --- where the panel sits: two copies in the layout, told apart by their role prop -----------------
+
+// The ids of the two layout nodes, and the nodes as RECIPE.md gives them to an installing agent.
+export const PANEL_NODE_ID = "roadraven";
+export const TOGGLE_NODE_ID = "roadraven-toggle";
+export const PANEL_NODE = {
+  id: PANEL_NODE_ID,
+  type: "block",
+  content: { mod: "roadraven", props: { role: "panel" } },
+  size: { px: 360 },
+  min: 280,
+  max: 900,
+};
+export const TOGGLE_NODE = {
+  id: TOGGLE_NODE_ID,
+  type: "block",
+  content: { mod: "roadraven", props: { role: "toggle" } },
+  size: { px: 118 },
+};
+
+// "toggle" is the button in the tab row, "panel" the docked panel with its close mark; anything
+// else (a pane, a tab, an overlay) is the panel as it always was.
+export function roleOf(props) {
+  const role = props?.role;
+  return role === "toggle" || role === "panel" ? role : null;
+}
+
+// Whether a layout node is "shown", "hidden" (itself or through an ancestor) or "absent".
+export function nodeState(node, id, above = false) {
+  if (!node || typeof node !== "object") return "absent";
+  const hidden = above || node.hidden === true;
+  if (node.id === id) return hidden ? "hidden" : "shown";
+  for (const child of Array.isArray(node.children) ? node.children : []) {
+    const state = nodeState(child, id, hidden);
+    if (state !== "absent") return state;
+  }
+  return "absent";
+}

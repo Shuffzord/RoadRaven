@@ -162,3 +162,23 @@ export function buildView(o: {
 }): View;
 export function panelRows(view: View, ui: Ui): Row[];
 export function retryDelay(failures: number): number;
+
+export type Role = "toggle" | "panel";
+export const PANEL_NODE_ID: "roadraven";
+export const TOGGLE_NODE_ID: "roadraven-toggle";
+export const PANEL_NODE: {
+	id: "roadraven";
+	type: "block";
+	content: { mod: "roadraven"; props: { role: "panel" } };
+	size: { px: number };
+	min: number;
+	max: number;
+};
+export const TOGGLE_NODE: {
+	id: "roadraven-toggle";
+	type: "block";
+	content: { mod: "roadraven"; props: { role: "toggle" } };
+	size: { px: number };
+};
+export function roleOf(props: unknown): Role | null;
+export function nodeState(node: unknown, id: string): "shown" | "hidden" | "absent";

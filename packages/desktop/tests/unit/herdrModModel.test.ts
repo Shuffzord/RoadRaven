@@ -18,6 +18,9 @@ import {
 	framed,
 	isMonospaceTheme,
 	nextPlan,
+	nodeState,
+	PANEL_NODE,
+	PANEL_NODE_ID,
 	panelRows,
 	pickFont,
 	progressLabel,
@@ -25,12 +28,15 @@ import {
 	type RawNode,
 	retryDelay,
 	reviewedText,
+	roleOf,
 	runAgent,
 	STATUS_CATEGORIES,
 	sections,
 	sendPlan,
 	sendTarget,
 	skippedLine,
+	TOGGLE_NODE,
+	TOGGLE_NODE_ID,
 	themeIdOf,
 	themePaths,
 	tieAgents,
@@ -560,5 +566,91 @@ describe("herdr roadraven mod: the rows the panel draws, in the pane's order", (
 		expect(retryDelay(1)).toBe(5000);
 		expect(retryDelay(2)).toBe(30000);
 		expect(retryDelay(9)).toBe(30000);
+	});
+});
+
+// The docked panel and its button are two copies of the mod in the layout, told apart by a
+// role prop; the recipe tells an installing agent to add exactly these two nodes.
+describe("herdr roadraven mod: the button, the docked panel and their layout nodes", () => {
+	it("reads a copy's role from its own props", () => {
+		expect(roleOf({ role: "toggle" })).toBe("toggle");
+		expect(roleOf({ role: "panel", dataDir: "/tmp/rr" })).toBe("panel");
+		expect(roleOf(undefined)).toBeNull();
+		expect(roleOf(null)).toBeNull();
+		expect(roleOf({})).toBeNull();
+		expect(roleOf({ role: "sidebar" })).toBeNull();
+		expect(roleOf({ role: 1 })).toBeNull();
+	});
+
+	it("tells a shown node from a hidden one, one under a hidden ancestor, and an absent one", () => {
+		const tree = {
+			id: "root",
+			type: "row",
+			children: [
+				{
+					id: "sheet",
+					type: "row",
+					children: [
+						{ id: "main", type: "block" },
+						{ id: "roadraven", type: "block" },
+					],
+				},
+				{ id: "gone", type: "block", hidden: true },
+				{
+					id: "folded",
+					type: "column",
+					hidden: true,
+					children: [{ id: "inside", type: "block" }],
+				},
+				{ id: "back", type: "block", hidden: false },
+			],
+		};
+		expect(nodeState(tree, "roadraven")).toBe("shown");
+		expect(nodeState(tree, "back")).toBe("shown");
+		expect(nodeState(tree, "gone")).toBe("hidden");
+		expect(nodeState(tree, "inside")).toBe("hidden");
+		expect(nodeState(tree, "nowhere")).toBe("absent");
+		expect(nodeState(null, "roadraven")).toBe("absent");
+		expect(nodeState(undefined, "roadraven")).toBe("absent");
+	});
+
+	it("names the two layout nodes the recipe adds", () => {
+		expect(PANEL_NODE_ID).toBe("roadraven");
+		expect(TOGGLE_NODE_ID).toBe("roadraven-toggle");
+		expect(PANEL_NODE).toEqual({
+			id: "roadraven",
+			type: "block",
+			content: { mod: "roadraven", props: { role: "panel" } },
+			size: { px: 360 },
+			min: 280,
+			max: 900,
+		});
+		expect(TOGGLE_NODE).toEqual({
+			id: "roadraven-toggle",
+			type: "block",
+			content: { mod: "roadraven", props: { role: "toggle" } },
+			size: { px: 118 },
+		});
+		expect(roleOf(PANEL_NODE.content.props)).toBe("panel");
+		expect(roleOf(TOGGLE_NODE.content.props)).toBe("toggle");
+	});
+
+	it("leaves the placing to the layout: mod.json says place none", () => {
+		const modJson = JSON.parse(readFileSync(join(MOD, "mod.json"), "utf8"));
+		expect(modJson.place).toBe("none");
+	});
+
+	it("puts exactly those two nodes into the recipe's JSON blocks", () => {
+		const recipe = readFileSync(
+			join(ROOT, "herdr/roadraven-mod/RECIPE.md"),
+			"utf8",
+		);
+		const blocks = [...recipe.matchAll(/```json\n([\s\S]*?)```/g)]
+			.map((m) => m[1] ?? "")
+			.filter((b) => /"mod":\s*"roadraven"/.test(b))
+			.map((b) => JSON.parse(b));
+		expect(blocks).toContainEqual(PANEL_NODE);
+		expect(blocks).toContainEqual(TOGGLE_NODE);
+		for (const b of blocks) expect([PANEL_NODE, TOGGLE_NODE]).toContainEqual(b);
 	});
 });

@@ -5,9 +5,9 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, ScrollHandle } from "gpui-base";
 import { WebSocket } from "websocket";
-import { agents, terminals, panes, run, props, home, appHome, exec, readTextFile, checking, window, settings, nextCommand, hc, notify, fonts, knownAgents } from "herdr";
+import { agents, terminals, panes, run, props, home, appHome, exec, readTextFile, checking, window, settings, nextCommand, hc, notify, fonts, knownAgents, layout, theme } from "herdr";
 import * as M from "./model.js";
-import { drawRow, full, header } from "./draw.js";
+import { drawRow, full, header, toggle } from "./draw.js";
 
 const POLL_MS = 5000;
 const REPLY_MS = 10000;
@@ -50,7 +50,11 @@ export default class RoadRavenPanel extends View {
     this.ui = { decided: {}, notesOpen: {}, backlogOpen: false, confirmId: "", starting: {}, sending: false, lastSent: null, chosen: null };
     this.itemText = {};
     this.inputs = new Map();
+    // Each copy's own props (init's first argument is undefined in Herdr 0.1.21).
+    this.role = M.roleOf(props());
     if (checking()) return;
+    // The button in the tab row only draws: no socket, no polling, no file read.
+    if (this.role === "toggle") return;
     this.scroll = ScrollHandle.new();
     this.batchInput = this.field("uat-note", "Note for the orchestrator (optional)", "", () => null);
     cx.spawn(async (cx) => this.run(cx));
@@ -199,8 +203,9 @@ export default class RoadRavenPanel extends View {
   async run(cx) {
     while (!this.closed) {
       let wait = POLL_MS;
-      // Not a single request while the window is hidden.
-      if (window()?.visible !== false) {
+      // Not a single request while the window or the docked panel is hidden; render wakes the loop.
+      this.paused = window()?.visible === false || this.panelHidden();
+      if (!this.paused) {
         const themed = await this.syncTheme().catch(() => false);
         try {
           const fresh = await this.poll(cx);
@@ -231,6 +236,17 @@ export default class RoadRavenPanel extends View {
     if (next === this.state) return;
     this.state = next;
     cx.notify();
+  }
+
+  // The docked panel's layout node is hidden (Herdr keeps a hidden copy running).
+  panelHidden() {
+    return this.role === "panel" && M.nodeState(layout(), M.PANEL_NODE_ID) === "hidden";
+  }
+
+  // The button and the close mark act on the panel's layout node; a layout without one gets a notice.
+  layoutPanel(command) {
+    if (M.nodeState(layout(), M.PANEL_NODE_ID) === "absent") return toast(`RoadRaven · this layout has no RoadRaven panel (a block with the id "${M.PANEL_NODE_ID}")`, "warning");
+    run(command, { id: M.PANEL_NODE_ID });
   }
 
   // Poll now instead of at the next tick.
@@ -515,6 +531,8 @@ export default class RoadRavenPanel extends View {
   }
 
   render(_cx) {
+    if (this.role === "toggle") return toggle(this, theme(), M.nodeState(layout(), M.PANEL_NODE_ID) === "shown");
+    if (this.paused) this.refresh();
     if (!this.roadmap) {
       const kind = this.state === "offline" ? "offline" : this.state === "noFile" ? "noFile" : this.state === "connecting" ? "connecting" : "other";
       return this.root().child(full(this, CONN[kind], kind === "other" ? (this.detail ?? "") : ""));

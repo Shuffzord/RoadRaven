@@ -32,6 +32,15 @@ function button(P, id, label, onPress, kind = "plain", shrink = false) {
     .focus((s) => s.text_color(P.accent)).child(label);
 }
 
+// The docked panel's close mark: hides the panel's layout node; the tab row's button brings it back.
+function closeMark(p) {
+  const P = p.P;
+  return div().id("rr-close").size(20).flex_none().self_start().flex().items_center().justify_center().rounded(4)
+    .text_size(16).text_color(P.tertiary).hover((s) => s.text_color(P.accent).bg(`${P.accent}1f`))
+    .accessibility_label("Hide RoadRaven").tooltip("Hide RoadRaven").on_mouse_down("left", stop)
+    .on_click(() => p.layoutPanel("layout.hide")).child("×");
+}
+
 function goTo(p, n) {
   const label = (p.width ?? 360) < 420 ? "↗" : "↗ Show in app";
   return button(p.P, `goto-${n.id}`, label, (cx) => p.goTo(n.id, cx)).text_size(11.5).tooltip("Show in app");
@@ -208,14 +217,31 @@ export function header(p) {
     .child(svg(`${ASSET}/raven-logo.svg`).w(30).h(26).flex_none().text_color(P.accent).when(busy, (el) => el.opacity(1)).when(!busy, (el) => el.opacity(0.85)))
     .child(v_flex().flex_1().min_w(0)
       .child(line().child(text(P.accent, "RoadRaven").font_semibold()).child(grow(P.primary, ` ${p.view.title}`)))
-      .child(div().text_color(P.tertiary).child(`${p.view.counts} · ${P.name}`)));
+      .child(div().text_color(P.tertiary).child(`${p.view.counts} · ${P.name}`)))
+    .when(p.role === "panel", (el) => el.child(closeMark(p)));
+}
+
+// The tab row's button: the raven and "RoadRaven", drawn as the tab bar (sheet-tabs) draws Files and
+// Changes: 28 px high, 12.5 px text, Herdr's theme colours, selected while the panel shows, a hover tint.
+export function toggle(p, t, shown) {
+  const label = shown ? "Hide RoadRaven" : "Show RoadRaven";
+  return h_flex().size_full().items_end().justify_center()
+    .child(h_flex().h(35).flex_none().items_center()
+      .child(h_flex().id("rr-toggle").h(28).px(9).gap(6).flex_none().items_center().rounded(7).text_size(12.5)
+        .when(shown, (el) => el.bg(t.selected)).text_color(shown ? t.foreground : t.muted)
+        .hover((s) => s.bg(t.hover)).accessibility_label(label).tooltip(label).on_mouse_down("left", stop)
+        .on_click(() => p.layoutPanel("layout.toggle"))
+        .child(svg(`${ASSET}/raven-logo.svg`).w(16).h(14).flex_none())
+        .child("RoadRaven")));
 }
 
 // Why there is no roadmap to draw, in the pane's box and words (register.tsx drawError), with Retry.
 export function full(p, c, detail) {
   const P = p.P;
   const ink = P[c.ink];
-  return v_flex().p(8).child(v_flex().px(10).py(6).gap(2).rounded(6).border_1().border_color(ink)
+  return v_flex().p(8)
+    .when(p.role === "panel", (el) => el.pt(4).child(h_flex().justify_end().child(closeMark(p))))
+    .child(v_flex().px(10).py(6).gap(2).rounded(6).border_1().border_color(ink)
     .child(h_flex().min_w(0).items_start().gap(8).child(div().flex_1().min_w(0).text_color(ink).child(`RoadRaven · ${c.text}`)).child(button(P, "rr-retry", "Retry", (cx) => p.retry(cx), "outline")))
     .when(Boolean(detail), (el) => el.child(div().text_color(P.tertiary).opacity(0.8).child(detail))));
 }
