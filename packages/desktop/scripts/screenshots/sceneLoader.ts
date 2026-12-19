@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import type { IntegrationEvent } from "../../../core/src/plugin";
 import { idsAtDepth } from "../../src/mainview/lib/collapseTree";
 import {
 	NODE_CARD_ATTR,
@@ -104,9 +105,64 @@ export async function loadScene(
 			theme: themeId,
 		},
 	);
+	await stageEventLog(page, preset, fixture);
 	await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
 	await expect(page.locator(`[${NODE_CARD_ATTR}]`)).toHaveCount(
 		visibleCardCount(fixture.schema.nodes, new Set(collapsedIds)),
+	);
+}
+
+/** The scene's event log rows, stamped back from `now`; empty without one. */
+export function eventRows(
+	preset: ScenePreset,
+	fixture: BuiltFixture,
+	now: number,
+): IntegrationEvent[] {
+	return (preset.eventLog?.events ?? []).map((event) => ({
+		nodeId: resolveNodeRef(event.node, fixture) ?? event.node,
+		status: event.status,
+		source: event.source,
+		timestamp: new Date(now - event.agoSec * 1000).toISOString(),
+		...(event.meta ? { meta: event.meta } : {}),
+	}));
+}
+
+/** The default Event API port, shown in the status bar pill while listening. */
+const EVENT_API_PORT = 47921;
+
+/**
+ * Reset the event log, then open it with the scene's rows: the Event API reads
+ * as listening with two producers. A scene without rows leaves it closed and off.
+ */
+async function stageEventLog(
+	page: Page,
+	preset: ScenePreset,
+	fixture: BuiltFixture,
+): Promise<void> {
+	await page.evaluate(
+		async ({ rows, heightPx, port }) => {
+			const logPath = "/store/eventLogStore.ts";
+			const apiPath = "/store/eventApiStore.ts";
+			const { useEventLogStore } = await import(logPath);
+			const { useEventApiStore } = await import(apiPath);
+			const open = rows.length > 0;
+			useEventApiStore.getState().setState({
+				status: open ? "listening" : "off",
+				port: open ? port : null,
+				connectedCount: open ? 2 : 0,
+			});
+			useEventLogStore.setState({ rows: [], isOpen: false });
+			const log = useEventLogStore.getState();
+			log.clearFilters();
+			log.appendEvents(rows);
+			log.setDrawerHeightPx(heightPx);
+			log.setOpen(open);
+		},
+		{
+			rows: eventRows(preset, fixture, Date.now()),
+			heightPx: preset.eventLog?.heightPx ?? 300,
+			port: EVENT_API_PORT,
+		},
 	);
 }
 
@@ -155,6 +211,7 @@ export async function captureScene(
 	page: Page,
 	path: string,
 	logoFx?: ScenePreset["logoFx"],
+	statusMenuOn?: string,
 ): Promise<Buffer> {
 	await page.evaluate(async () => {
 		await document.fonts.ready;
@@ -177,6 +234,7 @@ export async function captureScene(
 		page.locator(`[${NODE_STATUS_ATTR}="in-progress"]`).first(),
 	).toBeVisible();
 	await page.mouse.move(0, 0);
+	if (statusMenuOn) return captureWithStatusMenu(page, path, statusMenuOn);
 	if (logoFx) return captureFrozenEffect(page, path, logoFx);
 	return page.screenshot({
 		path,
@@ -184,6 +242,43 @@ export async function captureScene(
 		caret: "hide",
 		scale: "device",
 	});
+}
+
+/**
+ * Shoot with the node's context menu and its Change Status submenu open (the
+ * roadmap's status list), then close both so the next scene starts clean.
+ */
+async function captureWithStatusMenu(
+	page: Page,
+	path: string,
+	nodeId: string,
+): Promise<Buffer> {
+	const menus = page.getByRole("menu");
+	try {
+		await openStatusMenu(page, nodeId);
+		return await page.screenshot({
+			path,
+			animations: "disabled",
+			caret: "hide",
+			scale: "device",
+		});
+	} finally {
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Escape");
+		await expect(menus).toHaveCount(0);
+	}
+}
+
+async function openStatusMenu(page: Page, nodeId: string): Promise<void> {
+	const card = page.locator(`[${NODE_CARD_ATTR}="${nodeId}"]`).first();
+	const box = await card.boundingBox();
+	if (!box) throw new Error(`No card for status menu node '${nodeId}'`);
+	await page.mouse.click(box.x + box.width - 3, box.y + box.height / 2, {
+		button: "right",
+	});
+	await page.getByRole("menuitem", { name: "Change Status" }).hover();
+	await page.keyboard.press("ArrowRight");
+	await expect(page.getByRole("menu", { name: "Change status" })).toBeVisible();
 }
 
 /** Longer than the player's post-effect cooldown, so the request is not dropped. */

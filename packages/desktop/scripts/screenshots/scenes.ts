@@ -3,7 +3,18 @@ import {
 	LOGO_FX_VARIANT,
 	type LogoFxVariant,
 } from "../../src/mainview/lib/logoFx/constants";
+import { RR_086_EVENTS } from "./fixtures/eventLog";
 import type { FixtureId } from "./fixtures/index";
+
+/** One row of a scene's event log; `node` is a node id or fixture anchor. */
+export interface SceneEvent {
+	node: string;
+	status: string;
+	source: string;
+	/** How long before the capture the event arrived, in seconds. */
+	agoSec: number;
+	meta?: Record<string, unknown>;
+}
 
 /**
  * One capture scene, as data. `subtreeRoot`, `selectedNode`, `focal` and each
@@ -34,6 +45,10 @@ export interface ScenePreset {
 	 * omitted = motion stays reduced and no effect layer is ever on screen.
 	 */
 	logoFx?: { variant: LogoFxVariant; atMs: number };
+	/** Open the event log drawer at this height with these rows; omitted = closed, Event API off. */
+	eventLog?: { heightPx: number; events: readonly SceneEvent[] };
+	/** Right-click this node and open Change Status before the shot, so the status list is in frame. */
+	statusMenuOn?: string;
 }
 
 const VIEWPORT = { width: 1600, height: 1200 } as const;
@@ -93,6 +108,28 @@ export const SCENES: readonly ScenePreset[] = [
 		viewport: VIEWPORT,
 		attribution: AGENTS,
 		logoFx: { variant: LOGO_FX_VARIANT.STATUS_AURORA, atMs: 1500 },
+	},
+	{
+		id: "rr-events",
+		title: "RoadRaven 0.8.6 — live event log",
+		fixture: "roadraven",
+		subtreeRoot: "current",
+		layout: "TB",
+		focal: "currentPhase",
+		viewport: VIEWPORT,
+		attribution: AGENTS,
+		eventLog: { heightPx: 400, events: RR_086_EVENTS },
+	},
+	{
+		id: "sdlc-flow",
+		title: "Storefront 3.1 — delivery flow as statuses",
+		fixture: "sdlc",
+		layout: "LR",
+		selectedNode: "express-checkout",
+		focal: "express-checkout",
+		statusMenuOn: "express-checkout",
+		viewport: { width: 1920, height: 1200 },
+		attribution: AGENTS,
 	},
 ];
 

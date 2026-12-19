@@ -2,13 +2,26 @@ import { describe, expect, it } from "vitest";
 import {
 	type RoadmapNode,
 	RoadmapSchemaSchema,
+	statusListProblem,
 } from "../../../../core/src/schema";
+import {
+	categoryOf,
+	isDeclaredStatus,
+	STATUS_CATEGORIES,
+} from "../../../../core/src/statusCategory";
 import {
 	buildFixture,
 	FIXTURE_IDS,
 } from "../../../scripts/screenshots/fixtures/index";
-import { resolveNodeRef } from "../../../scripts/screenshots/sceneLoader";
-import { SCENE_IDS, SCENES } from "../../../scripts/screenshots/scenes";
+import {
+	eventRows,
+	resolveNodeRef,
+} from "../../../scripts/screenshots/sceneLoader";
+import {
+	getScene,
+	SCENE_IDS,
+	SCENES,
+} from "../../../scripts/screenshots/scenes";
 import {
 	clampKnobs,
 	KNOB_DEFAULTS,
@@ -35,13 +48,15 @@ describe("SCENES", () => {
 		expect(SCENE_IDS).toEqual(SCENES.map((scene) => scene.id));
 	});
 
-	it("is the RoadRaven timeline, its detail, the CFA overview, then the logo-effect scenes", () => {
+	it("is the RoadRaven timeline, its detail, the CFA overview, the logo-effect scenes, the event log, then the SDLC flow", () => {
 		expect(SCENE_IDS).toEqual([
 			"rr-timeline",
 			"rr-detail",
 			"cfa-overview",
 			"rr-fx-circuit",
 			"rr-fx-aurora",
+			"rr-events",
+			"sdlc-flow",
 		]);
 	});
 
@@ -106,6 +121,7 @@ describe("SCENES", () => {
 			scene.subtreeRoot,
 			scene.selectedNode,
 			scene.focal,
+			scene.statusMenuOn,
 		].filter((ref): ref is string => ref !== undefined);
 		for (const ref of refs) {
 			expect(ids, ref).toContain(resolveNodeRef(ref, fixture));
@@ -131,5 +147,73 @@ describe("roadraven fixture", () => {
 		expect(current?.status).toBe("in-progress");
 		expect(phase?.status).toBe("in-progress");
 		expect(current?.children).toContain(phase);
+	});
+});
+
+describe("sdlc fixture", () => {
+	it("parses with the app's schema and its status list passes the new-list rules", async () => {
+		const { schema } = await buildFixture("sdlc");
+		expect(() => RoadmapSchemaSchema.parse(schema)).not.toThrow();
+		expect(statusListProblem(schema.statusConfig ?? [])).toBeNull();
+	});
+
+	it("declares every status a node uses, and every declared status is used", async () => {
+		const { schema } = await buildFixture("sdlc");
+		const used = new Set(walk(schema.nodes).map((node) => node.status));
+		for (const status of used) {
+			expect(isDeclaredStatus(schema, status), status).toBe(true);
+		}
+		const declared = (schema.statusConfig ?? []).map(({ id }) => id);
+		expect(new Set(declared)).toEqual(used);
+	});
+
+	it("spans all four categories and links some cards to a pull request", async () => {
+		const { schema } = await buildFixture("sdlc");
+		const categories = new Set(
+			(schema.statusConfig ?? []).map(({ id }) => categoryOf(schema, id)),
+		);
+		expect([...categories].sort()).toEqual([...STATUS_CATEGORIES].sort());
+		const prs = walk(schema.nodes).filter((node) => node.git?.pr);
+		expect(prs.length).toBeGreaterThan(0);
+	});
+});
+
+describe("event log scenes", () => {
+	it("only rr-events opens the event log", () => {
+		const withLog = SCENES.filter((scene) => scene.eventLog);
+		expect(withLog.map((scene) => scene.id)).toEqual(["rr-events"]);
+	});
+
+	it("rr-events: every row names a fixture node, and each node's last row is its status in the fixture", async () => {
+		const scene = getScene("rr-events");
+		const fixture = await buildFixture(scene.fixture);
+		const byId = new Map(walk(fixture.schema.nodes).map((n) => [n.id, n]));
+		const last = new Map<string, string>();
+		for (const event of scene.eventLog?.events ?? []) {
+			const node = byId.get(resolveNodeRef(event.node, fixture) ?? "");
+			expect(node, event.node).toBeDefined();
+			last.set(event.node, event.status);
+		}
+		for (const [id, status] of last) {
+			expect(byId.get(id)?.status, id).toBe(status);
+		}
+	});
+
+	it("eventRows stamps each row back from now, oldest first, and is empty without a log", async () => {
+		const scene = getScene("rr-events");
+		const fixture = await buildFixture(scene.fixture);
+		const now = Date.parse("2026-12-18T12:00:00.000Z");
+		const rows = eventRows(scene, fixture, now);
+		const events = scene.eventLog?.events ?? [];
+		expect(rows).toHaveLength(events.length);
+		expect(rows[0]).toMatchObject({
+			nodeId: events[0].node,
+			status: events[0].status,
+			source: events[0].source,
+			timestamp: new Date(now - events[0].agoSec * 1000).toISOString(),
+		});
+		const times = rows.map((row) => Date.parse(row.timestamp ?? ""));
+		expect(times).toEqual([...times].sort((a, b) => a - b));
+		expect(eventRows(getScene("rr-detail"), fixture, now)).toEqual([]);
 	});
 });

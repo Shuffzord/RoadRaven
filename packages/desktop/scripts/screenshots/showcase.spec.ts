@@ -253,7 +253,12 @@ async function captureAll(
 			await expectAttribution(page, preset);
 			const path = capturePath(preset.id, themeId);
 			await mkdir(dirname(path), { recursive: true });
-			const image = await captureScene(page, path, preset.logoFx);
+			const image = await captureScene(
+				page,
+				path,
+				preset.logoFx,
+				resolveNodeRef(preset.statusMenuOn, fixture),
+			);
 			const focal = await sceneFocal(page, preset, fixture);
 			await writePromos(browser, `${preset.id}-${themeId}`, { image, focal });
 			const scale = QUALITY_PROFILES[CAPTURE_QUALITY];
