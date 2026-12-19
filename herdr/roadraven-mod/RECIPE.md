@@ -4,7 +4,7 @@ A side panel that shows the roadmap open in the RoadRaven desktop app next to th
 
 ![RoadRaven](preview.png)
 
-**What you see:** a button in the tab row and one column docked on the right of the window, under the tab bar, 360 px wide (it can be dragged from 280 to 900 px). The picture shows the column at 480 px beside a terminal. It was tried from 280 px to 520 px wide.
+**What you see:** a button in the tab row and one column docked on the right of the window, under the tab bar, 360 px wide (it can be dragged from 280 to 900 px). The picture shows the column dragged to 480 px beside a terminal, with Herdr's sidebar hidden. It was tried from 280 px to 520 px wide.
 
 - The button, left of the tabs: the raven mark (16 by 14 px) and "RoadRaven", drawn as the tab bar draws Files and Changes: 28 px high, 12.5 px text, 7 px corners, Herdr's own theme colours (`selected` behind it and `foreground` text while the panel shows, `muted` text while it is hidden, `hover` under the pointer).
 - A close mark, "×", at the top right of the docked column, in every state: beside the header when a roadmap is drawn, above the box when there is none.
@@ -41,15 +41,15 @@ A side panel that shows the roadmap open in the RoadRaven desktop app next to th
 - The network: one WebSocket to RoadRaven's Event API on this computer, `ws://127.0.0.1:<port>`, and nothing else. It sends `getRoadmap` and `getStatusConfig` to read, `revealNode` for "Show in app", and `updateNodes` and `updateNodeNotes` only when Send, Save or Next is pressed.
 - Files it reads outside its own folder, all in RoadRaven's data folder (`~/AppData/Local/RoadRaven` on Windows, `~/Library/Application Support/RoadRaven` on macOS, `$XDG_CONFIG_HOME/RoadRaven` or `~/.config/RoadRaven` on Linux): `event-api.json` for the address, `settings.json` for the theme's id, `themes/<id>.json` for a theme the person made.
 - Programs it runs: on Linux only, `sh -c 'printf %s "$XDG_CONFIG_HOME"'` to find that folder. On Run, the agent itself.
-- Two copies of the mod sit in the layout, told apart by the prop `role`: `"toggle"` is the button, `"panel"` the docked column with the close mark. Without a role (a pane, a tab) it is the column without a close mark. Each copy reads its own props with `props()`.
-- Props: `role`, `dataDir` (another data folder), `theme` (`follow-app`, the default, or a theme id), `agent` (the agent Run starts, as an argv array; default the first installed one Herdr knows), `debug` (a footer with the width and the redraw time).
+- Two copies of the mod sit in the layout, told apart by the prop `role`: `"toggle"` is the button, `"panel"` the docked column with the close mark. Without a role (a pane, a tab) it is the column without a close mark. Each copy reads its own props with `props()`; `role` is read in `init`.
+- Props: `role`, `dataDir` (another data folder), `theme` (`follow-app`, the default, or a theme id), `agent` (the agent Run starts, as an argv array; default the first installed one Herdr knows), `debug` (a footer with the width and the redraw time). Only `role` is sure to be read when Herdr starts: see Watch out.
 - `roadraven.<command>` for keys.json: `toggle-backlog`, `pass-<id>`, `fail-<id>`, `more-<id>`, `send`, `target`, `run-<id>`, `start-<id>`, `cancel`, `next-<id>`, `goto-<id>`, `retry`.
 - It needs the RoadRaven desktop app, 0.9.3 or newer, running with a roadmap open.
 
 **Add to the window** (the steps for the agent that installs it):
 
 1. Tell the person what the panel does outside its own folder: one WebSocket to RoadRaven on this computer, reading RoadRaven's data folder, typing into an agent's terminal on Send, starting an agent on Run, and on Linux running `sh` once (all listed above).
-2. Copy `mods/roadraven/` into Herdr's `mods/` under the same name. If `mods/roadraven/` is already this panel, replace its files; never make a second folder.
+2. Copy `mods/roadraven/` into Herdr's `mods/` under the same name. If `mods/roadraven/` is already this panel, replace its files and make no second folder: it is the same mod, so Herdr's rule of renaming on a taken name does not apply here. Leave `gpui-kit.d.ts` and `jsconfig.json` in it; Herdr writes those.
 3. `herdr-app status` names the shown layout. If it is one of Herdr's own (`main`, `terminals`, `win98`), clone it once: `herdr-app do layout.clone '{"name": "<shown>", "as": "<shown>-roadraven"}'` (Herdr switches to the clone). If that clone already exists, switch to it with `layout.switch {"name": "<shown>-roadraven"}` instead. A personal layout is edited as it is.
 4. Add the panel node, or reuse it when a node with the id `roadraven` is already there. It is the last child of the row that holds the block showing the active tab (`"content": { "tab": "active", … }`; in a clone of `main` that row is `sheet`), outside any stack:
 
@@ -74,7 +74,7 @@ A layout with no tab bar: leave the button out; the close mark hides the column 
 
 - Where it shows. Herdr 0.1.21 never docks a mod into its own layouts (`main`, `terminals`, `win98`); they are read-only and replaced on every start. Docking by `mod.json` (`"place": "right"`) puts a copy at the end of the layout root, beside the tab bar, and leaves the window buttons in the middle of the title row. So `mod.json` says `"none"` and the two nodes above are added to a personal layout by hand.
 - The button placed after the tab bar pushes the window buttons inward on Windows; before it they stay at the far right.
-- `init(props, cx)` gets no props in Herdr 0.1.21: read them with `props()`, which answers for the copy that calls it, in `render`, in timers and after an `await`.
+- `init(props, cx)` gets no props in Herdr 0.1.21: read them with `props()`. In `init` and in `render` it answers for the copy that calls it. Read in the panel's background loop right after Herdr starts, it did not give the panel's `dataDir` (seen three times; the panel then read the default data folder); after the mod was reloaded with the window open it did. `theme` is read in the same loop (not tried). A fresh build should keep the props it reads in `init` and use that copy.
 - Herdr keeps a hidden column's copy running and its timers firing, but does not draw it: the panel checks `layout()` for its node's `hidden` (an ancestor's counts too) before each read, and drawing again wakes it.
 - Opened another way, as a pane (`pane.split` with `"mod": "roadraven"`), it is the column without a close mark: the pane closes as Herdr's own do. As a tab (`tab.new` with `"mod": "roadraven"`): not tried with this build.
 - The folder must be called `roadraven`: the mark, the spinner and the themes are read from `mods/roadraven/`.

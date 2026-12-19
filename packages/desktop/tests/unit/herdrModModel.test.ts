@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -652,5 +652,68 @@ describe("herdr roadraven mod: the button, the docked panel and their layout nod
 		expect(blocks).toContainEqual(PANEL_NODE);
 		expect(blocks).toContainEqual(TOGGLE_NODE);
 		for (const b of blocks) expect([PANEL_NODE, TOGGLE_NODE]).toContainEqual(b);
+	});
+});
+
+// The layout entry (herdr/roadraven) is Herdr's own main layout with the two nodes added, plus
+// a copy of the mod. This pins that copy to the mod entry and the two additions to the constants.
+describe("herdr roadraven layout entry: the layout and the mod it ships", () => {
+	type LayoutNode = {
+		id: string;
+		type: string;
+		size?: unknown;
+		content?: { mod?: string; tab?: string };
+		children?: LayoutNode[];
+	};
+	const filesUnder = (dir: string) =>
+		(readdirSync(dir, { recursive: true }) as string[])
+			.filter((f) => statSync(join(dir, f)).isFile())
+			.map((f) => f.replaceAll("\\", "/"))
+			.sort();
+	const walk = (n: LayoutNode): LayoutNode[] => [
+		n,
+		...(n.children ?? []).flatMap(walk),
+	];
+	const loadAll = () =>
+		walk(
+			JSON.parse(
+				readFileSync(
+					join(ROOT, "herdr/roadraven/layouts/roadraven.json"),
+					"utf8",
+				),
+			) as LayoutNode,
+		);
+
+	it("holds the same files, byte for byte, as the mod entry", () => {
+		const entry = join(ROOT, "herdr/roadraven/mods/roadraven");
+		const files = filesUnder(MOD);
+		expect(filesUnder(entry)).toEqual(files);
+		for (const f of files)
+			expect(
+				readFileSync(join(entry, f)).equals(readFileSync(join(MOD, f))),
+			).toBe(true);
+	});
+
+	it("adds the panel as the last child of the row that holds the active tab", () => {
+		const all = loadAll();
+		const copies = all.filter((n) => n.content?.mod === "roadraven");
+		expect(copies).toHaveLength(2);
+		const panel = all.find((n) => n.id === PANEL_NODE_ID);
+		expect(panel).toEqual(PANEL_NODE);
+		const holder = all.find((n) =>
+			n.children?.some((c) => c.content?.tab === "active"),
+		);
+		expect(holder?.type).toBe("row");
+		expect(holder?.children?.at(-1)).toEqual(PANEL_NODE);
+	});
+
+	it("puts the button before the tab bar in a row that takes the tab bar's place", () => {
+		const row = loadAll().find((n) => n.id === "roadraven-tabs-row");
+		expect(row?.type).toBe("row");
+		expect(row?.size).toHaveProperty("px");
+		expect(row?.children).toHaveLength(2);
+		expect(row?.children?.[0]).toEqual(TOGGLE_NODE);
+		expect(row?.children?.[1]?.content?.mod).toBe("sheet-tabs");
+		expect(row?.children?.[1]?.size).toEqual({ weight: 1 });
 	});
 });
