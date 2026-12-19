@@ -69,6 +69,7 @@
     "**/.fallow/**",
     "**/coverage/**",
     "samples/**",
+    "herdr/**",
     "**/*.bak.json"
   ],
 
