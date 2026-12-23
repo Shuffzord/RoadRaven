@@ -1,5 +1,7 @@
 # RoadRaven
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-shuffzord-roadraven-d3a3b961/badge.svg)](https://www.tensorblock.co/mcp/servers/github-shuffzord-roadraven-d3a3b961)
+
 **A live task tree for AI coding agents.** Claude Code, or any MCP host, plans
 the work as a tree on your desktop. Each node changes status by itself as the
 work happens. The plan that watches itself.
