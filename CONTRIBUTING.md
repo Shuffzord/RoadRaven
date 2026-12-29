@@ -67,7 +67,7 @@ Run the full PR-readiness gate before opening a PR:
 
 ```bash
 bun run verify
-# = test + typecheck + build + lint
+# = test + typecheck + build + lint + fallow
 ```
 
 Individual commands:
@@ -80,15 +80,18 @@ bun run test:lint                         # biome lint
 bun run test:build                        # production build (catches CSS / import issues unit tests miss)
 ```
 
-Static analysis (informational — not a CI gate):
+Static analysis (a gate: the pre-commit hook and the `fallow` CI job run it):
 
 ```bash
-bunx fallow audit --changed-since=HEAD   # dead code / duplication / complexity scan in your diff
-bunx fallow                                # full repo scan
+bunx fallow audit --base origin/master --no-baseline   # findings your branch introduces
+bunx fallow                                            # whole project
 ```
 
-Fallow output is currently signal, not a gate. Treat findings as a planning
-input for refactor PRs rather than a blocking failure on each individual change.
+A commit or pull request fails on any fallow finding it introduces: unused
+code, duplication, complexity above the thresholds, or a broken architecture
+rule. Findings that were already there are reported and do not block; treat
+them as input for refactor PRs. More in the Fallow section of
+[AGENTS.md](AGENTS.md).
 
 ### Testing the in-app updater locally
 

@@ -82,3 +82,7 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 
 ## Project specific
 @PROJECT.MD
+
+<!-- fallow:agent-install v1 claude-import:start -->
+@AGENTS.md
+<!-- fallow:agent-install v1 claude-import:end -->

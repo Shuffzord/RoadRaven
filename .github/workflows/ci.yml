@@ -193,25 +193,46 @@ jobs:
           path: packages/desktop/test-results/
           retention-days: 7
 
-  # TODO(fallow): enable once the branch is stable and the post-GSD dead-code
-  # cleanup has landed. Intended as a non-blocking signal initially; flip to
-  # `--fail-on-regression` after `bunx fallow --save-regression-baseline` is run
-  # on a known-good commit.
-  #
-  # fallow:
-  #   name: Fallow (static analysis)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #       with:
-  #         fetch-depth: 0  # needed for --changed-since / churn analysis
-  #     - uses: oven-sh/setup-bun@v2
-  #       with:
-  #         bun-version: latest
-  #     - run: bun install
-  #     - run: bunx fallow --format sarif --sarif-file fallow.sarif --fail-on-regression --tolerance=5%
-  #     - uses: github/codeql-action/upload-sarif@v3
-  #       if: always()
-  #       with:
-  #         sarif_file: fallow.sarif
-
+  fallow:
+    name: Fallow (static analysis)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: the pull-request audit compares against the base
+          # branch, and the whole-project run reads churn from the git log.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.hutch
+          key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
+      # fallow comes from bun.lock, so CI runs the version the pre-commit hook runs.
+      - run: bun install
+      # Pull requests: fails on a finding the change introduces. Same audit as
+      # .husky/pre-commit, over the whole branch. --no-baseline, so that a
+      # re-saved .fallow-baseline.json cannot hide such a finding.
+      - name: Audit the pull request against its base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bunx fallow audit --base "origin/$BASE_REF" --no-baseline --json-file fallow-report.json
+      # Pushes to master: fails on an error-level finding anywhere in the
+      # project that .fallow-baseline.json does not list.
+      - name: Analyze the whole project
+        if: github.event_name == 'push'
+        run: bunx fallow --json-file fallow-report.json
+      # Both outputs are rendered from the saved report, so the analysis runs
+      # once, and neither needs more than `contents: read`.
+      - name: Annotate the pull request diff
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('fallow-report.json') != '' }}
+        run: bunx fallow report --from fallow-report.json --format github-annotations
+      - name: Write the job summary
+        if: ${{ !cancelled() && hashFiles('fallow-report.json') != '' }}
+        run: bunx fallow report --from fallow-report.json --format github-summary >> "$GITHUB_STEP_SUMMARY"

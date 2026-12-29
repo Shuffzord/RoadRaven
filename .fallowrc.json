@@ -1,76 +1,108 @@
 {
-  // Fallow configuration — static analysis for unused code, duplication, complexity.
+  // Fallow configuration (fallow 4.x) — static analysis for unused code, duplication,
+  // complexity and architecture rules.
   // Docs: https://docs.fallow.tools | Source: https://github.com/fallow-rs/fallow
   //
   // Without this file, fallow cannot see Electrobun's runtime entry points
-  // (Bun main process, mainview HTML bootstrap) and reports false positives
-  // such as App.tsx being "100% dead".
+  // (Bun main process, Claude Code mod hooks) and reports false positives.
+  // Every entry, ignore and rule below carries the reason it exists; keep that
+  // habit when adding one.
 
-  // Entry points fallow can't discover on its own.
-  // - src/bun/index.ts                 — Electrobun main process, loaded by electrobun runtime
-  // - src/bun/eventServerStandalone.ts — headless Bun launcher spawned by eventApi-e2e.test.ts
-  //                                      (spawn("bun", ["run", ...]) — not statically importable)
-  // - src/mainview/index.html          — Vite root; boots main.tsx which renders App
-  // - src/mainview/main.tsx            — belt-and-braces (in case HTML <script> isn't followed)
-  // - *.config.ts                      — Vite/Vitest/Electrobun/Playwright tool configs
+  // Editor autocomplete and validation; no effect on analysis.
+  "$schema": "./node_modules/fallow/schema.json",
+
+  // This file uses keys that older binaries reject (supportEntry, boundaries,
+  // rulePacks, audit, baselines). An older fallow stops with a clear message
+  // instead of failing on the first unknown key.
+  "minimumVersion": "4.1.0",
+
+  // Runtime roots fallow cannot discover on its own. Everything else is found
+  // by fallow 4 itself: the Vite root (src/mainview/index.html -> main.tsx),
+  // the vite/vitest/playwright configs, package.json scripts (theme-lint.ts,
+  // release-smoke.ts, release-verify.ts, screenshots/run.ts), CI workflow
+  // steps (scripts/check-core-deps.ts) and *.test.ts files.
   "entry": [
+    // Electrobun main process: the electrobun CLI loads src/bun/index.ts by
+    // convention (packages/desktop/package.json "dev"/"start"/"build:*").
     "packages/desktop/src/bun/index.ts",
-    "packages/desktop/src/bun/eventServerStandalone.ts",
-    "packages/desktop/src/mainview/index.html",
-    "packages/desktop/src/mainview/main.tsx",
-    // Showcase page (scripted run on the real canvas); the dev server has it at
-    // /demo/, and vite.demo.config.ts builds it into docs/demo for GitHub Pages.
-    "packages/desktop/src/mainview/demo/index.html",
-    "packages/desktop/src/mainview/demo/main.tsx",
-    "packages/desktop/vite.demo.config.ts",
+    // Read by the same electrobun CLI; fallow has no Electrobun plugin.
     "packages/desktop/electrobun.config.ts",
-    "packages/desktop/vite.config.ts",
-    "packages/desktop/vitest.config.ts",
-    "packages/desktop/playwright.config.ts",
-    "packages/desktop/scripts/theme-lint.ts",
+    // Showcase page (scripted run on the real canvas). The root "demo:build"
+    // script passes --config vite.demo.config.ts through `bun run --cwd`,
+    // which fallow does not follow; that config builds demo/index.html into
+    // docs/demo for GitHub Pages.
+    "packages/desktop/vite.demo.config.ts",
+    "packages/desktop/src/mainview/demo/index.html",
 
-    // Standalone CLI / operator scripts — invoked via `bun run <script>`,
-    // CI, or the Claude allowlist; not reachable from the app import graph.
-    "scripts/check-core-deps.ts",
-    "scripts/bump-version.ts",
-    "scripts/sync-hud-themes.ts",
-    "scripts/release-smoke.ts",
-    "scripts/release-verify.ts",
-    "scripts/normalize-uuids.mjs",
-    "scripts/validate-cfa-roadmap.mjs",
-    "scripts/validate-roadmap.mjs",
-    "scripts/storytelling-video/run.ts",
-    "scripts/storytelling-video/validate-timeline.ts",
-    // Renders the Claude Code pane from the mod's draw code (screenshots/README.md).
-    "packages/desktop/scripts/screenshots/pane.ts",
-
-    // Claude Code mod: hooks/hooks.json names its module, and `claude plugin test`
-    // runs its *.test.ts files; Claude Code loads both, nothing imports them.
+    // Claude Code mod: hooks/hooks.json names register.tsx, and Claude Code
+    // loads the client modules bar.tsx and raven-mark.tsx by their default
+    // export; nothing in the repo imports them.
     "plugins/roadraven-hud/hooks/register.tsx",
     "plugins/roadraven-hud/hooks/raven-mark.tsx",
     "plugins/roadraven-hud/hooks/bar.tsx",
-    "plugins/roadraven-hud/hooks/register.test.ts",
-    "plugins/roadraven-hud/hooks/helpers.test.ts",
 
-    // Claude Code plugin: .mcp.json runs it with `node`; nothing imports it.
+    // Claude Code plugin: plugins/claude-code/.mcp.json runs it with `node`.
     "plugins/claude-code/launcher.mjs"
   ],
+
+  // Dev and operator tooling: reachable like `entry` in normal runs, dropped
+  // in --production runs so they do not keep shipped code alive.
+  "supportEntry": [
+    // Headless Event API launcher that tests/integration/eventApi-e2e.test.ts
+    // spawns with `bun run` (a path string, not an import).
+    "packages/desktop/src/bun/eventServerStandalone.ts",
+    // Release runbook: `bun scripts/bump-version.ts X.Y.Z` (docs/releasing.md).
+    "scripts/bump-version.ts",
+    // `bun scripts/sync-hud-themes.ts` after a theme change
+    // (tests/release/hud-themes.test.ts names it in its failure hint).
+    "scripts/sync-hud-themes.ts",
+    // Roadmap file validators and the id normalizer, run by hand or by agents
+    // with `bun run scripts/<name>` (usage in each header, samples/cfa-l1/SPEC.md).
+    "scripts/normalize-uuids.mjs",
+    "scripts/validate-cfa-roadmap.mjs",
+    "scripts/validate-roadmap.mjs",
+    // Renders the Claude Code pane from the mod's draw code (screenshots/README.md).
+    "packages/desktop/scripts/screenshots/pane.ts"
+  ],
+
+  // Only read by --production runs. `bunx fallow dead-code --production
+  // --no-baseline` shows what nothing but tests keeps alive (the baseline was
+  // saved without --production, so that run has to skip it). The operator
+  // tooling never ships: electrobun.config.ts copies only dist/ and assets/mcp
+  // into the app.
+  "production": {
+    "ignore": ["scripts/**", "packages/desktop/scripts/**"]
+  },
 
   // `claude-code` is the module Claude Code provides to a mod at run time
   // (types only, empty import); there is no npm package to list.
   "ignoreDependencies": ["claude-code"],
 
-  // Paths excluded from analysis entirely.
+  // `cd` takes a directory, not a script: packages/desktop/package.json
+  // "test:release" runs `cd ../.. && vitest run tests/release/`, and fallow
+  // otherwise warns on every run that the entry point `../..` leaves the root.
+  "ignoreCommandEntries": ["cd"],
+
+  // The Claude Code CLI, installed outside node_modules:
+  // packages/desktop/scripts/screenshots/pane.ts runs `claude plugin test`.
+  "ignoreBinaries": ["claude"],
+
+  // The screenshot tooling (scripts/screenshots/sceneLoader.ts, showcase.spec.ts)
+  // imports the live stores inside Chromium through page.evaluate(), where the
+  // Vite dev server (root src/mainview) serves them as /store/<name>.ts. Those
+  // specifiers are URLs, never Node module paths.
+  "ignoreUnresolvedImports": ["/store/*.ts"],
+
+  // Paths excluded from analysis entirely. Gitignored paths (.planning, .fallow,
+  // *.bak.json, scripts/storytelling-video) and dist/coverage are skipped by
+  // fallow already and need no entry here.
   "ignorePatterns": [
-    "**/dist/**",
     // The built demo page (bun run demo:build); GitHub Pages serves it.
     "docs/demo/**",
-    "**/.planning/**",
-    "**/.fallow/**",
-    "**/coverage/**",
-    "samples/**",
-    "herdr/**",
-    "**/*.bak.json"
+    // Herdr gallery recipes: plain-JS mods that the Herdr app loads from
+    // mods/roadraven/mod.json. The two recipes ship the same mod, and nothing
+    // in this repo imports or tests them.
+    "herdr/**"
   ],
 
   // Treat an export referenced within its own declaring file as "used".
@@ -79,6 +111,17 @@
   // nothing — not even their own module — reads.
   "ignoreExportsUsedInFile": true,
 
+  // The mod is installed on its own and cannot import @roadraven/core, so
+  // hooks/roadmap.ts keeps a copy of core's status-category rule under the
+  // same names (see the comment at the top of that file). That is not a
+  // barrel ambiguity, so keep it out of duplicate-export.
+  "ignoreExports": [
+    {
+      "file": "plugins/roadraven-hud/hooks/roadmap.ts",
+      "exports": ["STATUS_CATEGORIES", "categoryOf", "defaultStatusFor"]
+    }
+  ],
+
   // @roadraven/core is a workspace package whose exports are consumed
   // indirectly (shared schema, plugin surface). Treat as a public library
   // so its exports aren't flagged unused when no sibling imports them yet.
@@ -86,12 +129,147 @@
     "@roadraven/core"
   ],
 
-  // Per-rule severity overrides.
-  // - duplicate-exports: we knowingly re-export schema types from shared/types.ts
-  //   for the time being; demote from error to warn until consolidation lands.
-  // - unused-dev-dependencies: already warn by default; kept explicit for visibility.
-  "rules": {
-    "duplicate-exports": "warn",
-    "unused-dev-dependencies": "warn"
+  // Import cycles. A cycle that only closes through an import() inside a
+  // function cannot fail at module initialisation, and this codebase uses
+  // that pattern on purpose: rpc.ts loads its handlers lazily, and code that
+  // needs electroview outside the runtime imports ../rpc lazily
+  // (docs/development-guide.md "The electrobun/view Unavailability Issue",
+  // the onwarn comment in packages/desktop/vite.config.ts). Static cycles
+  // stay an error.
+  "circularDependencies": {
+    "ignoreLazyImports": true
+  },
+
+  // Architecture zones. A file belongs to the first zone that matches, so the
+  // specific zones come first. A zone with no rule may import anything; a zone
+  // with a rule may import only its own files and the zones it lists.
+  "boundaries": {
+    "zones": [
+      // Tests may import anything. Zoned so that no product zone can import them.
+      { "name": "tests", "patterns": ["**/tests/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"] },
+      // Operator scripts and tool configs; same reasoning as tests.
+      { "name": "tooling", "patterns": ["scripts/**", "packages/desktop/scripts/**", "**/*.config.ts"] },
+      // Electrobun main process.
+      { "name": "bun", "patterns": ["packages/desktop/src/bun/**"] },
+      // Webview renderer (React).
+      { "name": "mainview", "patterns": ["packages/desktop/src/mainview/**"] },
+      // Desktop code that both processes load (src/theme today). It also
+      // catches any new directory under src/ until it gets its own zone.
+      { "name": "desktop-common", "patterns": ["packages/desktop/src/**"] },
+      // RPC type contract used by both processes.
+      { "name": "shared", "patterns": ["shared/**"] },
+      // @roadraven/core, the published schema package.
+      { "name": "core", "patterns": ["packages/core/**"] },
+      // @roadraven/react, a stub package; no rule yet.
+      { "name": "react", "patterns": ["packages/react/**"] },
+      // @roadraven/mcp, the MCP server published to npm.
+      { "name": "mcp", "patterns": ["plugins/claude-code/**"] },
+      // The Claude Code mod.
+      { "name": "hud", "patterns": ["plugins/roadraven-hud/**"] }
+    ],
+    "rules": [
+      // The two processes talk only through typed RPC and share no modules
+      // (docs/architecture-overview.md, "Why Electrobun" and "Process Model").
+      // Each may use the RPC contract, core, and the process-neutral desktop code.
+      { "from": "bun", "allow": ["desktop-common", "shared", "core"] },
+      { "from": "mainview", "allow": ["desktop-common", "shared", "core"] },
+      // Loaded by both processes, so it may depend on neither.
+      { "from": "desktop-common", "allow": ["shared", "core"] },
+      // shared/ re-exports core's inferred types and is imported by both
+      // processes (docs/architecture-overview.md, "Package Structure").
+      { "from": "shared", "allow": ["core"] },
+      // "@roadraven/core zero-desktop-deps invariant" (CONTRIBUTING.md);
+      // scripts/check-core-deps.ts guards its package.json the same way.
+      { "from": "core", "allow": [] },
+      // Bundled and published on its own (plugins/claude-code/package.json
+      // "files": ["dist/index.js"]); it reaches the app over WebSocket only.
+      { "from": "mcp", "allow": ["core"] },
+      // Installed on its own, cannot import from the app or from core
+      // (plugins/roadraven-hud/hooks/roadmap.ts, scripts/sync-hud-themes.ts).
+      { "from": "hud", "allow": [] }
+    ]
+  },
+
+  // "This is Electrobun, NOT Electron. Do not use Electron APIs" (PROJECT.MD,
+  // CONTRIBUTING.md "Project conventions"). Checked in package.json files and
+  // in imports; severity error.
+  "bannedDependencies": {
+    "electron": "RoadRaven runs on Electrobun. Use electrobun/bun behind src/bun/platform/** or electrobun/view in src/mainview/rpc.ts."
+  },
+
+  // Project policy rules, reported as policy-violation. Each rule sets its own
+  // severity, so the rules.policy-violation default (warn) does not apply.
+  "rulePacks": [
+    {
+      "version": 1,
+      "name": "roadraven",
+      "description": "Conventions from CONTRIBUTING.md, docs/ and biome.json that the import graph can check.",
+      "rules": [
+        // The platform seam. Mirrors biome.json noRestrictedImports and
+        // packages/desktop/tests/architecture/no-direct-electrobun-imports.test.ts:
+        // in Electrobun 2.x a stray import builds clean and throws in the packaged app.
+        // Tests are excluded because they name the module in vi.mock("electrobun/..."),
+        // which fallow reads as an import; a real import there still fails Biome.
+        {
+          "id": "electrobun-bun-behind-platform-seam",
+          "kind": "banned-import",
+          "specifiers": ["electrobun/bun"],
+          "files": ["packages/**"],
+          "exclude": ["packages/desktop/src/bun/platform/**", "packages/desktop/tests/**"],
+          "message": "Import electrobun/bun only inside packages/desktop/src/bun/platform/** (the platform seam).",
+          "severity": "error"
+        },
+        {
+          "id": "electrobun-view-only-in-rpc",
+          "kind": "banned-import",
+          "specifiers": ["electrobun/view"],
+          "files": ["packages/**"],
+          "exclude": ["packages/desktop/src/mainview/rpc.ts", "packages/desktop/tests/**"],
+          "message": "Import electrobun/view only in packages/desktop/src/mainview/rpc.ts (the platform seam).",
+          "severity": "error"
+        },
+        // "The webview has no direct file system access. All persistence goes
+        // through the Bun process via RPC" (docs/architecture-overview.md).
+        {
+          "id": "no-fs-in-webview",
+          "kind": "banned-import",
+          "specifiers": ["fs", "node:fs"],
+          "zones": ["mainview"],
+          "message": "The webview has no file system access. Go through the Bun process over RPC (electroview.rpc.request.*).",
+          "severity": "error"
+        },
+        // "Use LogTape loggers, not console.log" (docs/development-guide.md
+        // "Project Conventions", CONTRIBUTING.md "Code style").
+        {
+          "id": "no-console-log",
+          "kind": "banned-call",
+          "callees": ["console.log"],
+          "zones": ["bun", "mainview", "desktop-common"],
+          "message": "Use a LogTape logger (src/bun/logging.ts, src/mainview/logging/logger.ts), not console.log.",
+          "severity": "error"
+        }
+      ]
+    }
+  ],
+
+  // The one error-level finding that existed when the v4 setup landed: the
+  // unused type re-export ThemePreference in mainview/store/themeStore.ts
+  // (listed for the owner, not fixed yet). The file hides it so that a
+  // whole-project `bunx fallow` fails only on a new error. Warn-level findings
+  // are left out of the file on purpose and stay visible, so do not re-save it
+  // with --save-baseline. After the fix, run `bunx fallow config baselines
+  // prune`, then delete the file and this key. Run the audit gate (hook, pull
+  // requests) with --no-baseline: with the file loaded, a re-saved baseline
+  // hides a finding that a change introduces.
+  "baselines": {
+    "deadCode": ".fallow-baseline.json"
+  },
+
+  // `fallow audit` is the changed-code gate (pre-commit hook and pull requests).
+  // It fails only on findings the change introduces. Most v4 rules default to
+  // warn, so without this key an introduced unused file, clone or complexity
+  // finding would only warn; PROJECT.MD documents that the gate blocks them.
+  "audit": {
+    "failOnFindings": true
   }
 }
