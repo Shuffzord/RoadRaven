@@ -18,6 +18,34 @@ export async function openFileDialog(
 	return Utils.openFileDialog(opts);
 }
 
+/**
+ * Wraps Utils.showMessageBox: a question in a native window. True only for a
+ * click on `yes`; Escape, closing the window and a failed dialog are a no.
+ */
+export async function confirmDialog(opts: {
+	title: string;
+	message: string;
+	detail: string;
+	yes: string;
+	no: string;
+}): Promise<boolean> {
+	try {
+		const { response } = await Utils.showMessageBox({
+			type: "question",
+			title: opts.title,
+			message: opts.message,
+			detail: opts.detail,
+			buttons: [opts.yes, opts.no],
+			defaultId: 1,
+			cancelId: 1,
+		});
+		return response === 0;
+	} catch (err) {
+		bunLogger.error`confirmDialog failed: ${String(err)}`;
+		return false;
+	}
+}
+
 export interface SaveDialogFilter {
 	name: string;
 	extensions: string[];

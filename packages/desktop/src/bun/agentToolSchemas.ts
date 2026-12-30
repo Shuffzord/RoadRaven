@@ -26,6 +26,7 @@
 // depend on plugin internals).
 
 import { z } from "zod";
+import { NewNodeCheckSchema } from "../../../../packages/core/src/check";
 import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
@@ -93,6 +94,7 @@ const CreateNodeInputSchema = z.object({
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 	git: GitLinkPatchInput.optional(),
+	check: NewNodeCheckSchema.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -159,16 +161,18 @@ const UpdateNodesInputSchema = z.object({
 					notesMode: z.enum(["replace", "append"]).optional(),
 					metadata: z.record(z.string(), z.unknown().nullable()).optional(),
 					git: GitLinkPatchInput.optional(),
+					check: NewNodeCheckSchema.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
 						u.metadata !== undefined ||
-						u.git !== undefined,
+						u.git !== undefined ||
+						u.check !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata, git",
+							"Each update needs at least one of status, notes, metadata, git, check",
 					},
 				),
 		)
@@ -182,6 +186,12 @@ const MoveNodeInputSchema = z.object({
 	newParentId: IdString,
 	position: z.number().int().min(0).optional(),
 	expectedRevision: ExpectedRevision,
+});
+
+// Runs a node's check (docs/node-proof.md).
+const CheckNodeInputSchema = z.object({
+	nodeId: IdString,
+	again: z.boolean().optional(),
 });
 
 // -- Delete tool -------------------------------------------------------------
@@ -233,6 +243,7 @@ const TOOL_SCHEMAS: Record<string, z.ZodType> = {
 	updateNodeMetadata: UpdateNodeMetadataInputSchema,
 	updateNodes: UpdateNodesInputSchema,
 	moveNode: MoveNodeInputSchema,
+	checkNode: CheckNodeInputSchema,
 	// Delete
 	deleteNode: DeleteNodeInputSchema,
 	// File-lifecycle

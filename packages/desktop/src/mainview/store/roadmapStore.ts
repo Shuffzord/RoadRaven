@@ -1,5 +1,6 @@
 import type { RawNodeDatum } from "react-d3-tree";
 import { create } from "zustand";
+import type { NodeCheck } from "../../../../../packages/core/src/check";
 import {
 	applyGitPatch,
 	type GitLinkPatch,
@@ -150,6 +151,7 @@ type NewNodeOptions = {
 	notes?: string;
 	metadata?: Record<string, unknown>;
 	git?: GitLink;
+	check?: NodeCheck;
 	liveEvent?: {
 		lastEventAt: number;
 		source?: string;
@@ -178,6 +180,7 @@ function makeNewNode(
 		...(options?.type === undefined ? {} : { type: options.type }),
 		...(options?.notes === undefined ? {} : { notes: options.notes }),
 		...(options?.metadata === undefined ? {} : { metadata: options.metadata }),
+		...(options?.check === undefined ? {} : { check: options.check }),
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -228,6 +231,20 @@ function writeGitInPlace(
 	return changed;
 }
 
+/** Set the node's check in place, or remove it with null; undefined keeps it. */
+function writeCheckInPlace(
+	node: RoadmapNode,
+	check: NodeCheck | null | undefined,
+	now: string,
+): string[] {
+	if (check === undefined) return [];
+	if (sameValue(node.check, check ?? undefined)) return [];
+	if (check) node.check = check;
+	else delete node.check;
+	node.updatedAt = now;
+	return ["check"];
+}
+
 /**
  * v0.7 Phase 2 (batch updateNodes): apply one batch item to a node IN PLACE.
  * Mirrors the single-item updateNodeStatus/Notes/Metadata mutations, including
@@ -242,6 +259,7 @@ function applyNodePatchInPlace(
 		notes?: string;
 		metadata?: Record<string, unknown>;
 		git?: GitLink | null;
+		check?: NodeCheck | null;
 	},
 	now: string,
 ): string[] {
@@ -258,6 +276,7 @@ function applyNodePatchInPlace(
 	if (patch.git !== undefined) {
 		changed.push(...writeGitInPlace(node, patch.git ?? undefined, now));
 	}
+	changed.push(...writeCheckInPlace(node, patch.check, now));
 	if (patch.metadata !== undefined) {
 		const keys = changedKeys("metadata", node.metadata, patch.metadata);
 		if (keys.length > 0) {
@@ -570,7 +589,7 @@ interface RoadmapState {
 	 *  patch-merge happens in the caller). Keeps the D-02 no-clone contract:
 	 *  in-place mutation, no treeData ref change, no dataKey bump. Returns the
 	 *  changed field names of each item, in input order. `git` is the FINAL
-	 *  link from applyGitPatch (null removes it). */
+	 *  link from applyGitPatch and `check` the whole check (null removes it). */
 	updateNodesBatch: (
 		updates: Array<{
 			nodeId: string;
@@ -578,6 +597,7 @@ interface RoadmapState {
 			notes?: string;
 			metadata?: Record<string, unknown>;
 			git?: GitLink | null;
+			check?: NodeCheck | null;
 		}>,
 	) => string[][];
 	/** v0.9.3: write a node's branch / pull request link — the agents' patch

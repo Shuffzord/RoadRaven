@@ -35,6 +35,8 @@ type WsData = {
 	helloAt: number | null;
 	connectedAt: number;
 	id: string;
+	/** Set by browsers only: the web page that opened the connection. */
+	origin?: string;
 };
 
 export interface EventServerHandle {
@@ -245,6 +247,7 @@ export async function startEventServer(
 							helloAt: null,
 							connectedAt: Date.now(),
 							id: crypto.randomUUID(),
+							origin: req.headers.get("origin") ?? undefined,
 						} satisfies WsData,
 					});
 					if (ok) return;

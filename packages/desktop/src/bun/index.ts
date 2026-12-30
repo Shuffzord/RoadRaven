@@ -13,6 +13,7 @@ import { flushPending, pushDialogAllowlistPath } from "./saveFile";
 // Persistence surface re-exports — imported by Plan 04b/04c
 export { atomicWrite, splitSchemaByOwnership };
 
+import { killRunningChecks } from "./checks/runCommand";
 import { createCloseGuard } from "./closeGuard";
 import {
 	DEFAULT_PORT,
@@ -35,6 +36,7 @@ import {
 	defineMainRpc,
 	onWillClose,
 } from "./platform/window";
+import { createCheckRpcHandlers } from "./rpc/checkRpc";
 import { createDialogRpcHandlers } from "./rpc/dialogRpc";
 import { createEventApiRpcHandlers } from "./rpc/eventApiRpc";
 import {
@@ -264,6 +266,7 @@ process.on("SIGINT", async () => {
 
 // Synchronous-only hook — log for audit. before-quit / SIG* are the primaries.
 process.on("exit", (code) => {
+	killRunningChecks();
 	bunLogger.info`process.exit(${code}) — flush must have run via before-quit or SIG* path`;
 });
 
@@ -292,6 +295,8 @@ const rpc = defineMainRpc<RoadmapRPCType>({
 			}),
 
 			...createDialogRpcHandlers(),
+
+			...createCheckRpcHandlers(),
 
 			...createWindowRpcHandlers({
 				getMainWindow: () => mainWindow,

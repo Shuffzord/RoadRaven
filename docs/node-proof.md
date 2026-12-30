@@ -1,0 +1,127 @@
+# Node checks and proof
+
+A node can carry a **check**. RoadRaven refuses to move that node to a status
+of the `done` category until the check has passed for the current commit, shows
+the proof on the card, and flags a done node whose proof has gone stale.
+
+This page is both the reference and the threat model of the part that runs
+commands.
+
+## The check
+
+`node.check` holds one or more conditions; all of them must hold.
+
+| Key | Holds when |
+|---|---|
+| `run` (argv array), with optional `cwd` and `timeoutSec` | The command exits with 0. No shell: `["bun", "run", "test"]`, not `"bun run test"`. |
+| `files.changed` | For every pattern, at least one matching file changed since the node was started. |
+| `files.unchanged` | No file matching any pattern changed since the node was started. A pattern that matches no file fails. |
+| `landedOn` | The current commit is on that branch, for example `origin/main`. |
+| `pr` | The node's linked pull request is `merged` into the current commit, or has `checks-passed` for it. Uses the `gh` command. |
+
+Patterns are git's: `*`, `**`, `?` and `[abc]`, from the project folder. Braces
+and a leading `!` are refused.
+
+`check.base` is written by the app: the commit the node was at when it first
+left an open status. File and pull request conditions count from there.
+
+Agents set a check with `createNode` or `updateNodes` and run it with
+`checkNode`. **Once a node has a check, no agent can change or remove it,** and
+no agent can delete the node: only you can, in the side panel.
+
+## What a move to done needs
+
+- The node's own check, or without one the check of its nearest ancestor that
+  has one. So one check on a phase guards the tasks under it. A `uat` node
+  without a check of its own is exempt: there, you are the check.
+- Every check below the node. A stage or a goal cannot be done while a check
+  under it has not passed for the current commit.
+
+A node with no check above, on or below it behaves as it did before.
+
+An agent's move is refused with `proof_required`, and the reason. You can
+always overrule: the app asks, and the card then says **Accepted by you**, not
+that it passed.
+
+## Which folder, which commit
+
+- The project is the git repository that holds the roadmap file, or the folder
+  you picked in the side panel for a roadmap kept elsewhere.
+- If the node's `git.branch` is checked out in a worktree of that repository,
+  the check runs there. If the branch exists, is checked out nowhere and is not
+  merged, the check is unavailable: its result would belong to other work.
+- The working tree must be clean (the roadmap's own files do not count).
+  A result on uncommitted changes belongs to no commit, and with several agents
+  in one tree it may belong to somebody else's half-finished edit.
+- `HEAD` and the tree are compared before and after the run. If either moved,
+  the result is thrown away.
+- Checks in one worktree run one at a time. The same command for several nodes
+  at the same commit runs once.
+- A proof is stale when the project's content differs from the commit it was
+  taken at. Commits that only touch the roadmap file do not make it stale.
+
+## Threat model
+
+### What is new
+
+Before this feature nothing a socket client sent was ever executed. Now a node
+can name a command. The Event API socket is bound to localhost and has no
+authentication, and a roadmap file can come from anyone (a cloned repository, a
+download). So a command in a node is untrusted input.
+
+### Who we defend against
+
+| Actor | Can do | Must not get |
+|---|---|---|
+| Agent that is wrong or in a hurry | Call every tool, commit, edit files | A done node without a passing check |
+| Any local process, through the socket | Send any frame | Code execution; a done node without proof |
+| A web page in the user's browser | Open a WebSocket to localhost | Anything at all from the check tools |
+| Author of a roadmap file or repository | Choose every byte of both | Code execution because you opened a file |
+
+### What we do not defend against
+
+- **A process running as you that edits the app's own data or your files.** It
+  can already run anything you can. Proofs and approvals are kept out of the
+  roadmap file and the project so that this takes a deliberate attack on
+  RoadRaven's data folder, not a careless edit.
+- **A command you approved.** Approving `bun run test` trusts the project's
+  own scripts and tests, exactly as running it in your terminal does. An agent
+  that can edit the tests can weaken them; add `files.unchanged` for tests that
+  must not move.
+- **Editing the roadmap file to remove a check.** Whoever can write the plan
+  can rewrite the plan. Setting a node done in the file is caught (it shows as
+  done without proof); deleting its check there is visible only in the diff.
+- **Files that git ignores.** They are not part of the commit and do not make
+  the tree dirty, so a check may pass because of one.
+
+### Rules
+
+1. **Nothing runs until you approve it.** The unit is the exact argv, the exact
+   folder within the project and the project itself. No patterns, no prefixes.
+   The same command in another project needs its own approval.
+2. **Approval happens in a native window of the main process** that shows
+   exactly what will be stored. No socket tool can approve, and the webview can
+   only ask for that window.
+3. **No shell, ever.** argv goes to the operating system as is. Arguments with
+   control, bidirectional or invisible characters are refused when the check is
+   written, so what you read is what runs.
+4. **A project cannot swap the program.** Programs are looked up in the absolute
+   folders of `PATH`, never in the project, and library preload variables are
+   dropped (the app's own launcher sets one with a relative path).
+5. **Before a project is approved, git is only asked where it is.** `git status`
+   and `git diff` can start programs named in a repository's own config, so they
+   wait for the approval, and hooks, fsmonitor and external diff stay off after.
+6. **The app picks the folder.** Only worktrees registered in the approved
+   repository count. `cwd` is relative and is resolved through symlinks; one
+   that leaves the worktree is refused.
+7. **Proofs are written only by the app,** in its data folder (`checks.json`,
+   readable by you alone), and are bound to project, node, the exact check and
+   the commit. Nothing in a roadmap file or a message is read as proof.
+8. **Every way to done goes through the same gate:** the status tools, batches,
+   `createNode`, the raw event path, and the event log replayed on load.
+9. **Requests that carry a browser `Origin` get no check tools.**
+10. **It fails closed.** Unreadable approvals mean nothing is approved. No git,
+   no commit, a dirty tree, a timeout or a killed command mean no proof.
+11. **Bounded.** One run at a time per worktree, 10 minutes by default and 60
+    at most, the whole process group is killed at the deadline, and only the end
+    of the output is kept.

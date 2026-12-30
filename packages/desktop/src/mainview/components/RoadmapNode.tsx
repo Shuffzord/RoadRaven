@@ -38,6 +38,7 @@ import { useIsNodeLive, useRoadmapStore } from "../store/roadmapStore";
 import { userThemeFiles, useThemeStore } from "../store/themeStore";
 import { resolveThemeFile } from "../themes";
 import { NodeGitChip } from "./NodeGitChip";
+import { NodeProofBadge } from "./NodeProofBadge";
 
 // Node ink: a theme with light cards on dark chrome (contrast, moss) sets
 // --rv-text-node; every other theme falls through to --rv-text-primary.
@@ -534,6 +535,9 @@ export const RoadmapNodeCard = memo(function RoadmapNodeCard({
 				<span className="w-1.5 h-1.5 rounded-full bg-[var(--badge-color)]" />
 				{label}
 			</span>
+
+			{/* Proof line — renders nothing on a node without a check. */}
+			<NodeProofBadge nodeId={nodeId} />
 
 			{/* Progress line — parents, and active leaves (see progressText). */}
 			{progress && (

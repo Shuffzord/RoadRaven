@@ -9,6 +9,7 @@
 // cascade_required (D-11), cannot_delete_last_root, move_would_create_cycle,
 // unknown_tool.
 import { z } from "zod";
+import type { NodeCheck } from "../../../../../packages/core/src/check";
 import {
 	applyGitPatch,
 	type GitLinkPatch,
@@ -38,6 +39,7 @@ import type { IntegrationEvent } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { isDescendantOf } from "../lib/treeWalk";
 import { withoutHistory } from "../store/historyStore";
+import { checkNodeTool, gateAgentWrite } from "./agentProofGate";
 
 export type AgentResult =
 	| { ok: true; data: unknown }
@@ -358,6 +360,7 @@ const SUPPORTED_TOOLS = [
 	"updateNodeMetadata",
 	"updateNodes",
 	"moveNode",
+	"checkNode",
 	"deleteNode",
 	"saveFile",
 	"saveFileAs",
@@ -385,6 +388,7 @@ type BatchUpdateItem = {
 	notesMode?: "replace" | "append";
 	metadata?: Record<string, unknown | null>;
 	git?: GitLinkPatch | null;
+	check?: NodeCheck;
 };
 
 type StagedNode = Pick<RoadmapNode, "notes" | "metadata" | "git">;
@@ -394,6 +398,7 @@ type ResolvedItem = {
 	notes?: string;
 	metadata?: Record<string, unknown>;
 	git?: GitLink | null;
+	check?: NodeCheck;
 };
 
 /**
@@ -413,7 +418,8 @@ function resolveBatchItem(
 		u.metadata === undefined
 			? undefined
 			: mergeMetadataPatch(current.metadata, u.metadata);
-	const item = { nodeId: u.nodeId, status: u.status, notes, metadata };
+	const { nodeId, status, check } = u;
+	const item = { nodeId, status, notes, metadata, check };
 	if (u.git === undefined) return item;
 	const link = applyGitPatch(
 		{ git: current.git, metadata: metadata ?? current.metadata },
@@ -602,6 +608,8 @@ export async function handleAgentRequest(
 	tool: string,
 	args: Record<string, unknown>,
 ): Promise<AgentResult> {
+	const refused = await gateAgentWrite(tool, args, resolveStatus);
+	if (refused) return refused;
 	const { useRoadmapStore, hasUnsavedEdits } = await import(
 		"../store/roadmapStore"
 	);
@@ -790,6 +798,7 @@ export async function handleAgentRequest(
 					type: typeof args.type === "string" ? args.type : undefined,
 					notes: typeof args.notes === "string" ? args.notes : undefined,
 					...fields,
+					check: args.check as NodeCheck | undefined,
 					liveEvent: { lastEventAt: Date.now(), source, meta },
 				}),
 			);
@@ -975,6 +984,9 @@ export async function handleAgentRequest(
 		// complexity flat; see handleUpdateNodesBatch above the dispatcher).
 		case "updateNodes":
 			return handleUpdateNodesBatch(args, store, useRoadmapStore, eventLog);
+
+		case "checkNode":
+			return checkNodeTool(args);
 
 		case "moveNode": {
 			const nodeId = args.nodeId as string;

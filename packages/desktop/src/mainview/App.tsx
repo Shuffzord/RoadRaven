@@ -15,10 +15,12 @@ import { StatusBar } from "./components/StatusBar";
 import { StatusListDialog } from "./components/StatusListDialog";
 import { ThemeEditor } from "./components/ThemeEditor/ThemeEditorDialog";
 import { TopBar } from "./components/TopBar";
+import { UnprovenDialog } from "./components/UnprovenDialog";
 import { UpdateAvailableDialog } from "./components/UpdateAvailableDialog";
 import { useAutosave } from "./hooks/useAutosave";
 import { useFileActions } from "./hooks/useFileActions";
 import { useFileViewSettings } from "./hooks/useFileViewSettings";
+import { useProofWatch } from "./hooks/useProofWatch";
 import { useReopenLastFile } from "./hooks/useReopenLastFile";
 import { useUiSettingsHydration } from "./hooks/useUiSettingsHydration";
 import { useWindowTitle } from "./hooks/useWindowTitle";
@@ -45,6 +47,8 @@ export default function App() {
 	// v0.8.4 Phase 2: restore + persist the open file's layout orientation and
 	// layout knobs (fileSettings[path]).
 	useFileViewSettings();
+	// Keeps the cards' proof current (docs/node-proof.md).
+	useProofWatch();
 
 	// Plan 04-03: 1Hz tick for live-pulse selector re-evaluation (D-14/D-15).
 	// bumpLiveTick increments liveTick in roadmapStore; useIsNodeLive selectors
@@ -114,6 +118,7 @@ export default function App() {
 			<StatusBar />
 			<ConfirmationDialog />
 			<DiscardChangesDialog />
+			<UnprovenDialog />
 			<UpdateAvailableDialog />
 			<SaveFailureModal />
 			<ExternalEditToast />

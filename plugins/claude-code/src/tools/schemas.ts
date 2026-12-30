@@ -16,6 +16,7 @@
 // - Cycle detection / cross-$ref / cascade gates live in the handler, not Zod (the
 //   schema only checks the input shape, not the live tree state).
 import { z } from "zod";
+import { NewNodeCheckSchema } from "../../../../packages/core/src/check";
 import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
@@ -77,6 +78,10 @@ const GitLinkPatchInput = z
 	.describe(
 		"Branch / pull request link patch: null value deletes that key, unlisted keys kept, null removes the link. Lands on the link legacy metadata (branch, pr, pr_url, head) held, and removes those metadata keys. Needs app 0.9.3 or newer.",
 	);
+
+const CheckInput = NewNodeCheckSchema.describe(
+	'What must hold before the node may be done; all given conditions must. run: the command as an argv array, no shell, e.g. ["bun","run","test"], with cwd (a folder inside the project) and timeoutSec. files.changed / files.unchanged: glob patterns of files that must have changed / must not have changed since the node was started. landedOn: a branch the commit must be on. pr: "merged" or "checks-passed" for the linked pull request. The human allows each command once. An agent cannot change or remove a check once the node has one.',
+);
 
 // A status input: the app resolves it against the open roadmap and refuses
 // anything else with invalid_status listing the roadmap's ids.
@@ -143,6 +148,7 @@ export const CreateNodeInputSchema = z.object({
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 	git: GitLinkPatchInput.optional(),
+	check: CheckInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -234,16 +240,18 @@ export const UpdateNodesInputSchema = z.object({
 							"Shallow metadata patch — null value deletes that key, unlisted keys preserved",
 						),
 					git: GitLinkPatchInput.optional(),
+					check: CheckInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
 						u.metadata !== undefined ||
-						u.git !== undefined,
+						u.git !== undefined ||
+						u.check !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata, git",
+							"Each update needs at least one of status, notes, metadata, git, check",
 					},
 				),
 		)
@@ -260,6 +268,14 @@ export const MoveNodeInputSchema = z.object({
 	newParentId: IdString,
 	position: z.number().int().min(0).optional(),
 	expectedRevision: ExpectedRevision,
+});
+
+export const CheckNodeInputSchema = z.object({
+	nodeId: IdString.describe("The node you want to set done"),
+	again: z
+		.boolean()
+		.optional()
+		.describe("Also run a check that already failed at this commit"),
 });
 
 // -- Delete tool --------------------------------------------------------------

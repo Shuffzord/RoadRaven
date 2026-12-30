@@ -116,13 +116,15 @@ const MIN_APP_VERSION: Record<string, string> = {
 // updateNodes' notesMode. An older app cannot say how old it is.
 const SELF_DESCRIBING_SINCE = "0.9.3";
 
+type OpenFile = { appVersion?: string; supportedTools?: string[] } | undefined;
+
+const readOpenFile = (wsClient: WsClientLike) =>
+	wsClient.request("getOpenFile", {}) as Promise<OpenFile>;
+
 async function readAppVersion(
 	wsClient: WsClientLike,
 ): Promise<string | undefined> {
-	const open = (await wsClient.request("getOpenFile", {})) as
-		| { appVersion?: string }
-		| undefined;
-	return open?.appVersion;
+	return (await readOpenFile(wsClient))?.appVersion;
 }
 
 function versionMismatch(
@@ -249,26 +251,52 @@ function sentToAppThatKnows(
 	};
 }
 
+// An app from before node checks would drop `check` without a word, and the
+// node could then be set done without proof. Such an app has no checkNode.
+function sentToAppWithChecks(wsClient: WsClientLike): WsClientLike {
+	return {
+		async request(method, params) {
+			const items = [params, ...((params.updates ?? []) as unknown[])];
+			if (items.some((i) => (i as { check?: unknown }).check !== undefined)) {
+				const open = await readOpenFile(wsClient);
+				if (!open?.supportedTools?.includes("checkNode"))
+					throw Object.assign(
+						new Error("The running RoadRaven app does not know node checks."),
+						{
+							code: "version_mismatch" satisfies AgentErrorCode,
+							hint: "Nothing was sent. Update the RoadRaven app, or leave check out.",
+						},
+					);
+			}
+			return wsClient.request(method, params);
+		},
+	};
+}
+
 // updateNodes: an app from before notesMode would REPLACE the notes an agent
 // meant to append to; one from before `git` would drop the link.
 export function updateNodesCallback(wsClient: WsClientLike) {
 	return agentToolCallback(
 		"updateNodes",
-		sentToAppThatKnows(wsClient, (params) => {
-			const updates = params.updates as
-				| { notesMode?: string; git?: unknown }[]
-				| undefined;
-			if (updates?.some((u) => u.notesMode === "append")) {
-				return {
-					option: 'notesMode "append"',
-					without: "leave the notes out of the batch",
-				};
-			}
-			if (updates?.some((u) => u.git !== undefined)) {
-				return { option: "git", without: "leave git out of the batch" };
-			}
-			return undefined;
-		}),
+		sentToAppThatKnows(
+			wsClient,
+			(params) => {
+				const updates = params.updates as
+					| { notesMode?: string; git?: unknown }[]
+					| undefined;
+				if (updates?.some((u) => u.notesMode === "append")) {
+					return {
+						option: 'notesMode "append"',
+						without: "leave the notes out of the batch",
+					};
+				}
+				if (updates?.some((u) => u.git !== undefined)) {
+					return { option: "git", without: "leave git out of the batch" };
+				}
+				return undefined;
+			},
+			sentToAppWithChecks(wsClient),
+		),
 	);
 }
 
@@ -276,10 +304,13 @@ export function updateNodesCallback(wsClient: WsClientLike) {
 export function createNodeCallback(wsClient: WsClientLike) {
 	return agentToolCallback(
 		"createNode",
-		sentToAppThatKnows(wsClient, (params) =>
-			params.git === undefined
-				? undefined
-				: { option: "git", without: "leave git out" },
+		sentToAppThatKnows(
+			wsClient,
+			(params) =>
+				params.git === undefined
+					? undefined
+					: { option: "git", without: "leave git out" },
+			sentToAppWithChecks(wsClient),
 		),
 	);
 }

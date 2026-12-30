@@ -1,0 +1,296 @@
+// Every way to a done status meets the gate for node checks
+// (docs/node-proof.md, rule 8). The main process is a table of states here;
+// tests/unit/bun/checks/engine.test.ts tests the real one.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
+import type { CheckRequest, CheckState } from "../../../../../shared/checks";
+
+const main = vi.hoisted(() => ({
+	/** By node id; a check nobody set here has not run. */
+	states: {} as Record<string, string>,
+	asked: [] as unknown[],
+	answer(request: unknown) {
+		main.asked.push(request);
+		return Promise.resolve(
+			(request as CheckRequest).targets.map(({ nodeId }) => ({
+				nodeId,
+				state: main.states[nodeId] ?? "not-run",
+			})) as CheckState[],
+		);
+	},
+}));
+vi.mock("../../../src/mainview/rpc", () => ({
+	electroview: {
+		rpc: {
+			request: {
+				getCheckStates: main.answer,
+				runChecks: main.answer,
+				currentCommit: () => Promise.resolve({ commit: "c".repeat(40) }),
+			},
+		},
+	},
+}));
+
+import {
+	applyStatusEvents,
+	changeStatus,
+} from "../../../src/mainview/lib/proofGate";
+import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
+import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
+import { useProofStore } from "../../../src/mainview/store/proofStore";
+import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
+import { useToastStore } from "../../../src/mainview/store/toastStore";
+
+const check = { run: ["bun", "run", "test"] };
+const makeSchema = (): RoadmapSchema => ({
+	version: "1.0",
+	title: "Plan",
+	nodes: [
+		{
+			id: "goal",
+			title: "Goal",
+			status: "in-progress",
+			children: [
+				{
+					id: "phase",
+					title: "Phase",
+					status: "in-progress",
+					check,
+					children: [
+						{ id: "task", title: "Task", status: "in-progress" },
+						{ id: "look", title: "Look", status: "not-started", type: "uat" },
+					],
+				},
+				{ id: "free", title: "Free", status: "in-progress" },
+				{
+					id: "files",
+					title: "Files",
+					status: "not-started",
+					check: { files: { unchanged: ["tests/**"] } },
+				},
+			],
+		},
+	],
+});
+
+const store = () => useRoadmapStore.getState();
+const node = (id: string) => store().nodeIndex.get(id);
+const statusOf = (id: string) => node(id)?.status;
+const call = (tool: string, args: Record<string, unknown>) =>
+	handleAgentRequest(tool, args);
+const setDone = (nodeId: string) =>
+	call("updateNodeStatus", { nodeId, status: "completed" });
+
+beforeEach(() => {
+	main.states = {};
+	main.asked = [];
+	store().loadSchema(makeSchema(), "/p/plan.json");
+});
+afterEach(() => {
+	useRoadmapStore.setState({ schema: null, nodeIndex: new Map() });
+	useEventLogStore.setState({ rows: [] });
+	useToastStore.setState({ toasts: [] });
+	useProofStore.setState({ states: {}, pending: null });
+});
+
+describe("an agent's move to done", () => {
+	it("is refused with the reason until the node's check passed", async () => {
+		expect(await setDone("phase")).toMatchObject({
+			ok: false,
+			code: "proof_required",
+			hint: expect.stringContaining("checkNode"),
+			data: { checks: [{ nodeId: "phase", command: "bun run test" }] },
+		});
+		expect(statusOf("phase")).toBe("in-progress");
+		main.states.phase = "passed";
+		expect((await setDone("phase")).ok).toBe(true);
+		expect(statusOf("phase")).toBe("completed");
+	});
+
+	it("is refused in every state but passed and accepted", async () => {
+		for (const state of ["stale", "failed", "running", "needs-approval"]) {
+			main.states.phase = state;
+			expect(await setDone("phase")).toMatchObject({ code: "proof_required" });
+		}
+	});
+
+	it("takes the category name for the status it stands for", async () => {
+		const args = { nodeId: "phase", status: "done" };
+		expect(await call("updateNodeStatus", args)).toMatchObject({
+			code: "proof_required",
+		});
+	});
+
+	it("needs the ancestor's check for a task and every check below for a parent", async () => {
+		expect((await setDone("task")).ok).toBe(false);
+		expect(await setDone("goal")).toMatchObject({
+			data: { checks: [{ nodeId: "phase" }, { nodeId: "files" }] },
+		});
+		main.states.phase = "passed";
+		expect((await setDone("task")).ok).toBe(true);
+	});
+
+	it("leaves unguarded and uat nodes as they were", async () => {
+		expect((await setDone("free")).ok).toBe(true);
+		expect((await setDone("look")).ok).toBe(true);
+		expect(main.asked).toEqual([]);
+	});
+
+	it("refuses the whole batch, naming the item", async () => {
+		const result = await call("updateNodes", {
+			updates: [
+				{ nodeId: "free", status: "completed" },
+				{ nodeId: "phase", status: "completed" },
+			],
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "batch_validation_failed",
+			data: {
+				failures: [{ index: 1, nodeId: "phase", code: "proof_required" }],
+			},
+		});
+		expect(statusOf("free")).toBe("in-progress");
+	});
+
+	it("counts a check and a branch that come in the same batch", async () => {
+		const updates = [
+			{ nodeId: "free", status: "completed", check, git: { branch: "b" } },
+		];
+		expect((await call("updateNodes", { updates })).ok).toBe(false);
+		expect(main.asked[0]).toMatchObject({
+			targets: [{ nodeId: "free", check, branch: "b", done: false }],
+		});
+	});
+
+	it("is refused for a new node under a check, and for one with a check", async () => {
+		const create = (args: Record<string, unknown>) =>
+			call("createNode", { title: "New", status: "completed", ...args });
+		expect(await create({ parentId: "phase" })).toMatchObject({
+			code: "proof_required",
+		});
+		expect(await create({ parentId: "free", check })).toMatchObject({
+			code: "proof_required",
+		});
+		expect((await create({ parentId: "free" })).ok).toBe(true);
+	});
+
+	it("leaves a stale revision to the revision check", async () => {
+		const args = {
+			nodeId: "phase",
+			status: "completed",
+			expectedRevision: 999,
+		};
+		expect(await call("updateNodeStatus", args)).toMatchObject({
+			code: "stale_write",
+		});
+	});
+
+	it("is kept in the event log when refused", async () => {
+		await setDone("phase");
+		expect(useEventLogStore.getState().rows).toMatchObject([
+			{ nodeId: "phase", meta: { code: "proof_required" } },
+		]);
+	});
+});
+
+describe("an agent and the check itself", () => {
+	const update = (item: Record<string, unknown>) =>
+		call("updateNodes", { updates: [item] });
+
+	it("can add one, not change it; the same one again is no change", async () => {
+		expect((await update({ nodeId: "free", check })).ok).toBe(true);
+		expect(node("free")?.check).toEqual(check);
+		expect((await update({ nodeId: "free", check })).ok).toBe(true);
+		expect(
+			await update({ nodeId: "free", check: { run: ["true"] } }),
+		).toMatchObject({ data: { failures: [{ code: "check_locked" }] } });
+	});
+
+	it("cannot slip a second check in with the first", async () => {
+		const updates = [
+			{ nodeId: "free", check },
+			{ nodeId: "free", check: { run: ["true"] } },
+		];
+		expect((await call("updateNodes", { updates })).ok).toBe(false);
+		expect(node("free")?.check).toBeUndefined();
+	});
+
+	it("cannot delete a node that has one, or a parent of one", async () => {
+		for (const nodeId of ["phase", "goal"])
+			expect(await call("deleteNode", { nodeId, cascade: true })).toMatchObject(
+				{ code: "check_locked" },
+			);
+		expect((await call("deleteNode", { nodeId: "task" })).ok).toBe(true);
+	});
+
+	it("notes the starting commit once, when work starts", async () => {
+		const start = { nodeId: "files", status: "in-progress" };
+		await call("updateNodeStatus", start);
+		expect(node("files")?.check?.base).toBe("c".repeat(40));
+		const files = { unchanged: ["src/**"] };
+		await update({ nodeId: "free", check: { files } });
+		expect(node("free")?.check?.base).toBe("c".repeat(40));
+	});
+});
+
+describe("checkNode", () => {
+	it("says whether the node may be done and what is next", async () => {
+		main.states.phase = "needs-approval";
+		expect(await call("checkNode", { nodeId: "task" })).toMatchObject({
+			ok: true,
+			data: { mayBeDone: false, next: expect.stringContaining("Allow") },
+		});
+		main.states.phase = "passed";
+		expect(await call("checkNode", { nodeId: "phase" })).toMatchObject({
+			data: { mayBeDone: true },
+		});
+	});
+
+	it("says so when nothing guards the node, or there is no node", async () => {
+		expect(await call("checkNode", { nodeId: "free" })).toMatchObject({
+			data: { checks: [], next: expect.stringContaining("without proof") },
+		});
+		expect(await call("checkNode", { nodeId: "nope" })).toMatchObject({
+			code: "node_not_found",
+		});
+	});
+});
+
+describe("the event path", () => {
+	const event = (nodeId: string, status = "completed") => ({
+		nodeId,
+		status,
+		source: "ci",
+		lastEventAt: 1,
+	});
+
+	it("drops an unproven done with a toast and applies the rest", async () => {
+		await applyStatusEvents([event("phase"), event("free")]);
+		expect(statusOf("phase")).toBe("in-progress");
+		expect(statusOf("free")).toBe("completed");
+		expect(useToastStore.getState().toasts[0].detail).toContain("Phase");
+		main.states.phase = "passed";
+		await applyStatusEvents([event("phase")]);
+		expect(statusOf("phase")).toBe("completed");
+	});
+
+	it("drops one replayed from the log on load, quietly", async () => {
+		await applyStatusEvents([event("phase")], true);
+		expect(statusOf("phase")).toBe("in-progress");
+		expect(useToastStore.getState().toasts).toEqual([]);
+	});
+});
+
+describe("your own move", () => {
+	it("asks before an unproven done and goes through otherwise", async () => {
+		await changeStatus("phase", "completed");
+		expect(statusOf("phase")).toBe("in-progress");
+		expect(useProofStore.getState().pending).toMatchObject({
+			nodeId: "phase",
+			blockers: [{ state: "not-run" }],
+		});
+		await changeStatus("phase", "blocked");
+		expect(statusOf("phase")).toBe("blocked");
+	});
+});

@@ -19,6 +19,7 @@ type WsLike = ServerWebSocket<{
 	version?: string;
 	helloAt: number | null;
 	connectedAt: number;
+	origin?: string;
 }>;
 
 type MainWindowLike = Parameters<typeof activateMainWindow>[0] & {
@@ -75,6 +76,12 @@ function raiseOnReveal(method: string, mainWindow: MainWindowLike): void {
 	}
 }
 
+/** Runs a check or writes one (docs/node-proof.md, rule 9). */
+function isCheckRequest({ method, params }: AgentRequest): boolean {
+	const updates = Array.isArray(params.updates) ? params.updates : [];
+	return method === "checkNode" || [params, ...updates].some((p) => p?.check);
+}
+
 /**
  * Phase 6 PLUG-AGENT-TRANSPORT-01 / SAFETY-01..03.
  *
@@ -120,6 +127,16 @@ export async function agentRequestHandler(
 	if (!validated.ok) {
 		agentLogger.warn`Agent request input validation failed tool=${request.method} error=${validated.error}`;
 		sendError(ws, request.id, validated.code, validated.error, validated.hint);
+		return;
+	}
+	if (ws.data.origin && isCheckRequest(request)) {
+		agentLogger.warn`Check request from a web page refused origin=${ws.data.origin}`;
+		sendError(
+			ws,
+			request.id,
+			"agent_api_disabled",
+			"Node checks are not available to web pages.",
+		);
 		return;
 	}
 	// Replace request.params with the validated (and parsed) data so downstream

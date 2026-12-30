@@ -20,6 +20,7 @@ import { trackMenuFocus } from "../lib/focusHandoff";
 import { requestNodeFocus } from "../lib/focusRequest";
 import { stepHistoryAndReveal } from "../lib/historyActions";
 import { getNodeCollapseState, toggleNodeCollapse } from "../lib/nodeCollapse";
+import { changeStatus } from "../lib/proofGate";
 import { indentAndReveal, outdentAndReveal } from "../lib/structureActions";
 import { indentTarget, outdentTarget } from "../lib/treeEdits";
 import { useFileViewStore } from "../store/fileViewStore";
@@ -107,7 +108,6 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 		moveNodeUp,
 		moveNodeDown,
 		requestDelete,
-		updateNodeStatus,
 	} = useRoadmapStore(
 		useShallow((s) => ({
 			addChild: s.addChild,
@@ -119,7 +119,6 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 			moveNodeUp: s.moveNodeUp,
 			moveNodeDown: s.moveNodeDown,
 			requestDelete: s.requestDelete,
-			updateNodeStatus: s.updateNodeStatus,
 		})),
 	);
 	const canPaste = useRoadmapStore((s) => s.lastCopiedSubtree !== null);
@@ -281,7 +280,7 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 							<ContextMenuPrimitive.Item
 								key={s.id}
 								className={ITEM_CLASS}
-								onSelect={() => updateNodeStatus(nodeId, s.id)}
+								onSelect={() => void changeStatus(nodeId, s.id)}
 							>
 								<span>{s.label ?? s.id}</span>
 							</ContextMenuPrimitive.Item>

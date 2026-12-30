@@ -1,0 +1,41 @@
+import type { CheckState, CheckStateName } from "../../../../../shared/checks";
+
+type Tone = "good" | "bad" | "plain";
+export interface ProofText {
+	text: string;
+	tone: Tone;
+}
+
+const short = (commit = "") => commit.slice(0, 7);
+
+const WHILE_OPEN: Record<CheckStateName, (s: CheckState) => ProofText> = {
+	passed: (s) => ({
+		text: `✓ Check passed at ${short(s.commit)}`,
+		tone: "good",
+	}),
+	accepted: () => ({ text: "Accepted by you", tone: "plain" }),
+	stale: () => ({ text: "Check is due again", tone: "plain" }),
+	failed: () => ({ text: "✕ Check failed", tone: "bad" }),
+	running: () => ({ text: "Checking…", tone: "plain" }),
+	"not-run": () => ({ text: "Check not run", tone: "plain" }),
+	"needs-approval": () => ({ text: "⚠ Check needs your OK", tone: "bad" }),
+	unavailable: () => ({ text: "⚠ Check cannot run", tone: "bad" }),
+};
+
+const NO_PROOF: ProofText = { text: "⚠ Done without proof", tone: "bad" };
+
+/** What a done node says differently: an unproven done is a warning. */
+const WHEN_DONE: Partial<typeof WHILE_OPEN> = {
+	passed: (s) => ({ text: `✓ Proven at ${short(s.commit)}`, tone: "good" }),
+	stale: (s) => ({ text: `⚠ Proof is old (${short(s.commit)})`, tone: "bad" }),
+	failed: () => ({ text: "⚠ Done, but its check fails", tone: "bad" }),
+	"not-run": () => NO_PROOF,
+	"needs-approval": () => NO_PROOF,
+	unavailable: () => NO_PROOF,
+};
+
+/** The card's proof line for a check's state. */
+export function proofText(state: CheckState, done: boolean): ProofText {
+	const say = (done && WHEN_DONE[state.state]) || WHILE_OPEN[state.state];
+	return say(state);
+}
