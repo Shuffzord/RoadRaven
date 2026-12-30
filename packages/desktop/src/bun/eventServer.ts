@@ -68,7 +68,7 @@ type WsData = {
 
 // A connection: Bun's whole socket, because that is what agentRequestHandler
 // asks for. Only `data`, `close` (here) and `send` (there) are used, which is
-// all the browser-mode host's socket has (src/host/serve.ts ServeSocket) —
+// all the browser-mode host's socket has (src/host/nodeServer.ts ServeSocket) —
 // the one part of `serve` that the types below do not check.
 type EventSocket = ServerWebSocket<WsData>;
 
@@ -97,7 +97,7 @@ interface EventServeServer {
 
 /**
  * `Bun.serve` as startEventServer calls it. Bun's own function and the
- * browser-mode host's (src/host/serve.ts) are both checked against this: an
+ * browser-mode host's (src/host/nodeServer.ts) are both checked against this: an
  * option, an `srv` member or a server member that is not listed here does not
  * compile in this file, and one that is listed has to exist in both.
  */

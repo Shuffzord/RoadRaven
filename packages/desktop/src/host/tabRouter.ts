@@ -292,21 +292,21 @@ export function createTabRouter(opts: {
 	/**
 	 * loadFile / newFile / closeFile replace the tab's document with the
 	 * response. Snapshots are held back meanwhile: one arriving first would
-	 * look to the tab's own load guard like a concurrent edit. `respond` is
+	 * look to the tab's own load guard like a concurrent edit. `answer` is
 	 * called and its result sent in one synchronous step, so the content, the
 	 * stamp and knownSeq describe the same state of the host's document.
 	 */
-	const replaceDocument = async (
+	const answerReplacing = async (
 		tab: Tab,
 		id: string,
 		run: () => Promise<(snapshot: DocSnapshot) => Stamped | Unstamped>,
 	): Promise<void> => {
 		tab.replacing++;
 		try {
-			const respond = await run();
+			const answer = await run();
 			const snapshot = currentSnapshot();
-			const result = respond(snapshot);
-			send(tab, { type: "response", id, result });
+			const result = answer(snapshot);
+			respond(tab, id, result);
 			// A stamped response hands the tab the document as it is now. It
 			// cannot carry live-event metadata, though: when there is some, the
 			// tab stays "behind" and the snapshot follows the response.
@@ -323,7 +323,7 @@ export function createTabRouter(opts: {
 	};
 
 	const loadFile = (tab: Tab, id: string, params: unknown): Promise<void> =>
-		replaceDocument(tab, id, async () => {
+		answerReplacing(tab, id, async () => {
 			const path = isRecord(params) ? params.path : undefined;
 			if (typeof path !== "string") throw new Error("loadFile: path missing");
 			const outcome = await openForTab(path);
@@ -342,14 +342,14 @@ export function createTabRouter(opts: {
 		});
 
 	// The `document` requests, each run on the host's document. They send
-	// their own response (see replaceDocument).
+	// their own response (see answerReplacing).
 	const documentRequests: Record<
 		BrowserRequestsRouted<"document">,
 		(tab: Tab, id: string, params: unknown) => Promise<void>
 	> = {
 		loadFile,
 		newFile: (tab, id) =>
-			replaceDocument(tab, id, async () => {
+			answerReplacing(tab, id, async () => {
 				await newForTab();
 				return (snapshot) => ({
 					data: snapshot.schema,
@@ -358,7 +358,7 @@ export function createTabRouter(opts: {
 				});
 			}),
 		closeFile: (tab, id) =>
-			replaceDocument(tab, id, async () => {
+			answerReplacing(tab, id, async () => {
 				await closeForTab();
 				return (snapshot) => ({ ok: true, _sync: stampOf(snapshot) });
 			}),

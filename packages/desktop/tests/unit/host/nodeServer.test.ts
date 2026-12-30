@@ -1,4 +1,4 @@
-// src/host/serve.ts: the slice of Bun.serve that src/bun/eventServer.ts uses,
+// src/host/nodeServer.ts: the slice of Bun.serve that src/bun/eventServer.ts uses,
 // on node:http + ws. The event server's port scan depends on a synchronous
 // EADDRINUSE from `serve`, which is what bindNodeServer's pre-bind preserves.
 import { createServer, type Server } from "node:http";
@@ -14,7 +14,7 @@ import {
 	type BoundServer,
 	bindNodeServer,
 	type ServeSocket,
-} from "../../../src/host/serve";
+} from "../../../src/host/nodeServer";
 import { connect, handshakeStatus } from "./hostHarness";
 
 const HOST = "127.0.0.1";

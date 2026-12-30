@@ -9,6 +9,7 @@ import {
 	BROWSER_RPC_PATH,
 	BROWSER_TOKEN_PARAM,
 } from "../../../../shared/browserProtocol.ts";
+import type { FrontDecision, FrontHandler } from "./nodeServer";
 import {
 	type HostRules,
 	isAllowedHost,
@@ -16,7 +17,6 @@ import {
 	resolveStaticPath,
 	tokensEqual,
 } from "./security";
-import type { FrontDecision, FrontHandler } from "./serve";
 
 const CONTENT_TYPES: Record<string, string> = {
 	".html": "text/html; charset=utf-8",

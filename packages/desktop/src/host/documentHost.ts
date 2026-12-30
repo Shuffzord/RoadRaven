@@ -65,16 +65,16 @@ type SchemaError = { path: string; message: string; code: string };
  * size. No `document`: nothing here renders, and libraries take `document`
  * (not `window`) as the sign of a browser. Returns the removal.
  */
-export function installHostWindow(): () => void {
+export function installWindowGlobal(): () => void {
 	const scope = globalThis as { window?: unknown };
 	if (scope.window !== undefined) return () => undefined;
-	const hostWindow = Object.assign(new EventTarget(), {
+	const windowGlobal = Object.assign(new EventTarget(), {
 		innerWidth: 1280,
 		innerHeight: 800,
 	});
-	scope.window = hostWindow;
+	scope.window = windowGlobal;
 	return () => {
-		if (scope.window === hostWindow) delete scope.window;
+		if (scope.window === windowGlobal) delete scope.window;
 	};
 }
 
