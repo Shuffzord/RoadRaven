@@ -1,6 +1,6 @@
 import type { FSWatcher } from "node:fs";
 import { watch } from "node:fs";
-import { resolve as pathResolve } from "node:path";
+import { basename, dirname, resolve as pathResolve } from "node:path";
 
 const activeWatchers = new Map<string, FSWatcher>();
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -41,7 +41,11 @@ export function watchFile(
 	// Close existing watcher for this path if any
 	stopWatching(filePath);
 
-	const watcher = watch(filePath, (eventType) => {
+	// The folder, not the file: a save by rename (ours and most editors') puts a
+	// new file at the path, and a watcher on the old one would hear nothing more.
+	const name = basename(filePath);
+	const watcher = watch(dirname(filePath), (eventType, changed) => {
+		if (changed && changed.toString() !== name) return;
 		if (eventType !== "change" && eventType !== "rename") return;
 
 		// Debounce: cancel pending timer, set new one

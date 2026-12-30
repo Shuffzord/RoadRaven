@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +32,21 @@ describe("fileWatcher", () => {
 		const callback = vi.fn();
 		watchFile(tempFile, callback);
 		expect(getActiveWatcherCount()).toBe(1);
+	});
+
+	it("keeps hearing changes after the file is replaced by rename", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		for (const version of ["2.0", "3.0"]) {
+			writeFileSync(`${tempFile}.tmp`, `{"version":"${version}"}`, "utf-8");
+			renameSync(`${tempFile}.tmp`, tempFile);
+			await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+				timeout: 2000,
+			});
+			callback.mockClear();
+		}
 	});
 
 	it("should call onChanged after debounce when file changes", async () => {

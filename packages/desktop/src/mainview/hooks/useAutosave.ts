@@ -50,6 +50,12 @@ export function useAutosave(): void {
 			if (state.dataKey !== lastDataKey.current) {
 				lastDataKey.current = state.dataKey;
 				if (structRef.current) clearTimeout(structRef.current);
+				// A load or reload moves the keys but leaves nothing to save; writing
+				// then could overwrite a newer version of the file.
+				if (!hasUnsavedEdits(state)) {
+					lastStatusTick.current = state.statusTick;
+					return;
+				}
 				structRef.current = setTimeout(() => {
 					void flushNow();
 				}, STRUCTURAL_DEBOUNCE_MS);
