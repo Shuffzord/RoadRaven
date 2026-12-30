@@ -391,9 +391,7 @@ const TALL_CARDS_SCHEMA = {
 						"Dependency bumps: clear the high and critical findings so the audit can join the gate",
 					status: "in-progress",
 					git: { repo: "acme/portal", pr: 225 },
-					children: [
-						{ id: "tall-4a", title: "Bump", status: "not-started" },
-					],
+					children: [{ id: "tall-4a", title: "Bump", status: "not-started" }],
 				},
 			],
 		},
