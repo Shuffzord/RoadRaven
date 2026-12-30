@@ -59,7 +59,7 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 		return base + jitter;
 	}
 
-	async function connectOnce(): Promise<boolean> {
+	async function connectOnce(afterTakeover = false): Promise<boolean> {
 		// One quick look, so that a cold start does not wait for a sentinel
 		// nobody is writing. With nothing running, browser mode starts the host
 		// in this process or waits for the process that is starting it
@@ -92,11 +92,19 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 			});
 
 			socket.addEventListener("error", () => {
+				if (connected || afterTakeover) {
+					resolve(false);
+					return;
+				}
 				// The sentinel named a live pid, yet nothing took the connection:
 				// it may be a leftover (kill -9, the pid since reused). ensureHost
-				// probes the port and starts the host here when nobody answers.
-				void ensureHost().catch(() => undefined);
-				resolve(false);
+				// probes the port and starts the host here when nobody answers;
+				// then this attempt goes on to that host, so the call that is
+				// waiting for a connection does not fail.
+				ensureHost().then(
+					(outcome) => resolve(outcome === "host" ? connectOnce(true) : false),
+					() => resolve(false),
+				);
 			});
 
 			// Phase 6 D-15: persistent message listener — correlates response

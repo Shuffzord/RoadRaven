@@ -93,6 +93,29 @@ describe("wsClient in browser mode", () => {
 		await client.close();
 	});
 
+	it("connects to the host it just started without making the first call fail", async () => {
+		vi.mocked(readSentinel).mockResolvedValue(live);
+		vi.mocked(ensureHost).mockResolvedValue("host");
+		const client = createWsClient(options);
+		await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+		const call = client.request("getOpenFile", {});
+
+		// The leftover sentinel's address refuses; the host starts here.
+		MockWebSocket.instances[0].emit("error");
+		await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
+		MockWebSocket.instances[1].emit("open");
+
+		await vi.waitFor(() =>
+			expect(
+				MockWebSocket.instances[1].send.mock.calls.some(([frame]) =>
+					String(frame).includes('"getOpenFile"'),
+				),
+			).toBe(true),
+		);
+		void call.catch(() => undefined);
+		await client.close();
+	});
+
 	it.each([
 		"host",
 		"client",
