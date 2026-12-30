@@ -14,11 +14,8 @@ import { jsonEqual } from "../../../../../packages/core/src/equality";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import type { DocSnapshot } from "../../../../../shared/browserProtocol";
 import {
-	buildNodeIndex,
-	collectSearchMatches,
 	getAncestorPath,
 	hasUnsavedEdits,
-	toTreeDatum,
 	useRoadmapStore,
 } from "../store/roadmapStore";
 import { classifyChange, syncNodesInPlace, withTopLevelOf } from "./schemaDiff";
@@ -37,42 +34,19 @@ function survivorOf(
 	return ancestors.reverse().find((a) => after.has(a)) ?? null;
 }
 
-/** Same recompute as the store's own structural edits (searchStateForTree):
- *  the current match stays current when it survives. */
-function searchAfter(state: Store, schema: RoadmapSchema): Partial<Store> {
-	if (state.searchQuery.trim() === "") return {};
-	const matches = collectSearchMatches(schema.nodes, state.searchQuery, {
-		notes: state.searchInNotes,
-	});
-	const kept = matches.indexOf(
-		state.searchMatchIds[state.searchCurrentIndex] ?? "",
-	);
-	const clamped = Math.min(
-		Math.max(state.searchCurrentIndex, 0),
-		matches.length - 1,
-	);
-	return {
-		searchMatchIds: matches,
-		searchCurrentIndex: kept >= 0 ? kept : clamped,
-	};
-}
-
-/** The store fields a new tree replaces (mirrors bumpStructural). */
-function rebuilt(state: Store, current: RoadmapSchema, target: RoadmapSchema) {
-	const nodes = structuredClone(target.nodes);
-	const schema = withTopLevelOf(target, current, nodes);
-	const nodeIndex = buildNodeIndex(nodes);
+/** What a new tree means for the view: selection and focus move to what is
+ *  left of them, and a confirmation about a node that is gone is dropped. */
+function viewAfter(
+	state: Store,
+	current: RoadmapSchema,
+	nodeIndex: ReadonlyMap<string, unknown>,
+) {
 	const pending = state.pendingConfirmation;
 	return {
-		schema,
-		nodeIndex,
-		treeData: nodes[0] ? toTreeDatum(nodes[0]) : null,
-		dataKey: String(Number(state.dataKey) + 1),
 		selectedNodeId: survivorOf(state.selectedNodeId, current, nodeIndex),
 		focusedNodeId: survivorOf(state.focusedNodeId, current, nodeIndex),
 		pendingConfirmation:
 			pending && nodeIndex.has(pending.nodeId) ? pending : null,
-		...searchAfter(state, schema),
 	} satisfies Partial<Store>;
 }
 
@@ -95,54 +69,72 @@ function sideFields(state: Store, snapshot: DocSnapshot): Partial<Store> {
 	return patch;
 }
 
-/** The store fields that turn `current` into `target`: the smallest kind of
- *  change that gets there (schemaDiff.ts). In-place changes are made here. */
-function contentPatch(
+/** The store fields that turn `current` into `target` when the tree keeps
+ *  its shape (schemaDiff.ts). In-place changes are made here. */
+function fieldPatch(
 	state: Store,
 	current: RoadmapSchema,
 	target: RoadmapSchema,
+	kind: "none" | "in-place",
 ): Partial<Store> {
-	const kind = classifyChange(current, target);
 	if (kind === "none") {
 		return current.revision === target.revision
 			? {}
 			: { schema: withTopLevelOf(target, current, current.nodes) };
 	}
-	// Cards re-read their node on statusTick. A rebuilt tree bumps it too, so
-	// a load-shaped change (new index, saved keys, tick 0) is not taken for a
-	// file being opened (lib/logoFx/triggers.ts classifyLoad).
-	const statusTick = state.statusTick + 1;
-	if (kind === "structural") {
-		return { ...rebuilt(state, current, target), statusTick };
-	}
 	syncNodesInPlace(current.nodes, target.nodes);
 	return {
 		schema: withTopLevelOf(target, current, current.nodes),
-		statusTick,
+		// Cards re-read their node on statusTick.
+		statusTick: state.statusTick + 1,
 	};
+}
+
+/** The host saves what it sent. A tab with nothing of its own unsaved stays
+ *  "saved", and an untitled one is not asked for a file name. */
+function savedMarks(
+	state: Store,
+	dataKey: string,
+	statusTick: number,
+): Partial<Store> {
+	if (hasUnsavedEdits(state)) return {};
+	return { lastSavedDataKey: dataKey, lastSavedStatusTick: statusTick };
 }
 
 /**
  * Make the store's document equal `target` without disturbing the user:
- * search, selection and camera stay, and nothing enters the undo ring.
+ * search, selection and camera stay, and nothing enters the undo ring. The
+ * smallest kind of change that gets there is made (schemaDiff.ts); a new tree
+ * goes through the store's own action for one (adoptSchema).
  */
 export function applyKeepingView(
 	target: RoadmapSchema,
 	snapshot: DocSnapshot,
 ): void {
 	const state = useRoadmapStore.getState();
-	if (!state.schema) return;
-	const patch: Partial<Store> = {
-		...sideFields(state, snapshot),
-		...contentPatch(state, state.schema, target),
-	};
-	// The host saves what it sent. A tab with nothing of its own unsaved
-	// stays "saved", and an untitled one is not asked for a file name.
-	if (!hasUnsavedEdits(state)) {
-		patch.lastSavedDataKey = patch.dataKey ?? state.dataKey;
-		patch.lastSavedStatusTick = patch.statusTick ?? state.statusTick;
+	const current = state.schema;
+	if (!current) return;
+	const side = sideFields(state, snapshot);
+	const kind = classifyChange(current, target);
+	if (kind === "structural") {
+		// A rebuilt tree bumps statusTick too, so a load-shaped change (new
+		// index, saved keys, tick 0) is not taken for a file being opened
+		// (lib/logoFx/triggers.ts classifyLoad).
+		const statusTick = state.statusTick + 1;
+		const nodes = structuredClone(target.nodes);
+		state.adoptSchema(withTopLevelOf(target, current, nodes), (tree) => ({
+			...side,
+			...viewAfter(state, current, tree.nodeIndex),
+			statusTick,
+			...savedMarks(state, tree.dataKey, statusTick),
+		}));
+		return;
 	}
-	useRoadmapStore.setState(patch);
+	const patch = { ...side, ...fieldPatch(state, current, target, kind) };
+	useRoadmapStore.setState({
+		...patch,
+		...savedMarks(state, state.dataKey, patch.statusTick ?? state.statusTick),
+	});
 }
 
 /** Another document took the place of the one the tab showed. */

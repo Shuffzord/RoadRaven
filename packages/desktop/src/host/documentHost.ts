@@ -15,6 +15,7 @@ import type {
 	BrowserTabMessages,
 	DocSnapshot,
 } from "../../../../shared/browserProtocol.ts";
+import { docKeyOf, untitledKey } from "../../../../shared/docIdentity.ts";
 import type {
 	IntegrationEvent,
 	RoadmapRPCType,
@@ -22,6 +23,7 @@ import type {
 import { atomicWrite } from "../bun/atomicWrite";
 import { canonicalizeSchemaJson } from "../bun/canonicalJson";
 import { loadSettings } from "../bun/settings";
+import { startAllowlistSync } from "../mainview/allowlistSync";
 import { serializeFileOperation } from "../mainview/fileOperationQueue";
 import { startAutosave } from "../mainview/hooks/useAutosave";
 import {
@@ -34,13 +36,11 @@ import {
 	FOCUS_NODE_EVENT,
 	type NodeFocusRequest,
 } from "../mainview/lib/focusRequest";
-import { electroview, pushAllowlistFromStore } from "../mainview/rpc";
+import { electroview } from "../mainview/rpc";
 import { useEventLogStore } from "../mainview/store/eventLogStore";
 import { withoutHistory } from "../mainview/store/historyStore";
 import {
-	buildNodeIndex,
 	hasUnsavedEdits,
-	toTreeDatum,
 	useRoadmapStore,
 } from "../mainview/store/roadmapStore";
 import { type DialogRequester, withDialogRequester } from "./dialogRequester";
@@ -54,8 +54,6 @@ type DocSyncResponse = BrowserHostRequests["browser.docSync"]["response"];
 type ViewCommand = BrowserTabMessages["browser.view"];
 export type TabPickPath = Extract<DialogRequester, { kind: "tab" }>["pickPath"];
 type SchemaError = { path: string; message: string; code: string };
-
-type StoreState = ReturnType<typeof useRoadmapStore.getState>;
 
 // -- window ------------------------------------------------------------------
 
@@ -81,16 +79,6 @@ export function installHostWindow(): () => void {
 }
 
 // -- reading the document ------------------------------------------------------
-
-function docKeyOf(state: StoreState): string {
-	if (!state.schema) return "none";
-	if (state.filePath && !state.isUntitled) return state.filePath;
-	return untitledKey(state.schema);
-}
-
-function untitledKey(schema: RoadmapSchema): string {
-	return `untitled:${schema.nodes[0]?.id ?? ""}`;
-}
 
 export function currentSnapshot(): DocSnapshot {
 	const state = useRoadmapStore.getState();
@@ -169,8 +157,14 @@ export function onViewCommand(
  * Two schemas hold the same roadmap when they would be written as the same
  * file. `revision` is left out: it counts mutations on each side and differs
  * between a tab and the host for the same content.
+ *
+ * Stricter than the tab's `sameContent` (packages/core/src/equality.ts, equal
+ * as JSON values) in one place: the key order inside values the file keeps as
+ * written (`plugin`, unknown keys; src/bun/canonicalJson.ts). A tab does not
+ * count such a difference as an edit, so it never sends one by itself; sent
+ * along with a real edit, it is taken with it, because the file would change.
  */
-function sameContent(a: RoadmapSchema, b: RoadmapSchema): boolean {
+function sameFile(a: RoadmapSchema, b: RoadmapSchema): boolean {
 	const { revision: _a, ...restA } = a;
 	const { revision: _b, ...restB } = b;
 	return canonicalizeSchemaJson(restA) === canonicalizeSchemaJson(restB);
@@ -186,13 +180,10 @@ function adoptSchema(schema: RoadmapSchema): number {
 	const state = useRoadmapStore.getState();
 	const agentRevision = state.agentRevision + 1;
 	withoutHistory(() => {
-		useRoadmapStore.setState({
-			schema: { ...schema, revision: (state.schema?.revision ?? 0) + 1 },
-			agentRevision,
-			treeData: schema.nodes[0] ? toTreeDatum(schema.nodes[0]) : null,
-			nodeIndex: buildNodeIndex(schema.nodes),
-			dataKey: String(Number(state.dataKey) + 1),
-		});
+		state.adoptSchema(
+			{ ...schema, revision: (state.schema?.revision ?? 0) + 1 },
+			() => ({ agentRevision }),
+		);
 	});
 	return agentRevision;
 }
@@ -252,7 +243,7 @@ export function syncFromTab(
 	if (state.schema && params.docKey === docKeyOf(state)) {
 		// Checked before the revision: a save that already carried this content
 		// (saveForTab) moved the revision without the tab being behind.
-		if (sameContent(params.schema, state.schema)) {
+		if (sameFile(params.schema, state.schema)) {
 			return { ok: true, revision: state.agentRevision };
 		}
 		if (params.baseRevision !== state.agentRevision) {
@@ -285,7 +276,7 @@ function adoptFromSave(
 	if (!state.schema || provenRevision !== state.agentRevision) return;
 	if (!docKeys.includes(docKeyOf(state))) return;
 	if (!RoadmapSchemaSchema.safeParse(schema).success) return;
-	if (sameContent(schema, state.schema)) return;
+	if (sameFile(schema, state.schema)) return;
 	adoptSchema(schema);
 }
 
@@ -507,18 +498,7 @@ export async function startDocumentHost(
 	workspaceDir: string | null,
 ): Promise<() => void> {
 	const stopAutosave = startAutosave();
-
-	let prevDataKey = useRoadmapStore.getState().dataKey;
-	let prevStatusConfig = useRoadmapStore.getState().schema?.statusConfig;
-	const stopAllowlist = useRoadmapStore.subscribe((state) => {
-		const statusConfig = state.schema?.statusConfig;
-		if (state.dataKey === prevDataKey && statusConfig === prevStatusConfig) {
-			return;
-		}
-		prevDataKey = state.dataKey;
-		prevStatusConfig = statusConfig;
-		void pushAllowlistFromStore();
-	});
+	const stopAllowlist = startAllowlistSync();
 
 	await openBootFile(workspaceDir);
 

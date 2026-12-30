@@ -13,6 +13,12 @@ import type {
 	DocSnapshot,
 	SyncStamp,
 } from "../../../../../shared/browserProtocol";
+import {
+	fileOfKey,
+	isUntitledKey,
+	NO_DOCUMENT,
+	untitledKey,
+} from "../../../../../shared/docIdentity";
 import { buildNodeIndex } from "../store/roadmapStore";
 
 /** The host's document as this tab last knew it. */
@@ -28,30 +34,20 @@ export interface TabDocument {
 	filePath: string | null;
 }
 
-export const NO_DOCUMENT = "none";
-const UNTITLED = "untitled:";
-
 /** Before the first hello: the host has nothing as far as the tab knows. */
 export const NO_BASE: Base = { docKey: NO_DOCUMENT, revision: 0, schema: null };
-
-/** The file a docKey names; null for an unsaved document or none. */
-function fileOf(docKey: string): string | null {
-	return docKey === NO_DOCUMENT || docKey.startsWith(UNTITLED) ? null : docKey;
-}
 
 /** The host names an unsaved document after its first root, so an accepted
  *  edit that changes the first root changes the key. */
 export function keyAfterEdit(docKey: string, schema: RoadmapSchema): string {
-	return docKey.startsWith(UNTITLED)
-		? `${UNTITLED}${schema.nodes[0]?.id ?? ""}`
-		: docKey;
+	return isUntitledKey(docKey) ? untitledKey(schema) : docKey;
 }
 
 function holds(state: TabDocument, base: Base): boolean {
 	return (
 		state.schema !== null &&
 		base.schema !== null &&
-		state.filePath === fileOf(base.docKey)
+		state.filePath === fileOfKey(base.docKey)
 	);
 }
 
@@ -78,7 +74,7 @@ function sharesNode(a: RoadmapSchema | null, b: RoadmapSchema | null): boolean {
  */
 function continues(base: Base, snapshot: DocSnapshot): boolean {
 	if (snapshot.docKey === base.docKey) return true;
-	if (!base.docKey.startsWith(UNTITLED)) return false;
+	if (!isUntitledKey(base.docKey)) return false;
 	return sharesNode(base.schema, snapshot.schema);
 }
 
