@@ -28,6 +28,11 @@ import { type RawData, type WebSocket, WebSocketServer } from "ws";
 /** Same limit as Bun's default maxPayloadLength. */
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
 
+/**
+ * A connection, with what the event server and the agent handler do with
+ * one. They type it as Bun's whole ServerWebSocket, which this is not: see
+ * `websocket` in ServeOptions.
+ */
 export interface ServeSocket<T> {
 	data: T;
 	send(data: string): void;
@@ -41,11 +46,17 @@ interface ServeUpgrader<T> {
 export interface ServeOptions<T> {
 	hostname?: string;
 	port: number;
-	error?(err: Error): Response;
-	fetch(
+	error?: (err: Error) => Response;
+	fetch: (
 		req: Request,
 		srv: ServeUpgrader<T>,
-	): Response | undefined | Promise<Response | undefined>;
+	) => Response | undefined | Promise<Response | undefined>;
+	// Method syntax on purpose, unlike `fetch` above: TypeScript compares the
+	// parameters of a method loosely, and that is what lets the event server's
+	// callbacks, written for Bun's socket, be given a ServeSocket. So tsc does
+	// NOT report a socket member used there that ServeSocket lacks. It can once
+	// src/bun/agentRequestHandler.ts asks for the members it uses instead of
+	// the whole socket; then these become properties like `fetch`.
 	websocket: {
 		open?(ws: ServeSocket<T>): void;
 		message(ws: ServeSocket<T>, raw: string | Buffer): void | Promise<void>;

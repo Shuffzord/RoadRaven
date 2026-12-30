@@ -3,6 +3,8 @@
 
 import { statSync } from "node:fs";
 import { dirname } from "node:path";
+// Types only: the module itself loads Electrobun.
+import type * as Desktop from "../../bun/platform/shell";
 import { openInDefaultApp } from "../openBrowser";
 
 /**
@@ -24,3 +26,6 @@ export function showItemInFolder(path: string): { ok: boolean } {
 export function openExternal(url: string): { ok: boolean } {
 	return openInDefaultApp(url);
 }
+
+// Checked against the module this file replaces (see ./dialogs.ts).
+({ showItemInFolder, openExternal }) satisfies typeof Desktop;

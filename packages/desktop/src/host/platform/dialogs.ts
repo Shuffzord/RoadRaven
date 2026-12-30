@@ -5,6 +5,8 @@
 
 import { homedir } from "node:os";
 import { getLogger } from "@logtape/logtape";
+// Types only: the module itself loads Electrobun.
+import type * as Desktop from "../../bun/platform/dialogs";
 import { currentDialogRequester } from "../dialogRequester";
 import { saveTargetProblem } from "../saveTarget";
 import { canonicalPath } from "../security";
@@ -13,18 +15,6 @@ const log = getLogger(["roadraven", "host", "dialogs"]);
 
 /** How often a tab is asked again after picking a path that is refused. */
 const MAX_SAVE_ATTEMPTS = 3;
-
-interface OpenFileDialogOptions {
-	startingFolder?: string;
-	allowedFileTypes?: string;
-}
-
-interface SaveDialogOptions {
-	title: string;
-	defaultPath?: string;
-	defaultName?: string;
-	filters: Array<{ name: string; extensions: string[] }>;
-}
 
 /**
  * The shared handlers name the home directory when they have no better
@@ -37,7 +27,7 @@ function startingDir(dir: string | undefined): string | undefined {
 
 /** The "open" picker: shown by the requesting tab, otherwise a cancel. */
 export async function openFileDialog(
-	opts: OpenFileDialogOptions,
+	opts: Desktop.OpenFileDialogOptions,
 ): Promise<string[]> {
 	const requester = currentDialogRequester();
 	if (requester?.kind !== "tab") return [];
@@ -57,7 +47,7 @@ export async function openFileDialog(
  * saveTargetProblem. With nobody to ask it is a cancel.
  */
 export async function openSaveDialog(
-	opts: SaveDialogOptions,
+	opts: Desktop.SaveDialogOptions,
 ): Promise<string | null> {
 	const requester = currentDialogRequester();
 	if (!requester) return null;
@@ -91,3 +81,8 @@ export async function openSaveDialog(
 	}
 	return null;
 }
+
+// The swap is by path, so nothing else compares this file with the module it
+// replaces: every export of that module has to be here, with a signature its
+// callers can use.
+({ openFileDialog, openSaveDialog }) satisfies typeof Desktop;

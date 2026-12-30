@@ -14,11 +14,19 @@ type MainRequests = RoadmapRPCType["bun"]["requests"];
 type RendererRequests = RoadmapRPCType["webview"]["requests"];
 type RendererMessages = RoadmapRPCType["webview"]["messages"];
 
-/** The main-process request table; a host need not implement every request. */
+/**
+ * The main-process request table. Every request of the desktop contract has an
+ * entry, so a request added there does not compile until the host decides
+ * about it (./mainRpc.ts): a handler, or null for a request that browser mode
+ * does not offer. A caller of the latter gets the same error as for a name
+ * that is no request at all.
+ */
 export type MainHandlers = {
-	[K in keyof MainRequests]?: (
-		params: MainRequests[K]["params"],
-	) => MainRequests[K]["response"] | Promise<MainRequests[K]["response"]>;
+	[K in keyof MainRequests]:
+		| ((
+				params: MainRequests[K]["params"],
+		  ) => MainRequests[K]["response"] | Promise<MainRequests[K]["response"]>)
+		| null;
 };
 
 /** The handler config rpc.ts passes to Electroview.defineRPC. */
@@ -46,7 +54,11 @@ export function registerRendererHandlers(handlers: RendererHandlers): void {
 
 /** True when `name` is a request the main half answers. */
 export function hasMainHandler(name: string): name is keyof MainRequests {
-	return mainHandlers !== null && Object.hasOwn(mainHandlers, name);
+	return (
+		mainHandlers !== null &&
+		Object.hasOwn(mainHandlers, name) &&
+		mainHandlers[name as keyof MainRequests] !== null
+	);
 }
 
 /**

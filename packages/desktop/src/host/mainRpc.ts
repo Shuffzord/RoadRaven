@@ -6,24 +6,29 @@
 
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
-import type { EventServerHandle } from "../bun/eventServer";
 import { createDialogRpcHandlers } from "../bun/rpc/dialogRpc";
 import { createEventApiRpcHandlers } from "../bun/rpc/eventApiRpc";
-import { createFileRpcHandlers, type MainWindow } from "../bun/rpc/fileRpc";
+import { createFileRpcHandlers, type FileRpcContext } from "../bun/rpc/fileRpc";
 import { createThemeRpcHandlers } from "../bun/rpc/setupRpc";
-import { createWindowRpcHandlers } from "../bun/rpc/windowRpc";
+import {
+	createWindowRpcHandlers,
+	type WindowRpcContext,
+} from "../bun/rpc/windowRpc";
 import { loadSettings, saveSettings } from "../bun/settings";
 import type { MainHandlers } from "./bridge";
 
 type EventApiState =
 	RoadmapRPCType["bun"]["requests"]["getEventApiState"]["response"];
 
-export function createMainHandlers(ctx: {
-	version: string;
-	getMainWindow: () => MainWindow;
-	getEventServerHandle: () => EventServerHandle | null;
-	getEventApiState: () => EventApiState;
-}): MainHandlers {
+export function createMainHandlers(
+	// The shared handlers' own contexts: the host's stand-in for the main
+	// window has to be what each of them asks of a window.
+	ctx: FileRpcContext &
+		WindowRpcContext & {
+			version: string;
+			getEventApiState: () => EventApiState;
+		},
+): MainHandlers {
 	const noUpdates = () => ({ status: "idle" as const });
 	return {
 		logMessage: ({ level, category, message, data }) => {
@@ -74,5 +79,10 @@ export function createMainHandlers(ctx: {
 			ok: false,
 			error: "Updates are installed with npm in browser mode.",
 		}),
+
+		// In the contract (shared/types.ts), answered by neither the desktop
+		// app nor the host.
+		exportHtml: null,
+		exportPng: null,
 	};
 }

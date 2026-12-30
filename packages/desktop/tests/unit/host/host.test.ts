@@ -1087,8 +1087,10 @@ describe("tabs", () => {
 			.poll(() => useRoadmapStore.getState().nodeIndex.get(nodeId)?.status)
 			.toBe("completed");
 
+		// In the desktop contract, but not offered in browser mode (a null entry
+		// in the host's table): answered like a name that is no request at all.
 		const unknown = await peer.request("exportHtml", { path: "/tmp/x.html" });
-		expect(unknown.error?.message).toContain("exportHtml");
+		expect(unknown.error?.message).toBe('Unknown request "exportHtml".');
 	});
 
 	it("tells tabs when a producer connects and disconnects", async () => {

@@ -245,7 +245,7 @@ describe("startEventServer on the Node serve", () => {
 				...quiet,
 				requestedPort: taken,
 				isUserSpecified: false,
-				serve: bound.serve as unknown as NonNullable<StartOptions["serve"]>,
+				serve: bound.serve,
 			});
 			if (!started.ok) throw new Error("event server did not start");
 			expect(started.handle.port).toBe(bound.port);
@@ -275,7 +275,7 @@ describe("startEventServer on the Node serve", () => {
 				...quiet,
 				requestedPort: taken,
 				isUserSpecified: true,
-				serve: free.serve as unknown as NonNullable<StartOptions["serve"]>,
+				serve: free.serve,
 			});
 			expect(started).toEqual({
 				ok: false,

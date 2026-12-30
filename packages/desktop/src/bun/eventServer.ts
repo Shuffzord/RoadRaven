@@ -1,4 +1,4 @@
-import type { Server, ServerWebSocket } from "bun";
+import type { ServerWebSocket } from "bun";
 import type {
 	IntegrationEvent,
 	MismatchRemedy,
@@ -37,9 +37,46 @@ type WsData = {
 	id: string;
 };
 
+// A connection: Bun's whole socket, because that is what agentRequestHandler
+// asks for. Only `data`, `close` (here) and `send` (there) are used, which is
+// all the browser-mode host's socket has (src/host/serve.ts ServeSocket) —
+// the one part of `serve` that the types below do not check.
+type EventSocket = ServerWebSocket<WsData>;
+
+/** The part of `Bun.serve`'s options that startEventServer passes. */
+interface EventServeOptions {
+	hostname: string;
+	port: number;
+	error(err: Error): Response;
+	fetch(
+		req: Request,
+		srv: { upgrade(req: Request, options: { data: WsData }): boolean },
+	): Response | undefined;
+	websocket: {
+		open(ws: EventSocket): void;
+		message(ws: EventSocket, raw: string | Buffer): Promise<void>;
+		close(ws: EventSocket): void;
+		drain(): void;
+	};
+}
+
+/** The part of the server `Bun.serve` returns that this module uses. */
+interface EventServeServer {
+	port: number | undefined;
+	stop(force?: boolean): Promise<void>;
+}
+
+/**
+ * `Bun.serve` as startEventServer calls it. Bun's own function and the
+ * browser-mode host's (src/host/serve.ts) are both checked against this: an
+ * option, an `srv` member or a server member that is not listed here does not
+ * compile in this file, and one that is listed has to exist in both.
+ */
+type EventServe = (options: EventServeOptions) => EventServeServer;
+
 export interface EventServerHandle {
 	port: number;
-	server: Server<WsData>;
+	server: EventServeServer;
 	stop(): Promise<void>;
 	setAllowlist(
 		nodeIds: string[],
@@ -86,7 +123,7 @@ export interface StartOptions {
 	 * The server factory, `Bun.serve` when omitted. The browser-mode host
 	 * (src/host) runs on plain Node and passes one built on node:http.
 	 */
-	serve?: typeof Bun.serve;
+	serve?: EventServe;
 }
 
 type Version = {
@@ -218,7 +255,7 @@ export async function startEventServer(
 				(_, i) => opts.requestedPort + i,
 			);
 
-	let server: Server<WsData> | null = null;
+	let server: EventServeServer | null = null;
 	let boundPort = -1;
 	const attempted: number[] = [];
 
@@ -229,7 +266,8 @@ export async function startEventServer(
 			// (Bun surfaces bind failures synchronously). The error() handler below
 			// is the request-path error catcher — it fires for unhandled exceptions
 			// thrown inside fetch / websocket callbacks, NOT for server binding.
-			server = (opts.serve ?? Bun.serve)<WsData>({
+			const serve: EventServe = opts.serve ?? Bun.serve;
+			server = serve({
 				hostname: "127.0.0.1", // D-03 localhost boundary
 				port,
 				error(err: Error) {

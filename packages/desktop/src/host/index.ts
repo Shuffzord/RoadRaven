@@ -28,11 +28,9 @@ import {
 	DEFAULT_PORT,
 	type EventServerHandle,
 	PORT_FALLBACK_RANGE,
-	type StartOptions,
 	startEventServer,
 } from "../bun/eventServer";
 import { stopAllWatchers } from "../bun/fileWatcher";
-import type { MainWindow } from "../bun/rpc/fileRpc";
 import { addWorkspaceRoot, flushPending } from "../bun/saveFile";
 import {
 	deleteSentinel,
@@ -290,8 +288,17 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 
 		// The "main window" the shared main-process modules talk to: requests
 		// and pushes to the renderer are calls into the document in this
-		// process. Tabs are served by the tab router, not through here.
-		const hostWindow = {
+		// process. Tabs are served by the tab router, not through here. It is
+		// passed as it is, so each of those modules checks it against the
+		// part of a window it uses (FileRpcWindow in src/bun/rpc/fileRpc.ts,
+		// MainWindowLike in src/bun/agentRequestHandler.ts, ...).
+		const mainWindow = {
+			// A browser tab names itself (document.title).
+			setTitle: (): void => undefined,
+			// The rest of what src/bun/platform/window.ts asks of a window that
+			// is given a title. Nothing in the host closes or listens to one.
+			close: (): void => undefined,
+			on: (): void => undefined,
 			// revealNode's raise. The tabs get the reveal as a view command; a
 			// browser tab cannot be raised from outside, only opened.
 			activate: (): void => {
@@ -344,7 +351,6 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 				},
 			},
 		};
-		const mainWindow = hostWindow as unknown as MainWindow;
 
 		let connectedCount = 0;
 		const eventApiState = (): EventApiState => ({
@@ -361,7 +367,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 			// There is no Setup Wizard copy here; a producer of another version
 			// is another MCP server process, which a restart of its agent fixes.
 			isWizardCopyCurrent: () => true,
-			serve: server.serve as unknown as NonNullable<StartOptions["serve"]>,
+			serve: server.serve,
 			// Live events go to the document only; tabs see the result as a
 			// snapshot and as the event-log entries the document appends.
 			onFlush: (updates) => sendToRenderer("pushStatusUpdate", { updates }),

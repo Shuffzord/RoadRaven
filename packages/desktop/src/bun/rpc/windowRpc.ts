@@ -3,7 +3,6 @@ import type { RoadmapRPCType } from "../../../../../shared/types.ts";
 import { bunLogger } from "../logging";
 import { openExternal, showItemInFolder } from "../platform/shell";
 import { setMainWindowTitle } from "../platform/window";
-import type { MainWindow } from "./fileRpc";
 
 type BunRequests = RoadmapRPCType["bun"]["requests"];
 type RpcHandler<K extends keyof BunRequests> = (
@@ -11,7 +10,10 @@ type RpcHandler<K extends keyof BunRequests> = (
 ) => BunRequests[K]["response"] | Promise<BunRequests[K]["response"]>;
 
 export interface WindowRpcContext {
-	getMainWindow: () => MainWindow;
+	// What setMainWindowTitle takes, so that the browser-mode host's stand-in
+	// for the window (src/host/index.ts) is checked against it like the
+	// desktop app's window.
+	getMainWindow: () => Parameters<typeof setMainWindowTitle>[0];
 }
 
 // -- v0.8.2 file UX: window title + reveal-in-folder ---------------------------
