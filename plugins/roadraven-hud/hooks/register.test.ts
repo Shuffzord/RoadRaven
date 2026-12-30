@@ -279,7 +279,7 @@ test("a result_too_large answer reads as too large, not as unreachable", async (
 
 type Call = { server: string; tool: string; args: Record<string, unknown> };
 // An answer per call: a string is the tool's text, an Error its error text, `hang()` none until ended.
-type Answer = (c: Call) => string | Error | Promise<string>;
+type Answer = (c: Call) => string | Error | Promise<string | Error>;
 
 const answerOk: Answer = (c) => answerRR(c);
 
@@ -1860,6 +1860,74 @@ test("a resume as the first thing a fresh process does still sends its one note"
 	const texts = textsOf(r.session.appended());
 	expect(texts).toHaveLength(1);
 	expect(texts[0]).toContain('- n1 "Wire auth": in-progress');
+});
+
+// --- the mod's own calls come back through its own tool.call hook: hk-own-calls ------------------
+
+// While one of the mod's handlers runs, Claude Code 2.1.358 raises the mod's own $.mcp.call as a
+// tool.call through the mod's own hook. The kit does not, so the answer raises it here once armed;
+// `during` is what else lands while a getRoadmap is in flight. Past OWN_LIMIT reads the app stops
+// answering, so a loop ends as a failed test, not as a run that never returns.
+const OWN_LIMIT = 20;
+
+function ownCallRig(
+	$: Engine,
+	on: On,
+	during: () => Promise<unknown> = async () => undefined,
+) {
+	const state = { isArmed: false, asked: 0 };
+	const answer: Answer = async (c) => {
+		if (!state.isArmed) return answerKnown(c);
+		state.asked += 1;
+		if (state.asked > OWN_LIMIT)
+			return new Error("Error (app_not_running): RoadRaven is not running.");
+		await callTool($, c.tool, c.args);
+		if (c.tool === "getRoadmap") await during();
+		return answerKnown(c);
+	};
+	const r = digestRig(on, answer);
+	const arm = (isArmed: boolean) => {
+		state.isArmed = isArmed;
+	};
+	return { ...r, arm };
+}
+
+test("/roadraven: the mod's own read, coming back through its own hook, is asked once", async ($, on) => {
+	const r = ownCallRig($, on);
+	await open($);
+	const before = r.writes("getRoadmap").length;
+	r.arm(true);
+	await open($);
+	expect(r.writes("getRoadmap").length - before).toBe(1);
+});
+
+test("a compaction with the app open: one read, one note, and the session start returns", async ($, on) => {
+	const r = ownCallRig($, on);
+	await open($);
+	const before = r.writes("getRoadmap").length;
+	r.arm(true);
+	await startAs($, "compact");
+	expect(r.writes("getRoadmap").length - before).toBe(1);
+	expect(r.session.appended()).toHaveLength(1);
+});
+
+test("a write that lands during every read cannot keep one refresh reading: three reads, then the next refresh still runs", async ($, on) => {
+	const r = ownCallRig($, on, () =>
+		callTool($, "updateNodeStatus", {
+			agentId: "z1",
+			nodeId: "n1",
+			status: "in-progress",
+		}),
+	);
+	await open($);
+	await spawnAgent($, `${NODE_MARKER} n1`);
+	const before = r.writes("getRoadmap").length;
+	r.arm(true);
+	await open($);
+	expect(r.writes("getRoadmap").length - before).toBe(3);
+	r.arm(false);
+	await open($);
+	expect(r.writes("getRoadmap").length - before).toBe(4);
 });
 
 // --- H4: an agent that finishes without touching its node: hk-finish ----------------------------

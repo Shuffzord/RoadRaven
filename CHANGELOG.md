@@ -3,6 +3,20 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.4] - 2026-12-30
+
+### Fixed
+
+- **A Claude Code session no longer hangs after a compaction.** With the
+  RoadRaven pane installed, the app open and its roadmap in the session's
+  project, a compaction left the session on "Running SessionStart hooks…"
+  while the pane asked RoadRaven for the roadmap about 7 times a second,
+  until the app was closed. The pane's own read counted as a RoadRaven call
+  that needed a refresh, so each read asked for the next one. The pane now
+  reads once there. Seen with Claude Code 2.1.358 and the 0.9.3 pane.
+- **One refresh of the pane reads the roadmap at most three times**, however
+  many writes land while it reads. The 4-second poll picks up the rest.
+
 ## [0.9.3] - 2026-12-18
 
 ### Changed
