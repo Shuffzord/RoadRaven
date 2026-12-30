@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import pkg from "./package.json" with { type: "json" };
 
 /**
@@ -16,9 +16,11 @@ import pkg from "./package.json" with { type: "json" };
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-const bunPlatformDir = join(here, "src", "bun", "platform");
+// Compared with the ids Vite resolves, which use forward slashes on every
+// system; a plain join() gives backslashes on Windows and never matches.
+const bunPlatformDir = normalizePath(join(here, "src", "bun", "platform"));
 const hostPlatformDir = join(here, "src", "host", "platform");
-const samplesDir = join(here, "..", "..", "samples");
+const samplesDir = normalizePath(join(here, "..", "..", "samples"));
 const NO_SAMPLE = "\0roadraven-host-no-sample";
 
 const BUN_ONLY = new Set(["electrobun/bun", "bun"]);
@@ -54,7 +56,7 @@ function nodePlatformTwins(): Plugin {
 					`${id} (imported by ${importer}) has no Node twin at ${twin}.`,
 				);
 			}
-			return twin;
+			return normalizePath(twin);
 		},
 	};
 }
@@ -93,7 +95,9 @@ async function resolvedIn(
 		...options,
 		skipSelf: true,
 	});
-	return resolved && dirname(resolved.id) === dir ? resolved.id : null;
+	return resolved && dirname(normalizePath(resolved.id)) === dir
+		? resolved.id
+		: null;
 }
 
 export default defineConfig({
