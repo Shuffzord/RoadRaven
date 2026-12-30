@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isPlanView } from "../../planView";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { electroview } from "../rpc";
 import { hasUnsavedEdits, useRoadmapStore } from "../store/roadmapStore";
@@ -90,6 +91,10 @@ async function flushNowSerialized(): Promise<void> {
 	if (!state.schema) return;
 	if (state.saveState === "saving") return;
 	if (!electroview?.rpc) return;
+
+	// Writing an unedited plan view back would undo a newer one.
+	if (state.filePath && isPlanView(state.filePath) && !hasUnsavedEdits(state))
+		return;
 
 	// Warning 8: capture the keys we are about to persist NOW — on success we
 	// record these as lastSavedDataKey/lastSavedStatusTick so a concurrent

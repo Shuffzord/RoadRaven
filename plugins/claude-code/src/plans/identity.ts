@@ -24,8 +24,14 @@ interface Entry<T> {
 	match?: Entry<unknown>;
 }
 
+const TITLE_LIMIT = 300;
+
+/** A title as the tree shows it, which is all a later read has to compare. */
+export const shownTitle = (title: string) =>
+	title.trim().slice(0, TITLE_LIMIT).trimEnd() || "(untitled)";
+
 const normalize = (title: string) =>
-	title
+	shownTitle(title)
 		.toLowerCase()
 		.replace(/[*_`~]/g, "")
 		.replace(/\s+/g, " ")

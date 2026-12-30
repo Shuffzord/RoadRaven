@@ -19,13 +19,13 @@ const SPRINT_FILE = /(^|\/)sprint-status\.ya?ml$/i;
 const STORY_DIR =
 	/(^|\/)(stories|implementation-artifacts|sprint-artifacts|_bmad-output)\//;
 const NUMBERED_NAME =
-	/^((story[-_.]?|s)?\d{1,3}[a-z]?[-.]\d{1,3}[a-z]?([-_.].*)?|spec-.+|[a-z]{1,4}-[a-z]\d{2,}-.+)\.md$/i;
+	/^((story[-_.]?|s)?\d{1,3}[a-z]?[-.]\d{1,3}[a-z]?([-_.].*)?|spec-.+|tech-spec-.+|[a-z]{1,4}-[a-z]\d{2,}-.+)\.md$/i;
 /** "story-<words>.md" is a story only where stories live, not any planning note. */
 const WORD_STORY =
 	/(^|\/)(stories|implementation-artifacts|sprint-artifacts|tickets|backlog|epic-[^/]+)\/([^/]+\/)?story[-_][^/]+\.md$/i;
 const EPIC_DIR =
 	/(^|\/)(docs|\.docs|_bmad-output|prd|epics|planning[^/]*|[^/]*artifacts)\//;
-const EPIC_NAME = /^(epics([-_].*)?|epic[-_.].+)\.md$/i;
+const EPIC_NAME = /^(epics([-_].*)?|epic[-_.].+|[\w.]+[-_]epics)\.md$/i;
 const NOT_A_PLAN =
 	/(template|readiness|retro|[-_.](list|context|review|summary|report|notes|checklist|validation|evidence|results)\.md$|^validation-)/i;
 

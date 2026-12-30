@@ -196,7 +196,7 @@ const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/;
 /** A line that is one bold phrase heads the list under it ("**v2.0**"). */
 const BOLD_HEADING = /^\*\*([^*]+)\*\*:?\s*$/;
 const ITEM = /^([ \t>]*?)([ \t]*)(?:[-*+]|\d{1,3}[.)])[ \t]+(.*)$/;
-const BOX = /^\[([ xX✓✔✅~\-/>!?*.])\](?:\s+|$)(.*)$/u;
+const BOX = /^\[([ xX✓✔✅~\-/>!?*.])\]\*?(?:\s+|$|(?=[\p{L}\p{N}`]))(.*)$/u;
 
 function parseLine(line: string): Raw {
 	const heading = HEADING.exec(line);

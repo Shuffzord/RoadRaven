@@ -81,13 +81,19 @@ export function createPlanSync(
 		return { written: true, files: paths.length, problems };
 	};
 
+	/** The output's mtime when it was last known to show the right tree. */
+	let checked = 0;
+
 	/** Another program left an older or edited tree in the output. */
 	const overwritten = () => {
+		let mtime: number;
 		try {
-			if (Date.now() - statSync(out).mtimeMs < HEAL_AFTER_MS) return false;
+			mtime = statSync(out).mtimeMs;
 		} catch {
 			return true;
 		}
+		if (mtime === checked || Date.now() - mtime < HEAL_AFTER_MS) return false;
+		checked = mtime;
 		const found = previousRoadmap(out);
 		return !found || fingerprint(found) !== fingerprint(previous);
 	};

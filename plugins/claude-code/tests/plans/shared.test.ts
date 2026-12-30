@@ -202,3 +202,28 @@ describe("watching", () => {
 		);
 	}, 8000);
 });
+
+describe("what the held-out repos showed", () => {
+	it("keeps the id of a title longer than the tree shows", () => {
+		const long = `fixed: ${"word ".repeat(100)}`;
+		const text = `${long}one\n${long}two\n`;
+		const first = build(text);
+		expect(items(build(text, first))).toEqual(items(first));
+	});
+
+	it("never calls a finished group cancelled", () => {
+		const reader: PlanReader = {
+			...lines,
+			read: () => ({
+				problems: [],
+				statuses: [
+					{ id: "cancelled", label: "Cancelled", category: "done" },
+					{ id: "done", label: "Done", category: "done" },
+				],
+				nodes: [{ title: "a", status: "done" }],
+			}),
+		};
+		const r = buildRoadmap("t", [reader], [{ path: "a.lines", text: "" }]);
+		expect(r.roadmap.nodes[0].status).toBe("done");
+	});
+});

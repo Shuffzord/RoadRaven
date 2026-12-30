@@ -26,7 +26,7 @@ const STATUS = {
 type Status = keyof typeof STATUS;
 
 const PLAN_FILE =
-	/(?:^|\/)\.planning\/(?:ROADMAP\.md|STATE\.md|MILESTONES\.md|milestones\/[^/]+-ROADMAP\.md|(?:phases|milestones\/[^/]+-phases)\/[^/]+\/(?:[^/]*-)?(?:PLAN|SUMMARY|VERIFICATION)\.md|quick\/[^/]+\/(?:[^/]*-)?(?:PLAN|SUMMARY)\.md)$/;
+	/(?:^|\/)\.planning\/(?:ROADMAP\.md|STATE\.md|MILESTONES\.md|milestones\/[^/]+-ROADMAP\.md|milestones\/[^/]+\/ROADMAP\.md|milestones\/[^/]+\/phases\/[^/]+\/(?:[^/]*-)?(?:PLAN|SUMMARY|VERIFICATION)\.md|(?:phases|milestones\/[^/]+-phases)\/[^/]+\/(?:[^/]*-)?(?:PLAN|SUMMARY|VERIFICATION)\.md|quick\/[^/]+\/(?:[^/]*-)?(?:PLAN|SUMMARY)\.md)$/;
 const VENDORED = /(^|\/)(templates|fixtures|__fixtures__|testdata)\//;
 
 const NUM = String.raw`\d+[A-Z]?(?:\.\d+)*`;
@@ -59,7 +59,8 @@ function clean(raw: string): string {
 		.replace(/<!--.*?-->/g, "")
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/[*`~]|\uFE0F|\p{Extended_Pictographic}/gu, "")
-		.split(/\s+[—–]\s+|\s-\s|\s\|\s/)[0]
+		.replace(/^[\s:.-]+/, "")
+		.split(/\s+(?:[—–]|--)\s+|\s-\s|\s\|\s/)[0]
 		.replace(
 			/\s*[([][^()[\]]*(?:plans?|complete|shipped|done|progress|planned|inserted|deferred|phases?|\d{4}-\d\d)[^()[\]]*[)\]]/gi,
 			"",
@@ -379,7 +380,11 @@ const ROOT_FILES: Record<string, (p: Project, text: string) => void> = {
 	"MILESTONES.md": readMilestones,
 };
 
-function readFile(p: Project, path: string, text: string): void {
+/** Some repos keep a whole `.planning` layout inside each milestone's folder. */
+const MILESTONE_FOLDER = /^milestones\/[^/]+\/(?=ROADMAP\.md$|phases\/)/;
+
+function readFile(p: Project, at: string, text: string): void {
+	const path = at.replace(MILESTONE_FOLDER, "");
 	const archive = /^milestones\/(.+)-ROADMAP\.md$/.exec(path)?.[1];
 	const phase = PHASE_PATH.exec(path);
 	if (archive) readArchive(p, archive, text);

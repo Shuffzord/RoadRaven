@@ -7,8 +7,10 @@ import type { PlanFile, PlanNode, PlanReader, PlanStatus } from "../types";
 const PENDING = "pending";
 const ACTIVE = "in-progress";
 const DONE = "completed";
+const CANCELLED = "cancelled";
 
 const STATUSES: PlanStatus[] = [
+	{ id: CANCELLED, label: "Cancelled", category: "done" },
 	{ id: PENDING, label: "Pending", category: "open" },
 	{ id: ACTIVE, label: "In Progress", category: "active" },
 	{ id: DONE, label: "Completed", category: "done" },
@@ -18,10 +20,10 @@ const TASKS = /(^|\/)specs\/(.+\/)?tasks\.md$/i;
 const POINTER = /(^|\/)\.specify\/feature\.json$/;
 /** Templates, vendored tool sources, test data, and Kiro's own specs folder. */
 const FOREIGN =
-	/(^|\/)(node_modules|vendor|templates|fixtures|__fixtures__|testdata|\.specify|\.bmad-core|\.kiro)\//i;
+	/(^|\/)(node_modules|vendor|templates|fixtures|__fixtures__|testdata|\.specify\/templates|\.bmad-core|\.kiro)\//i;
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*$/;
-const CHECKBOX = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~/])\]\s+(.*)$/;
+const CHECKBOX = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~/-])\]\*?(?!\()\s*(.*)$/;
 const BARE_ITEM = /^(\s*)[-*+]\s+((?:\*\*)?T\d{2,}[a-z]?\b.*)$/;
 const ITEM_ID =
 	/^(?:\*\*|~~)?\[?([A-Z]{1,3}-?\d{1,4}[a-z]?|\d+(?:\.\d+)+)\]?(?![\w.])(?:\*\*|~~)?\s*[:.)\-—–]?(?:\*\*)?\s*/;
@@ -138,6 +140,7 @@ interface Parsed {
 function itemStatus(mark: string, body: string): string {
 	if (/x/i.test(mark)) return DONE;
 	if (!mark) return DONE_MARK.test(body) ? DONE : PENDING;
+	if (mark === "-" && body.includes("~~")) return CANCELLED;
 	return mark === " " ? PENDING : ACTIVE;
 }
 
@@ -216,9 +219,11 @@ class Outline {
 	}
 }
 
+const isOver = (status: string) => status === DONE || status === CANCELLED;
+
 /** A group's status from its children. */
 function rollUp(nodes: PlanNode[]): string {
-	if (nodes.every((n) => n.status === DONE)) return DONE;
+	if (nodes.every((n) => isOver(n.status))) return DONE;
 	return nodes.some((n) => n.status !== PENDING) ? ACTIVE : PENDING;
 }
 
@@ -239,8 +244,24 @@ function settle(
 	});
 }
 
+/** Text a hard wrap moved to the next, indented line belongs to its task. */
+const WRAPPED = /^\s{2,}(?![-*+]\s|\d+[.)]\s|#|\||>|\*\*)\S/;
+
+function joinWrapped(lines: string[]): string[] {
+	const out: string[] = [];
+	let inTask = false;
+	for (const line of lines) {
+		if (inTask && WRAPPED.test(line)) out[out.length - 1] += ` ${line.trim()}`;
+		else {
+			out.push(line);
+			inTask = CHECKBOX.test(line);
+		}
+	}
+	return out;
+}
+
 function parse(text: string): Parsed {
-	const lines = prose(text);
+	const lines = joinWrapped(prose(text));
 	const boxed = lines.some((l) => CHECKBOX.test(l));
 	const outline = new Outline(boxed ? CHECKBOX : BARE_ITEM);
 	for (const line of lines) outline.line(line);
@@ -306,7 +327,7 @@ function pointers(files: PlanFile[]): Map<string, string> {
 /** The first unticked task, marking the headings above it as under way. */
 function startNext(nodes: PlanNode[]): boolean {
 	for (const node of nodes) {
-		if (node.status === DONE) continue;
+		if (isOver(node.status)) continue;
 		if (node.type === "step" && !node.children?.length) node.status = ACTIVE;
 		else if (startNext(node.children ?? [])) node.status = ACTIVE;
 		else continue;

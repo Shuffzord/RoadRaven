@@ -1,5 +1,5 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
-import { assignIds, type PreviousNode } from "./identity";
+import { assignIds, type PreviousNode, shownTitle } from "./identity";
 import type {
 	PlanFile,
 	PlanNode,
@@ -23,7 +23,6 @@ export interface PlanRoadmap {
 }
 
 const NOTES_LIMIT = 4000;
-const TITLE_LIMIT = 300;
 const OPEN: PlanStatus = {
 	id: "not-started",
 	label: "Not Started",
@@ -33,6 +32,8 @@ const OPEN: PlanStatus = {
 const cleanStatusId = (id: string) =>
 	id.replace(/[|,]/g, "/").trim() || OPEN.id;
 
+const NOT_FINISHED = /cancel|dismiss|skip|drop|wont|won't|duplicate|obsolete/i;
+
 /** A group's status from its children: all done, any started, else open. */
 function rollUp(nodes: PlanNode[], statuses: Map<string, PlanStatus>): string {
 	const of = nodes.map(
@@ -40,10 +41,11 @@ function rollUp(nodes: PlanNode[], statuses: Map<string, PlanStatus>): string {
 	);
 	// The tools' own words first; the built-in open status is only a fallback.
 	const word = (category: string, fallback: string) =>
-		[...statuses.values()].find((s) => s.category === category && s !== OPEN)
-			?.id ?? fallback;
+		[...statuses.values()].find(
+			(s) => s.category === category && s !== OPEN && !NOT_FINISHED.test(s.id),
+		)?.id ?? fallback;
 	if (of.length === 0) return word("open", OPEN.id);
-	if (of.every((c) => c === "done")) return word("done", OPEN.id);
+	if (of.every((c) => c === "done")) return word("done", "completed");
 	const started = of.includes("done") || of.includes("active");
 	return started ? word("active", "in-progress") : word("open", OPEN.id);
 }
@@ -125,7 +127,7 @@ function emitter(
 		const metadata = metadataOf(node);
 		return {
 			id: ids.get(node) as string,
-			title: node.title.trim().slice(0, TITLE_LIMIT) || "(untitled)",
+			title: shownTitle(node.title),
 			status: statuses.has(status) ? status : OPEN.id,
 			type: node.type ?? "step",
 			...(notes ? { notes } : {}),

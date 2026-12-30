@@ -85,3 +85,24 @@ describe("spec-kit reader", () => {
 		expect(lines(nodes)).toEqual(["completed - web", "  completed 001 a"]);
 	});
 });
+
+describe("spec-kit reader, other ways of writing a task", () => {
+	const text =
+		"## Phase 1: Setup\n\n- [x]Write the test\n- [ ]* 1.2 Add tests\n- [-] T014 ~~Add nightly release~~\n- [ ] T011 [US1] Run\n      `make check`\n";
+
+	it("reads them all, whole", () => {
+		expect(lines(read({ "specs/001-a/tasks.md": text })).join("\n")).toContain(
+			"T011 Run make check",
+		);
+		const all = lines(read({ "specs/001-a/tasks.md": text })).join("\n");
+		expect(all).toContain("Write the test");
+		expect(all).toContain("1.2 Add tests");
+		expect(all).toContain("cancelled T014 Add nightly release");
+	});
+
+	it("claims a .specify/specs folder", () => {
+		expect(specKitReader.matches("apps/x/.specify/specs/001-a/tasks.md")).toBe(
+			true,
+		);
+	});
+});
