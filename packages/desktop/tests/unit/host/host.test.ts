@@ -5,7 +5,15 @@
 // The host bundle swaps Electrobun's modules for the host's own at build time
 // (vite.host.config.ts); the mocks below are the same swap for vitest. The
 // built file itself is exercised in hostBundle.test.ts.
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -264,6 +272,27 @@ describe("HTTP", () => {
 		});
 	});
 
+	it("answers a request it cannot parse with 400, not 500", async () => {
+		const status = await new Promise<number>((resolve, reject) => {
+			const req = httpRequest(
+				{
+					host: "127.0.0.1",
+					port: host.port,
+					path: "/",
+					method: "TRACE",
+					headers: { host: `127.0.0.1:${host.port}` },
+				},
+				(res) => {
+					res.resume();
+					resolve(res.statusCode ?? 0);
+				},
+			);
+			req.on("error", reject);
+			req.end();
+		});
+		expect(status).toBe(400);
+	});
+
 	it("serves the app to a browser, unframeable and without CORS", async () => {
 		const res = await get("/", {
 			host: `localhost:${host.port}`,
@@ -417,6 +446,62 @@ describe("agent tools", () => {
 			expect(refused.error?.code).toBe("path_not_permitted");
 		}
 		expect(readFileSync(outside, "utf-8")).toBe("{}");
+	});
+
+	it("does not follow a link out of the workspace", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		const elsewhere = join(sandbox.base, "elsewhere");
+		mkdirSync(elsewhere);
+		cpSync(path, join(elsewhere, "theirs.json"));
+		symlinkSync(elsewhere, join(sandbox.workspace, "linkdir"), "dir");
+		symlinkSync(
+			join(elsewhere, "theirs.json"),
+			join(sandbox.workspace, "link.json"),
+		);
+		// A dangling link: a write would create its target.
+		symlinkSync(
+			join(elsewhere, "new.json"),
+			join(sandbox.workspace, "dangling.json"),
+		);
+
+		for (const [method, name] of [
+			["saveFileAs", "linkdir/x.json"],
+			["saveFileAs", "dangling.json"],
+			["openFile", "linkdir/theirs.json"],
+			["openFile", "link.json"],
+		]) {
+			const refused = await agent.request(method, {
+				path: join(sandbox.workspace, name),
+			});
+			expect(refused.error?.code, `${method} ${name}`).toBe(
+				"path_not_permitted",
+			);
+		}
+		expect(existsSync(join(elsewhere, "x.json"))).toBe(false);
+		expect(existsSync(join(elsewhere, "new.json"))).toBe(false);
+		expect((await agent.call("getOpenFile")).filePath).toBe(path);
+	});
+
+	it("opens a relative path from the workspace, $ref parts included", async () => {
+		const samples = join(__dirname, "..", "..", "..", "..", "..", "samples");
+		cpSync(
+			join(samples, "cfa-l1-roadmap.json"),
+			join(sandbox.workspace, "cfa.json"),
+		);
+		cpSync(join(samples, "cfa-l1"), join(sandbox.workspace, "cfa-l1"), {
+			recursive: true,
+		});
+		const agent = await producer();
+
+		const byName = await agent.call("openFile", { path: "cfa.json" });
+		expect(byName.filePath).toBe(join(sandbox.workspace, "cfa.json"));
+		const relativeCount = (await agent.call("getOpenFile")).nodeCount;
+
+		await agent.call("openFile", { path: join(sandbox.workspace, "cfa.json") });
+		expect(relativeCount).toBe((await agent.call("getOpenFile")).nodeCount);
+		// The split file's parts are in the tree, not left as placeholders.
+		expect(relativeCount).toBeGreaterThan(50);
 	});
 
 	it("refuses a save path that is not .json or would replace a non-roadmap", async () => {

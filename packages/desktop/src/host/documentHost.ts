@@ -42,6 +42,7 @@ import {
 	useRoadmapStore,
 } from "../mainview/store/roadmapStore";
 import { type DialogRequester, withDialogRequester } from "./dialogRequester";
+import { canonicalPath } from "./security";
 
 const log = getLogger(["roadraven", "host", "document"]);
 
@@ -312,7 +313,12 @@ export async function openForTab(
 		};
 	}
 	// allowDirtySnapshot: only an untitled document can still be dirty here.
-	const outcome = await requestAndApply(path, true);
+	// Canonical, like an agent's path (./index.ts withCanonicalPath): the
+	// file's directory becomes the permitted one, and the two must compare.
+	const outcome = await requestAndApply(
+		canonicalPath(path, process.cwd()),
+		true,
+	);
 	if (outcome.ok) return outcome;
 	if (outcome.reason === "read_error") {
 		return { ok: false, errors: outcome.errors };
@@ -442,7 +448,7 @@ function lastFileInWorkspace(workspaceDir: string | null): string | null {
 	if (settings.reopenLastFile === false) return null;
 	const last = settings.recentFiles?.[0];
 	if (!last) return null;
-	const resolved = resolve(last);
+	const resolved = canonicalPath(last, process.cwd());
 	return resolved.startsWith(resolve(workspaceDir) + sep) ? resolved : null;
 }
 
@@ -453,8 +459,9 @@ function lastFileInWorkspace(workspaceDir: string | null): string | null {
  */
 async function openBootFile(workspaceDir: string | null): Promise<void> {
 	const explicit = process.env.ROADRAVEN_FILE;
-	const path = explicit ? resolve(explicit) : lastFileInWorkspace(workspaceDir);
-	if (!path) return;
+	const named = explicit || lastFileInWorkspace(workspaceDir);
+	if (!named) return;
+	const path = canonicalPath(named, process.cwd());
 	try {
 		const outcome = await requestAndApply(path);
 		if (outcome.ok) {

@@ -2,16 +2,20 @@
 // check that defeats DNS rebinding, the Origin check on WebSocket handshakes,
 // the /rpc token and the static file resolver.
 import {
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	canonicalPath,
 	hostRules,
 	isAllowedHost,
 	isAllowedOrigin,
@@ -166,5 +170,52 @@ describe("loadOrCreateToken", () => {
 		if (process.platform !== "win32") {
 			expect(statSync(join(dir, "browser-token")).mode & 0o777).toBe(0o600);
 		}
+	});
+});
+
+describe("canonicalPath", () => {
+	let dir: string;
+	beforeEach(() => {
+		dir = realpathSync(mkdtempSync(join(tmpdir(), "rr-canon-")));
+		mkdirSync(join(dir, "ws"));
+		mkdirSync(join(dir, "out"));
+		writeFileSync(join(dir, "out", "a.json"), "{}");
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	it("takes a relative path from the base and keeps a new file's name", () => {
+		const ws = join(dir, "ws");
+		expect(canonicalPath("plan.json", ws)).toBe(join(ws, "plan.json"));
+		expect(canonicalPath("sub/../plan.json", ws)).toBe(join(ws, "plan.json"));
+		expect(canonicalPath("new/deep/plan.json", ws)).toBe(
+			join(ws, "new", "deep", "plan.json"),
+		);
+	});
+
+	it("resolves a linked directory and a linked file to where they point", () => {
+		const ws = join(dir, "ws");
+		symlinkSync(join(dir, "out"), join(ws, "linkdir"), "dir");
+		symlinkSync(join(dir, "out", "a.json"), join(ws, "link.json"));
+		expect(canonicalPath("linkdir/x.json", ws)).toBe(
+			join(dir, "out", "x.json"),
+		);
+		expect(canonicalPath(join(ws, "link.json"), ws)).toBe(
+			join(dir, "out", "a.json"),
+		);
+	});
+
+	it("follows a dangling link to the file a write would create", () => {
+		const ws = join(dir, "ws");
+		symlinkSync(join(dir, "out", "new.json"), join(ws, "dangling.json"));
+		expect(canonicalPath("dangling.json", ws)).toBe(
+			join(dir, "out", "new.json"),
+		);
+	});
+
+	it("gives up on a link loop without looping itself", () => {
+		const ws = join(dir, "ws");
+		symlinkSync(join(ws, "b"), join(ws, "a"));
+		symlinkSync(join(ws, "a"), join(ws, "b"));
+		expect(typeof canonicalPath("a/x.json", ws)).toBe("string");
 	});
 });

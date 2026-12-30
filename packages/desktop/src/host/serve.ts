@@ -81,6 +81,26 @@ export interface BoundServer {
 	close(): Promise<void>;
 }
 
+/**
+ * A request line or header set that `Request` cannot hold: an absolute-form
+ * target, userinfo in Host, a method the Fetch standard forbids (TRACE).
+ * Only a raw local client can send these; it gets a 400, not a 500.
+ */
+function badRequest(): Response {
+	return new Response("bad request", {
+		status: 400,
+		headers: { "content-type": "text/plain; charset=utf-8" },
+	});
+}
+
+function requestOrNull(req: IncomingMessage): Request | null {
+	try {
+		return toRequest(req);
+	} catch {
+		return null;
+	}
+}
+
 function toRequest(req: IncomingMessage): Request {
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(req.headers)) {
@@ -232,9 +252,13 @@ export async function bindNodeServer(
 
 	server.on("request", (req, res) => {
 		void (async () => {
+			const request = requestOrNull(req);
+			if (!request) {
+				await writeResponse(res, badRequest(), req.method);
+				return;
+			}
 			let response: Response;
 			try {
-				const request = toRequest(req);
 				const decision = await front(request, false);
 				if (decision.kind === "respond") {
 					response = decision.response;
@@ -259,7 +283,11 @@ export async function bindNodeServer(
 		// uncaught 'error' event.
 		socket.on("error", () => socket.destroy());
 		void (async () => {
-			const request = toRequest(req);
+			const request = requestOrNull(req);
+			if (!request) {
+				await refuseUpgrade(socket, badRequest());
+				return;
+			}
 			const decision = await front(request, true);
 			if (decision.kind === "respond") {
 				await refuseUpgrade(socket, decision.response);

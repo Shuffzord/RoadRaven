@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { getLogger } from "@logtape/logtape";
 import { currentDialogRequester } from "../dialogRequester";
 import { saveTargetProblem } from "../saveTarget";
+import { canonicalPath } from "../security";
 
 const log = getLogger(["roadraven", "host", "dialogs"]);
 
@@ -82,7 +83,8 @@ export async function openSaveDialog(
 		});
 		if (!path) return null;
 		const problem = saveTargetProblem(path);
-		if (!problem) return path;
+		// Canonical, like every path the host opens (../security.ts).
+		if (!problem) return canonicalPath(path, process.cwd());
 		log.warn`saveFileAs: refused ${path}: ${problem}`;
 		// The dialog title is the one place the tab shows this text.
 		title = `${opts.title} — ${problem}, pick another`;

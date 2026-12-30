@@ -22,6 +22,7 @@ import type {
 } from "../../../../shared/hostContract.ts";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
 import { agentRequestHandler } from "../bun/agentRequestHandler";
+import type { AgentRequest } from "../bun/eventSchema";
 import {
 	DEFAULT_PORT,
 	type EventServerHandle,
@@ -60,7 +61,7 @@ import { createFrontHandler } from "./httpFront";
 import { setupHostLogging } from "./logging";
 import { createMainHandlers } from "./mainRpc";
 import { openInDefaultApp } from "./openBrowser";
-import { hostRules, loadOrCreateToken } from "./security";
+import { canonicalPath, hostRules, loadOrCreateToken } from "./security";
 import { type BoundServer, bindNodeServer } from "./serve";
 import { createTabRouter, type TabRouter } from "./tabRouter";
 
@@ -117,6 +118,30 @@ function requestedPort(opts: HostOptions): {
 	};
 }
 
+const PATH_TOOLS = new Set(["openFile", "saveFileAs"]);
+
+/**
+ * openFile / saveFileAs with their path as the file system sees it
+ * (./security.ts canonicalPath): a relative path is taken from the workspace
+ * directory, and symlinks are resolved before agentRequestHandler's path
+ * gate compares strings, so a link inside the workspace cannot lead an agent
+ * out of it.
+ */
+function withCanonicalPath(
+	request: AgentRequest,
+	workspaceDir: string | null,
+): AgentRequest {
+	const path = request.params.path;
+	if (!PATH_TOOLS.has(request.method) || typeof path !== "string") {
+		return request;
+	}
+	const base = workspaceDir ?? process.cwd();
+	return {
+		...request,
+		params: { ...request.params, path: canonicalPath(path, base) },
+	};
+}
+
 /**
  * agentRpcHandler's saveFileAs error text describes the desktop app ("always
  * opens a native dialog; the path argument is not used"). Here the path IS
@@ -147,6 +172,11 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		throw new Error("A RoadRaven host is already running in this process.");
 	}
 	running = true;
+	// As the file system sees it, so that it compares equal to the agent
+	// paths that withCanonicalPath resolves.
+	const workspaceDir = opts.workspaceDir
+		? canonicalPath(opts.workspaceDir, process.cwd())
+		: null;
 
 	// Everything stop() has to undo, filled in as the start gets that far; a
 	// start that fails midway runs the same stop().
@@ -220,7 +250,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		uninstallWindow = installHostWindow();
 		const router = createTabRouter({
 			version: opts.version,
-			workspaceDir: opts.workspaceDir,
+			workspaceDir,
 		});
 		tabs = router;
 		server.setFront(
@@ -305,15 +335,13 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 				connectedCount = count;
 				router.broadcast("pushEventApiState", eventApiState());
 			},
-			onAgentRequest: (ws, request) => {
+			onAgentRequest: (ws, sent) => {
+				const request = withCanonicalPath(sent, workspaceDir);
 				// saveFileAs: the agent's path has to reach the save dialog's
 				// stand-in (./platform/dialogs.ts) past two unchanged modules.
 				const path = request.params.path;
 				if (request.method === "saveFileAs" && typeof path === "string") {
-					const requester: DialogRequester = {
-						kind: "agent",
-						path: resolve(path),
-					};
+					const requester: DialogRequester = { kind: "agent", path };
 					void withDialogRequester(requester, () =>
 						agentRequestHandler(ws, request, mainWindow),
 					);
@@ -325,7 +353,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		if (!started.ok) throw new HostPortInUseError(started.attempted);
 		eventServer = started.handle;
 
-		if (opts.workspaceDir) addWorkspaceRoot(opts.workspaceDir);
+		if (workspaceDir) addWorkspaceRoot(workspaceDir);
 		registerMainHandlers(
 			createMainHandlers({
 				version: opts.version,
@@ -335,7 +363,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 			}),
 		);
 
-		stopDocument = await startDocumentHost(opts.workspaceDir);
+		stopDocument = await startDocumentHost(workspaceDir);
 		startThemeWatcher((ids) => router.broadcast("pushThemesChanged", { ids }));
 
 		await writeSentinel({
@@ -349,7 +377,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		// browserUrl carries the token; the sentinel is otherwise world-readable.
 		chmodSync(getSentinelPath(), 0o600);
 
-		log.info`host listening on ${url} (workspace: ${opts.workspaceDir ?? "none"})`;
+		log.info`host listening on ${url} (workspace: ${workspaceDir ?? "none"})`;
 		if (opts.openBrowser === true) openBrowser();
 
 		return {

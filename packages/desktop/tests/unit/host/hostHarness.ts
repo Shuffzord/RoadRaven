@@ -1,7 +1,13 @@
 // Shared by the host tests: a throwaway user-data directory and workspace,
 // and a WebSocket peer that plays either role a host talks to — an MCP
 // producer on the Event API, or a browser tab on /rpc.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -20,7 +26,9 @@ export interface Sandbox {
  * out a workspace and a one-page web app next to it.
  */
 export function makeSandbox(): Sandbox {
-	const base = mkdtempSync(join(tmpdir(), "rr-host-"));
+	// realpath: the host answers with paths as the file system sees them, and
+	// the temp directory is itself behind a symlink on macOS.
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "rr-host-")));
 	vi.stubEnv("HOME", base);
 	vi.stubEnv("USERPROFILE", base);
 	vi.stubEnv("LOCALAPPDATA", join(base, "local"));

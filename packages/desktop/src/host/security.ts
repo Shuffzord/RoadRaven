@@ -19,11 +19,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readFileSync,
+	readlinkSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 const TOKEN_FILENAME = "browser-token";
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -119,6 +122,50 @@ export function resolveStaticPath(
 	const target = resolve(root, `.${decoded === "/" ? "/index.html" : decoded}`);
 	if (!target.startsWith(root + sep)) return null;
 	return target;
+}
+
+/** Whether a directory entry of that name is there, a link counting as one. */
+function entryExists(path: string): boolean {
+	try {
+		return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+	} catch {
+		// ELOOP, ENOTDIR: something on the way is not a directory to walk.
+		return false;
+	}
+}
+
+/** Symlinks followed by hand (dangling ones) before giving up. */
+const MAX_LINK_HOPS = 8;
+
+/**
+ * `path` as the file system sees it: absolute (against `base`), with every
+ * symlink on the way resolved. The permitted-directory checks compare path
+ * strings, so they must be given this form — otherwise a link inside the
+ * workspace that points out of it would pass as "inside". The part of the
+ * path that does not exist yet (a new file) is kept as written; a dangling
+ * link is followed to where it points, since a write would land there.
+ */
+export function canonicalPath(
+	path: string,
+	base: string,
+	hops = MAX_LINK_HOPS,
+): string {
+	let existing = resolve(base, path);
+	const rest: string[] = [];
+	while (!entryExists(existing)) {
+		const parent = dirname(existing);
+		if (parent === existing) return resolve(base, path);
+		rest.unshift(basename(existing));
+		existing = parent;
+	}
+	try {
+		return join(realpathSync.native(existing), ...rest);
+	} catch {
+		// A dangling link, or a loop.
+		if (hops === 0) return join(existing, ...rest);
+		const target = resolve(dirname(existing), readlinkSync(existing));
+		return canonicalPath(join(target, ...rest), base, hops - 1);
+	}
 }
 
 /**

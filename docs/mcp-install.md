@@ -155,6 +155,9 @@ What differs from the desktop app:
   file you opened. Browser mode permits the folder the server was started in
   (your project), or `ROADRAVEN_WORKSPACE`. Started in `/` or your home
   folder, there is no permitted folder until you open a file in the tab.
+  A relative path is taken from that folder (the desktop app refuses relative
+  paths). Symlinks are resolved first, so a link inside the folder that
+  points out of it is refused; the desktop app follows it.
 - **`saveFileAs`.** The desktop app always shows a native save dialog. In
   browser mode a connected tab shows a save dialog with the agent's path
   filled in. With no tab, the roadmap is written to the agent's path, which
