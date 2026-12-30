@@ -278,8 +278,9 @@
           "id": "no-console-log",
           "kind": "banned-call",
           "callees": ["console.log"],
-          "zones": ["bun", "mainview", "desktop-common"],
-          "message": "Use a LogTape logger (src/bun/logging.ts, src/mainview/logging/logger.ts), not console.log.",
+          // `host` above all: its stdout is the MCP protocol stream.
+          "zones": ["bun", "mainview", "desktop-common", "host"],
+          "message": "Use a LogTape logger (src/bun/logging.ts, src/mainview/logging/logger.ts, src/host/logging.ts), not console.log.",
           "severity": "error"
         }
       ]
