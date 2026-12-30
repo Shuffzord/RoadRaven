@@ -3,4 +3,4 @@ bunx lint-staged
 bunx @biomejs/biome check --diagnostic-level=error .
 cd packages/desktop && bunx tsc --noEmit
 bunx vitest run --reporter=dot
-cd "$(git rev-parse --show-toplevel)" && bunx fallow audit --changed-since=HEAD --fail-on-issues
+cd "$(git rev-parse --show-toplevel)" && bunx fallow audit --staged --no-baseline --quiet
