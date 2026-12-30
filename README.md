@@ -43,6 +43,28 @@ and the pane.
 
 ## 60-second start
 
+**One command, no install** (macOS, Windows, Linux; needs Node.js >= 24).
+Register the MCP server with your agent:
+
+```bash
+claude mcp add roadraven -- npx -y @roadraven/mcp
+```
+
+When no RoadRaven desktop app is running, that server runs RoadRaven itself:
+it holds the roadmap and serves the same canvas in a browser tab at
+`http://127.0.0.1:47921`. The tab opens on the agent's first roadmap call.
+To look first, run `npx -y @roadraven/mcp` in a terminal: it prints the
+link, opens the tab and stays up until Ctrl+C. Then tell your agent:
+
+```
+Create a RoadRaven roadmap for this task, then do the work and set each node's status as you go.
+```
+
+Details, limits and the security model: [Browser mode](docs/mcp-install.md#browser-mode-no-desktop-app).
+
+**Or install the desktop app**, which adds a native window, the Setup
+Wizard, in-app updates and the Claude Code plugin's skills and HUD.
+
 **1. Install** (Windows and Linux today; macOS is [next](#status)).
 
 Windows x64, PowerShell. Downloads the latest release, verifies it against the
@@ -91,8 +113,11 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 ## Connect an MCP host
 
-Three ways, easiest first. Every path needs the desktop app running: tools talk
-to it over the local Event API and return `app_not_running` otherwise.
+Three ways, easiest first. With the desktop app running, tools talk to it
+over the local Event API. Without it, a server started with
+`npx @roadraven/mcp` runs RoadRaven [in the browser](docs/mcp-install.md#browser-mode-no-desktop-app)
+instead; the Setup Wizard's and the plugin's copy of the server needs the app
+and returns `app_not_running` otherwise.
 
 **Setup Wizard (recommended).** Described in [60-second start](#60-second-start).
 Re-open it any time from the ⚙ button in the top bar. It writes to

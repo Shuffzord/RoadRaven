@@ -39,6 +39,14 @@
     // plugins/claude-code/dist/host.js, which the server loads at run time.
     "packages/desktop/vite.host.config.ts",
     "packages/desktop/src/host/index.ts",
+    // The tab side of browser mode. `build:web` passes --config
+    // vite.web.config.ts; that config builds src/mainview/browser/index.html
+    // into plugins/claude-code/dist/web and aliases the renderer's
+    // electrobun/view import to electroviewWs.ts, so nothing imports that
+    // file's exports by path.
+    "packages/desktop/vite.web.config.ts",
+    "packages/desktop/src/mainview/browser/index.html",
+    "packages/desktop/src/mainview/browser/electroviewWs.ts",
 
     // Claude Code mod: hooks/hooks.json names register.tsx, and Claude Code
     // loads the client modules bar.tsx and raven-mark.tsx by their default
@@ -68,7 +76,11 @@
     "scripts/validate-cfa-roadmap.mjs",
     "scripts/validate-roadmap.mjs",
     // Renders the Claude Code pane from the mod's draw code (screenshots/README.md).
-    "packages/desktop/scripts/screenshots/pane.ts"
+    "packages/desktop/scripts/screenshots/pane.ts",
+    // Browser mode's first-minute trial. .github/workflows/browser-mode.yml
+    // copies it to clean macOS, Windows and Linux runners and runs it there
+    // with plain `node`, outside the checkout, so fallow sees no command.
+    "packages/desktop/scripts/first-minute-trial.mjs"
   ],
 
   // Only read by --production runs. `bunx fallow dead-code --production

@@ -1,0 +1,109 @@
+name: Browser mode
+
+# The first-minute trial of `npx @roadraven/mcp` with no desktop app: the
+# packed npm tarball, started with npx on a clean runner, driven as an MCP
+# client, with a real browser on the page it serves. macOS is in the matrix
+# because browser mode is the only way RoadRaven runs there; the desktop
+# installers are Windows and Linux only.
+#
+# The tarball is built once on Linux (the same steps as release.yml's
+# publish-npm-mcp job) and the three trial jobs only get Node, the tarball
+# and the trial script: no checkout of the sources, no Bun, no Electrobun
+# toolchain, as on a stranger's machine.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "plugins/claude-code/**"
+      - "packages/desktop/src/host/**"
+      - "packages/desktop/src/mainview/browser/**"
+      - "packages/desktop/scripts/first-minute-trial.mjs"
+      - "shared/browserProtocol.ts"
+      - ".github/workflows/browser-mode.yml"
+  push:
+    branches: [feat/one-command-browser]
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Pack @roadraven/mcp
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.hutch
+          key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
+      - run: bun install
+      - name: Build @roadraven/mcp (server, host and web canvas)
+        run: bun run --cwd plugins/claude-code build
+      # `npm pack` is what `npm publish` uploads, so the trial runs the exact
+      # file set of package.json "files" (same npm exception as release.yml).
+      - name: Pack the tarball
+        run: |
+          mkdir -p ../../trial
+          npm pack --pack-destination ../../trial
+          cp ../../packages/desktop/scripts/first-minute-trial.mjs ../../trial/
+        working-directory: plugins/claude-code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial
+          path: trial/
+          retention-days: 7
+
+  trial:
+    name: First minute on ${{ matrix.os }}
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trial
+          path: trial
+      # The harness's own tools (a browser to look at the page). Installed
+      # before the clock starts and outside the folder npx runs in.
+      - name: Install the browser the trial looks through
+        shell: bash
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @playwright/test
+          npx playwright install --with-deps chromium
+        working-directory: trial
+      - name: Run the first-minute trial
+        shell: bash
+        run: |
+          node first-minute-trial.mjs --tarball "$(ls roadraven-mcp-*.tgz)" --json result.json
+        working-directory: trial
+      - name: Report
+        if: always()
+        shell: bash
+        run: |
+          if [ -f result.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat result.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat result.json
+          fi
+        working-directory: trial
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-result-${{ matrix.os }}
+          path: trial/result.json
+          if-no-files-found: warn
+          retention-days: 14

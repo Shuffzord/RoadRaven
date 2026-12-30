@@ -8,9 +8,12 @@ layout: default
 
 > **Requires Node.js >= 24** for every install path below that runs `npx -y
 > @roadraven/mcp` (the package ships as a published npm binary, `roadraven-mcp`).
-> The RoadRaven desktop app must also be running — every tool call talks to it
-> over the local Event API (`127.0.0.1`); with the app closed, tools return
-> `app_not_running`.
+> With the RoadRaven desktop app running, every tool call talks to it over the
+> local Event API (`127.0.0.1`). With no app running, a server started with
+> `npx @roadraven/mcp` runs RoadRaven in the browser instead: see
+> [Browser mode](#browser-mode-no-desktop-app). Only the copy of the server
+> that the app installs (Setup Wizard, Claude Code plugin) still answers
+> `app_not_running` when the app is closed.
 >
 > Every command below pins the exact version, `0.9.3`. Pin the version
 > that matches your installed app: the app warns when the server's major.minor
@@ -115,6 +118,75 @@ command:
 Consult your host's docs for where that block goes — most read a
 `mcpServers` map keyed by server name (`roadraven` is a good default), the
 same shape as the Claude Code raw config above.
+
+## Browser mode (no desktop app)
+
+`npx -y @roadraven/mcp` works on macOS, Windows and Linux with nothing else
+installed. When the server finds no running desktop app, it starts a host in
+its own process:
+
+- **The host holds the roadmap.** It runs the same tool handler, the same
+  checks (kill switch, input validation, path allowlist, `$ref` boundary,
+  `stale_write` revisions) and the same autosave and file code as the desktop
+  app, so the 22 tools behave the same in both modes.
+- **The canvas is a browser tab** at `http://127.0.0.1:47921/` (the next free
+  port up to 47930 when that one is taken). A tab mirrors the host's
+  document and sends your edits back. Open several tabs, or none: agents keep
+  working with no tab, which is how it runs in cloud and CI sessions.
+- **When the tab opens.** On the first tool call that touches the roadmap, if
+  no tab is connected, once per host. Never when `ROADRAVEN_NO_OPEN=1` or
+  `CI` is set, in an SSH or cloud session, or on Linux without a display.
+  `getEventApiStatus` returns the link as `browserUrl` (with `mode:
+  "browser"`).
+- **By hand.** `npx -y @roadraven/mcp` in a terminal (or `npx -y
+  @roadraven/mcp serve`) starts the host, prints the link and the config
+  lines for your agent, opens the tab and runs until Ctrl+C. Options:
+  `--no-open`, `--port <n>`.
+- **Several agents.** The first server becomes the host; later ones connect
+  to it. When the host's process ends, a surviving server takes over and
+  reopens the last roadmap. An unsaved untitled roadmap does not survive that.
+- **With the desktop app.** If the app is running, the server connects to it
+  and starts no host. A host that sees the app take over the Event API steps
+  down.
+
+What differs from the desktop app:
+
+- **Which files an agent may open.** The desktop app permits the folder of a
+  file you opened. Browser mode permits the folder the server was started in
+  (your project), or `ROADRAVEN_WORKSPACE`. Started in `/` or your home
+  folder, there is no permitted folder until you open a file in the tab.
+- **`saveFileAs`.** The desktop app always shows a native save dialog. In
+  browser mode a connected tab shows a save dialog with the agent's path
+  filled in. With no tab, the roadmap is written to the agent's path, which
+  must be inside the permitted folder, end in `.json`, and not replace a file
+  that is not a roadmap.
+- **No Setup Wizard, in-app updater or native menus.** File dialogs are part
+  of the page and list folders through the host.
+
+Security model:
+
+- The host listens on `127.0.0.1` only.
+- Every request must carry a `Host` header of `127.0.0.1`, `localhost` or
+  `[::1]` with the host's port, so a web page that points its own domain at
+  your machine (DNS rebinding) is refused. A port-forwarded address must be
+  allowed by name: `ROADRAVEN_ALLOWED_HOSTS=my-box.example.dev`.
+- A WebSocket from a browser page of any other origin is refused, for the
+  tab connection and for the Event API alike.
+- The tab connection also needs a secret token: 32 random bytes kept in
+  `browser-token` in the user-data folder (readable by you only) and passed
+  in the link the server prints. The page keeps it in the browser's local
+  storage for that address and removes it from the address bar.
+- The page's files carry no secrets and no roadmap data.
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `ROADRAVEN_WORKSPACE` | Folder agents may open and save roadmaps in (default: where the server was started). |
+| `ROADRAVEN_FILE` | Roadmap to open when the host starts. |
+| `ROADRAVEN_NO_OPEN=1` | Never open a browser tab. |
+| `ROADRAVEN_ALLOWED_HOSTS` | Extra host names the server answers to, comma-separated. |
+| `ROADRAVEN_EVENT_PORT` | Port to listen on; only that port is tried. |
 
 ## Version mismatch
 
