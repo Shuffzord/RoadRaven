@@ -113,6 +113,8 @@ const RR_TOOL = /^mcp__(plugin_roadraven_)?roadraven__/;
 const DIGEST_SOURCES: ReadonlySet<string> = new Set(["compact", "resume"]);
 const SETTLE_MS = 100;
 const SETTLE_TRIES = 30;
+// Reads one refresh makes at most, whatever keeps asking it to go again.
+const MAX_PASSES = 3;
 
 const S = { plugin: "roadraven-hud" } as const;
 const agents = atom({ ...S, key: "agents" } as const, {});
@@ -160,16 +162,29 @@ const runs = atom({ ...S, key: "runs" } as const, {});
 
 // --- RoadRaven and the session ---------------------------------------------------------------
 
+// The mod's own calls in flight, by tool. While one of the mod's handlers runs, Claude Code raises
+// the mod's $.mcp.call through the mod's own tool.call hook too, so that hook has to know them.
+const ownCalls = new Map<string, number>();
+const countOwnCall = (tool: string, by: number) =>
+	ownCalls.set(tool, (ownCalls.get(tool) ?? 0) + by);
+const isOwnCall = (tool: string) =>
+	(ownCalls.get(tool.replace(RR_TOOL, "")) ?? 0) > 0;
+
 async function callServer(
 	$: EngineInterface,
 	server: string,
 	tool: string,
 	args: Record<string, unknown>,
 ) {
-	const r = await $.mcp.call(server, tool, args);
-	const text = textOf(r);
-	if (r.isError) throw new Error(text || `${tool} failed`);
-	return parseReply(text);
+	countOwnCall(tool, 1);
+	try {
+		const r = await $.mcp.call(server, tool, args);
+		const text = textOf(r);
+		if (r.isError) throw new Error(text || `${tool} failed`);
+		return parseReply(text);
+	} finally {
+		countOwnCall(tool, -1);
+	}
 }
 
 async function callRR(
@@ -544,22 +559,25 @@ async function claimRefresh($: EngineInterface) {
 	return was === "idle";
 }
 
-// Ends the run, or keeps it for one more pass when another was asked for meanwhile.
-async function takeAgain($: EngineInterface) {
-	let was = "idle";
+// Ends the run, or keeps it for one more pass when another was asked for meanwhile; the last
+// pass always ends it.
+async function takeAgain($: EngineInterface, isLast: boolean) {
+	let isKept = false;
 	await update($, refreshing, (r) => {
-		was = r;
-		return r === "again" ? "running" : "idle";
+		isKept = r === "again" && !isLast;
+		return isKept ? "running" : "idle";
 	});
-	return was === "again";
+	return isKept;
 }
 
-// One refresh at a time, so a slow earlier read can never overwrite a newer snapshot.
+// One refresh at a time, so a slow earlier read can never overwrite a newer snapshot. A run that is
+// still asked to go again after MAX_PASSES reads ends there; the poll reads again within POLL_MS.
 async function refresh($: EngineInterface, themeChoice: string) {
 	if (!(await claimRefresh($))) return;
 	try {
+		let pass = 0;
 		do await refreshOnce($, themeChoice);
-		while (await takeAgain($));
+		while (await takeAgain($, ++pass >= MAX_PASSES));
 	} catch (err) {
 		await update($, refreshing, () => "idle");
 		throw err;
@@ -759,7 +777,8 @@ async function linkOwner($: EngineInterface, e: ToolCallInput) {
 }
 
 // After a RoadRaven call: link its writer, then refresh. Another project's roadmap: nothing.
-// Not answering: no refresh here; the poll, with its back-off, asks again.
+// Not answering: no refresh here; the poll, with its back-off, asks again. The mod's own call: no
+// refresh either, or a refresh's read would ask for the next refresh for as long as a handler waits.
 async function afterRoadRavenCall(
 	$: EngineInterface,
 	e: ToolCallInput,
@@ -767,7 +786,8 @@ async function afterRoadRavenCall(
 ) {
 	if ((await read($, elsewhere)) !== "") return;
 	await linkOwner($, e);
-	if (await isConnected($)) void refresh($, themeChoice).catch(() => undefined);
+	if ((await isConnected($)) && !isOwnCall(e.tool))
+		void refresh($, themeChoice).catch(() => undefined);
 }
 
 // Waits until no read is in flight, up to SETTLE_TRIES × SETTLE_MS.
