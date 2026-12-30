@@ -1,0 +1,65 @@
+name: macOS
+
+# Builds the unsigned macOS app and exercises it on real Mac runners.
+# BEFORE MERGE: replace the branch trigger below with the ones ci.yml has
+# (`pull_request:` and `push: branches: [master]`).
+on:
+  push:
+    branches: [feat/macos-and-release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          # The last Intel image GitHub offers; it goes away in fall 2027.
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.hutch
+          key: ${{ runner.os }}-${{ runner.arch }}-hutch-${{ hashFiles('**/bun.lock') }}
+      - run: bun install
+      - run: bun run --cwd packages/desktop build
+      - run: bun run --cwd packages/desktop build:mcp
+      - name: Build the app (stable channel)
+        # A local update server instead of the GitHub release: it skips the
+        # delta patch and lets the update test serve its own release.
+        env:
+          ROADRAVEN_UPDATE_BASE_URL: http://127.0.0.1:8765
+        run: bunx electrobun build --env=stable
+        working-directory: packages/desktop
+      - name: Show what was built
+        if: ${{ !cancelled() }}
+        run: |
+          ls -la packages/desktop/artifacts packages/desktop/build/*
+          cat packages/desktop/artifacts/*.json
+          app=$(ls -d packages/desktop/build/*/*.app | head -1)
+          cat "$app/Contents/Info.plist"
+          find "$app" -maxdepth 4 | head -60
+          codesign -dv --verbose=4 "$app" || true
+          codesign --verify --deep --strict --verbose=2 "$app" || true
+          for f in "$app"/Contents/MacOS/*; do file "$f"; codesign -dv "$f" 2>&1 | grep -i "signature\|flags\|not signed" || true; done
+          spctl -a -vv "$app" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: packages/desktop/artifacts/
+          if-no-files-found: error
+          retention-days: 7
