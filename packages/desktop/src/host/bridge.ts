@@ -8,6 +8,7 @@
 //
 // Each half registers its table here; neither imports the other.
 
+import type { BrowserRequestsRouted } from "../../../../shared/browserProtocol.ts";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
 
 type MainRequests = RoadmapRPCType["bun"]["requests"];
@@ -16,17 +17,17 @@ type RendererMessages = RoadmapRPCType["webview"]["messages"];
 
 /**
  * The main-process request table. Every request of the desktop contract has an
- * entry, so a request added there does not compile until the host decides
- * about it (./mainRpc.ts): a handler, or null for a request that browser mode
- * does not offer. A caller of the latter gets the same error as for a name
- * that is no request at all.
+ * entry (./mainRpc.ts): a handler, or null where the routing table
+ * (shared/browserProtocol.ts) says browser mode does not offer the request. A
+ * caller of the latter gets the same error as for a name that is no request
+ * at all.
  */
 export type MainHandlers = {
-	[K in keyof MainRequests]:
-		| ((
+	[K in keyof MainRequests]: K extends BrowserRequestsRouted<"unavailable">
+		? null
+		: (
 				params: MainRequests[K]["params"],
-		  ) => MainRequests[K]["response"] | Promise<MainRequests[K]["response"]>)
-		| null;
+			) => MainRequests[K]["response"] | Promise<MainRequests[K]["response"]>;
 };
 
 /** The handler config rpc.ts passes to Electroview.defineRPC. */
@@ -53,7 +54,7 @@ export function registerRendererHandlers(handlers: RendererHandlers): void {
 }
 
 /** True when `name` is a request the main half answers. */
-export function hasMainHandler(name: string): name is keyof MainRequests {
+function hasMainHandler(name: string): name is keyof MainRequests {
 	return (
 		mainHandlers !== null &&
 		Object.hasOwn(mainHandlers, name) &&

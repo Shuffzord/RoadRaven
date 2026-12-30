@@ -1,11 +1,14 @@
 // The host's end of a tab's /rpc WebSocket (shared/browserProtocol.ts).
 //
 // A tab is the real renderer, so it sends the requests the renderer sends
-// the desktop main process. The ones that would change the document are run
-// on the host's document instead (./documentHost.ts) and answered from it;
-// the rest go to the same main-process handlers the host's own document
-// uses. In the other direction the router keeps every tab's copy current:
-// a `browser.snapshot` after each change, the event log, view commands.
+// the desktop main process. What becomes of each is in one table,
+// BROWSER_REQUEST_ROUTES (shared/browserProtocol.ts): the ones that would
+// change the document are run on the host's document instead
+// (./documentHost.ts) and answered from it; the ones the table names go to
+// the same main-process handlers the host's own document uses; every other
+// one is refused. In the other direction the router keeps every tab's copy
+// current: a `browser.snapshot` after each change, the event log, view
+// commands.
 
 import { randomUUID } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
@@ -13,16 +16,19 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { getLogger } from "@logtape/logtape";
 import type { WebSocket } from "ws";
-import type {
-	BrowserFrame,
-	BrowserHostRequests,
-	BrowserTabMessages,
-	DirEntry,
-	DocSnapshot,
-	SyncStamp,
+import {
+	type BrowserFrame,
+	type BrowserHostRequests,
+	type BrowserRequestsRouted,
+	type BrowserTabMessages,
+	type DirEntry,
+	type DocSnapshot,
+	hasBrowserRoute,
+	IGNORED_RESPONSE,
+	type SyncStamp,
 } from "../../../../shared/browserProtocol.ts";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
-import { hasMainHandler, requestMain } from "./bridge";
+import { requestMain } from "./bridge";
 import { withDialogRequester } from "./dialogRequester";
 import {
 	closeForTab,
@@ -56,9 +62,6 @@ type Unstamped = MainRequests["loadFile"]["response"] & { _sync?: undefined };
 const PICK_PATH_TIMEOUT_MS = 120_000;
 /** A directory listing is a dialog's content, not a file index. */
 const MAX_DIR_ENTRIES = 2000;
-
-/** Requests of a tab that may open a dialog, which that tab then shows. */
-const DIALOG_REQUESTS = new Set(["openFilePicker", "importTheme"]);
 
 interface Tab {
 	ws: WebSocket;
@@ -163,6 +166,9 @@ export function createTabRouter(opts: {
 
 	const send = (tab: Tab, frame: BrowserFrame): void => {
 		tab.ws.send(JSON.stringify(frame));
+	};
+	const respond = (tab: Tab, id: string, result: unknown): void => {
+		send(tab, { type: "response", id, result });
 	};
 
 	const stampOf = (snapshot: DocSnapshot): SyncStamp => ({
@@ -335,46 +341,67 @@ export function createTabRouter(opts: {
 			};
 		});
 
+	// The `document` requests, each run on the host's document. They send
+	// their own response (see replaceDocument).
+	const documentRequests: Record<
+		BrowserRequestsRouted<"document">,
+		(tab: Tab, id: string, params: unknown) => Promise<void>
+	> = {
+		loadFile,
+		newFile: (tab, id) =>
+			replaceDocument(tab, id, async () => {
+				await newForTab();
+				return (snapshot) => ({
+					data: snapshot.schema,
+					filePath: null,
+					_sync: stampOf(snapshot),
+				});
+			}),
+		closeFile: (tab, id) =>
+			replaceDocument(tab, id, async () => {
+				await closeForTab();
+				return (snapshot) => ({ ok: true, _sync: stampOf(snapshot) });
+			}),
+		saveFile: async (tab, id, params) => {
+			const result = await saveForTab(
+				params as MainRequests["saveFile"]["params"],
+				tab.provenRevision,
+			);
+			respond(tab, id, result);
+		},
+		saveFileAs: async (tab, id, params) => {
+			const result = await saveAsForTab(
+				params as MainRequests["saveFileAs"]["params"],
+				tab.provenRevision,
+				pickPathIn(tab),
+			);
+			respond(tab, id, { ...result, _sync: stampOf(currentSnapshot()) });
+		},
+	};
+
+	/**
+	 * Every request but the `document` ones. One of the desktop contract is
+	 * handed to a main-process handler only in the classes that say so; the
+	 * rest, and a name that is no request at all, are refused.
+	 */
 	const dispatch = async (
 		tab: Tab,
 		method: string,
 		params: unknown,
 	): Promise<unknown> => {
-		switch (method) {
-			case "browser.docSync":
-				return docSync(tab, params);
-			case "browser.listDir":
-				return listDir(pathParam(params), opts.workspaceDir);
-			case "saveFile":
-				return saveForTab(
-					params as MainRequests["saveFile"]["params"],
-					tab.provenRevision,
-				);
-			case "saveFileAs": {
-				const result = await saveAsForTab(
-					params as MainRequests["saveFileAs"]["params"],
-					tab.provenRevision,
-					pickPathIn(tab),
-				);
-				return { ...result, _sync: stampOf(currentSnapshot()) };
-			}
-			// The host's own document keeps the event server's allowlist.
-			case "setNodeAllowlist":
-				return { ok: true };
-			// A tab names itself (document.title).
-			case "setWindowTitle":
-				return undefined;
+		if (method === "browser.docSync") return docSync(tab, params);
+		if (method === "browser.listDir") {
+			return listDir(pathParam(params), opts.workspaceDir);
 		}
-		if (!hasMainHandler(method)) {
-			throw new Error(`Unknown request "${method}".`);
-		}
-		if (DIALOG_REQUESTS.has(method)) {
+		if (hasBrowserRoute(method, "main")) return requestMain(method, params);
+		if (hasBrowserRoute(method, "dialog")) {
 			return withDialogRequester(
 				{ kind: "tab", pickPath: pickPathIn(tab) },
 				() => requestMain(method, params),
 			);
 		}
-		return requestMain(method, params);
+		if (hasBrowserRoute(method, "ignored")) return IGNORED_RESPONSE;
+		throw new Error(`Unknown request "${method}".`);
 	};
 
 	const handleRequest = async (
@@ -387,26 +414,11 @@ export function createTabRouter(opts: {
 			if (method === "browser.hello") {
 				// Synchronous, so no push can slip in between the state the
 				// response describes and the tab being marked as holding it.
-				send(tab, { type: "response", id, result: hello(tab) });
-			} else if (method === "loadFile") {
-				await loadFile(tab, id, params);
-			} else if (method === "newFile") {
-				await replaceDocument(tab, id, async () => {
-					await newForTab();
-					return (snapshot) => ({
-						data: snapshot.schema,
-						filePath: null,
-						_sync: stampOf(snapshot),
-					});
-				});
-			} else if (method === "closeFile") {
-				await replaceDocument(tab, id, async () => {
-					await closeForTab();
-					return (snapshot) => ({ ok: true, _sync: stampOf(snapshot) });
-				});
+				respond(tab, id, hello(tab));
+			} else if (hasBrowserRoute(method, "document")) {
+				await documentRequests[method](tab, id, params);
 			} else {
-				const result = await dispatch(tab, method, params);
-				send(tab, { type: "response", id, result });
+				respond(tab, id, await dispatch(tab, method, params));
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);

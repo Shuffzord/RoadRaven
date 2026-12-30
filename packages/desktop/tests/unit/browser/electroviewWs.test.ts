@@ -19,6 +19,7 @@ vi.mock("../../../src/mainview/browser/hostLink", async (original) => {
 	return { ...actual, hostLink: () => link };
 });
 
+import { BROWSER_REQUEST_ROUTES } from "../../../../../shared/browserProtocol";
 import {
 	Electroview,
 	setDocumentGate,
@@ -159,6 +160,34 @@ describe("calls answered in the tab", () => {
 		settlePick(usePathDialogStore.getState().picks[0], null);
 		await expect(cancelled).resolves.toBe("");
 		expect(socket.sent).toEqual([]);
+	});
+});
+
+describe("the routing table", () => {
+	it("is what decides which requests leave the tab", async () => {
+		vi.spyOn(window, "open").mockReturnValue(null);
+		for (const [method, route] of Object.entries(BROWSER_REQUEST_ROUTES)) {
+			const before = socket.sent.length;
+			// Never answered here: only whether a frame went out matters.
+			rpc.request[method]({ url: "https://example.test", title: "t" }).catch(
+				() => undefined,
+			);
+			await settle();
+			const sent = socket.sent.slice(before);
+			if (route === "tab" || route === "ignored") {
+				expect(sent, method).toEqual([]);
+			} else {
+				expect(sent, method).toMatchObject([{ type: "request", method }]);
+			}
+		}
+	});
+
+	it("leaves a name that is no request to the host, inherited object keys included", async () => {
+		for (const method of ["nope", "constructor", "toString"]) {
+			rpc.request[method]({}).catch(() => undefined);
+			await settle();
+			expect(socket.requests(method)).toHaveLength(1);
+		}
 	});
 });
 

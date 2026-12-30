@@ -7,10 +7,20 @@
 // `new Electroview({ rpc })`, `rpc.request.<name>(params)` and
 // `rpc.send.<name>(payload)`.
 
+import {
+	type BrowserRequestsRouted,
+	hasBrowserRoute,
+	IGNORED_RESPONSE,
+} from "../../../../../shared/browserProtocol";
+import type { RoadmapRPCType } from "../../../../../shared/types";
 import type { HandlerTable } from "./hostLink";
 import { hostLink } from "./hostLink";
 import { pickPath } from "./pathDialogStore";
 
+// What becomes of each request the app makes is in one table,
+// BROWSER_REQUEST_ROUTES (shared/browserProtocol.ts), which the host reads too.
+
+type MainRequests = RoadmapRPCType["bun"]["requests"];
 type Forward = (params?: unknown) => Promise<unknown>;
 
 /**
@@ -24,22 +34,19 @@ export type DocumentGate = (
 	forward: Forward,
 ) => Promise<unknown>;
 
-const DOCUMENT_METHODS = new Set([
-	"loadFile",
-	"newFile",
-	"closeFile",
-	"saveFile",
-	"saveFileAs",
-]);
-
 let documentGate: DocumentGate | null = null;
 
 export function setDocumentGate(gate: DocumentGate | null): void {
 	documentGate = gate;
 }
 
-// Answered in the tab; the host has no window, title bar or file dialog.
-const TAB_LOCAL: Record<string, (params: never) => unknown> = {
+// The `tab` requests: answered here; the host has no window, title bar or
+// file dialog.
+const TAB_LOCAL: {
+	[K in BrowserRequestsRouted<"tab">]: (
+		params: MainRequests[K]["params"],
+	) => MainRequests[K]["response"] | Promise<MainRequests[K]["response"]>;
+} = {
 	// "" = cancelled, as the native picker answers.
 	openFilePicker: async () => {
 		const picked = await pickPath({
@@ -49,35 +56,41 @@ const TAB_LOCAL: Record<string, (params: never) => unknown> = {
 		});
 		return picked.path ?? "";
 	},
-	setWindowTitle: ({ title }: { title: string }) => {
+	setWindowTitle: ({ title }) => {
 		document.title = title;
 	},
 	// Same rule as the desktop (src/bun/rpc/windowRpc.ts): https only.
-	openExternal: ({ url }: { url: string }) => {
+	openExternal: ({ url }) => {
 		if (!url.startsWith("https://")) return { ok: false };
 		window.open(url, "_blank", "noopener,noreferrer");
 		return { ok: true };
 	},
-	// The host builds the agents' allowlist from its own copy of the document;
-	// sending every node id on each structural edit would be for nothing.
-	setNodeAllowlist: () => ({ ok: true }),
 };
 
 // A Save As sits behind the path dialog for as long as the user takes.
-const UNTIMED = new Set(["saveFileAs"]);
+const UNTIMED: ReadonlySet<string> = new Set<keyof MainRequests>([
+	"saveFileAs",
+]);
 
 function call(
 	method: string,
 	params: unknown,
 	maxRequestTime: number | undefined,
 ): Promise<unknown> {
-	const local = TAB_LOCAL[method];
-	if (local) return Promise.resolve().then(() => local(params as never));
+	if (hasBrowserRoute(method, "tab")) {
+		const local = TAB_LOCAL[method];
+		return Promise.resolve().then(() => local(params as never));
+	}
+	// setNodeAllowlist: sending every node id on each structural edit would be
+	// for nothing.
+	if (hasBrowserRoute(method, "ignored")) {
+		return Promise.resolve(IGNORED_RESPONSE);
+	}
 	const forward: Forward = (sent = params) =>
 		hostLink().request(method, sent, {
 			timeoutMs: UNTIMED.has(method) ? null : maxRequestTime,
 		});
-	if (documentGate && DOCUMENT_METHODS.has(method)) {
+	if (documentGate && hasBrowserRoute(method, "document")) {
 		return documentGate(method, params, forward);
 	}
 	return forward();

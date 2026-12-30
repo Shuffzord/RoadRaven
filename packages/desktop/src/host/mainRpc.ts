@@ -80,8 +80,9 @@ export function createMainHandlers(
 			error: "Updates are installed with npm in browser mode.",
 		}),
 
-		// In the contract (shared/types.ts), answered by neither the desktop
-		// app nor the host.
+		// `unavailable` in the routing table (shared/browserProtocol.ts), which
+		// is what makes these null: in the contract, answered by neither the
+		// desktop app nor the host.
 		exportHtml: null,
 		exportPng: null,
 	};

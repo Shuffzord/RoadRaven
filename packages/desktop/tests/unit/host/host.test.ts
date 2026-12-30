@@ -1093,6 +1093,45 @@ describe("tabs", () => {
 		expect(unknown.error?.message).toBe('Unknown request "exportHtml".');
 	});
 
+	it("hands a tab's request to a main handler only where the routing table says so", async () => {
+		const { peer } = await tab();
+		for (const method of [
+			// The tab answers these itself. Each has a main handler here (the
+			// host's own document uses it), which a tab's request must not reach.
+			"openExternal",
+			"openFilePicker",
+			"setWindowTitle",
+			// No request at all, own or inherited key of a table.
+			"nope",
+			"constructor",
+			"toString",
+			"__proto__",
+		]) {
+			const refused = await peer.request(method, {
+				url: "https://example.test",
+				title: "t",
+			});
+			expect(refused.error?.message, method).toBe(
+				`Unknown request "${method}".`,
+			);
+			expect(refused.result, method).toBeUndefined();
+		}
+	});
+
+	it("routes a tab's Import theme dialog to that tab (browser.pickPath)", async () => {
+		const a = await tab();
+		const b = await tab();
+		const importing = a.peer.call("importTheme", { reservedIds: [] });
+		const pick = await a.peer.next((f) => f.method === "browser.pickPath");
+		expect(pick.params).toMatchObject({ mode: "open", extensions: ["json"] });
+		a.peer.send({ type: "response", id: pick.id, result: { path: null } });
+		// Cancelled, as the desktop app answers a dismissed dialog.
+		expect(await importing).toEqual({ ok: false, error: null });
+		expect(b.peer.frames.some((f) => f.method === "browser.pickPath")).toBe(
+			false,
+		);
+	});
+
 	it("tells tabs when a producer connects and disconnects", async () => {
 		const { peer } = await tab();
 		const agent = await producer();
