@@ -1,3 +1,4 @@
+import type { Logger } from "@logtape/logtape";
 import type { ServerWebSocket } from "bun";
 import type {
 	IntegrationEvent,
@@ -28,6 +29,34 @@ export { getSidecarPath };
 
 export const DEFAULT_PORT = 47921; // D-01
 export const PORT_FALLBACK_RANGE = 10; // scan +0..+9 per D-01
+
+/**
+ * The port to ask for (D-02): ROADRAVEN_EVENT_PORT, then settings.json's
+ * eventApi.port, then DEFAULT_PORT. `isUserSpecified` is true for the first
+ * two: such a port is the only one tried, where the default scans on. An
+ * environment value that is not a number is ignored, with a warning in the
+ * caller's log. The settings are read only when the environment gives no port.
+ */
+export function resolveEventPort(
+	envRaw: string | undefined,
+	settingsPort: () => number | null | undefined,
+	logger: Pick<Logger, "warn">,
+): { port: number; isUserSpecified: boolean } {
+	let configured: number | null = null;
+	if (envRaw) {
+		const envPort = Number(envRaw);
+		if (Number.isNaN(envPort)) {
+			logger.warn`ROADRAVEN_EVENT_PORT="${envRaw}" is not a number; ignoring`;
+		} else {
+			configured = envPort;
+		}
+	}
+	configured ??= settingsPort() ?? null;
+	return {
+		port: configured ?? DEFAULT_PORT,
+		isUserSpecified: configured !== null,
+	};
+}
 
 type WsData = {
 	source?: string;

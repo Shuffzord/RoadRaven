@@ -12,6 +12,7 @@ import {
 	hasBrowserRoute,
 	IGNORED_RESPONSE,
 } from "../../../../../shared/browserProtocol";
+import { isOpenableExternalUrl } from "../../../../../shared/externalUrl";
 import type { RoadmapRPCType } from "../../../../../shared/types";
 import type { HandlerTable } from "./hostLink";
 import { hostLink } from "./hostLink";
@@ -61,7 +62,7 @@ const TAB_LOCAL: {
 	},
 	// Same rule as the desktop (src/bun/rpc/windowRpc.ts): https only.
 	openExternal: ({ url }) => {
-		if (!url.startsWith("https://")) return { ok: false };
+		if (!isOpenableExternalUrl(url)) return { ok: false };
 		window.open(url, "_blank", "noopener,noreferrer");
 		return { ok: true };
 	},

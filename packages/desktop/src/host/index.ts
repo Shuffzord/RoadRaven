@@ -25,9 +25,9 @@ import type { RoadmapRPCType } from "../../../../shared/types.ts";
 import { agentRequestHandler } from "../bun/agentRequestHandler";
 import type { AgentRequest } from "../bun/eventSchema";
 import {
-	DEFAULT_PORT,
 	type EventServerHandle,
 	PORT_FALLBACK_RANGE,
+	resolveEventPort,
 	startEventServer,
 } from "../bun/eventServer";
 import { stopAllWatchers } from "../bun/fileWatcher";
@@ -91,17 +91,11 @@ export class HostPortInUseError extends Error {
 // holds one host at a time.
 let running = false;
 
-/** ROADRAVEN_EVENT_PORT, then settings.json's eventApi.port, else null. */
-function configuredPort(): number | null {
-	const envRaw = process.env.ROADRAVEN_EVENT_PORT;
-	if (envRaw) {
-		const envPort = Number(envRaw);
-		if (!Number.isNaN(envPort)) return envPort;
-		log.warn`ROADRAVEN_EVENT_PORT="${envRaw}" is not a number; ignoring`;
-	}
-	return loadSettings().eventApi?.port ?? null;
-}
-
+/**
+ * An explicit `opts.port` first; otherwise the desktop app's precedence
+ * (resolveEventPort). `opts.userSpecifiedPort` overrides what either says
+ * about scanning on.
+ */
 function requestedPort(opts: HostOptions): {
 	port: number;
 	isUserSpecified: boolean;
@@ -112,10 +106,14 @@ function requestedPort(opts: HostOptions): {
 			isUserSpecified: opts.userSpecifiedPort === true,
 		};
 	}
-	const configured = configuredPort();
+	const configured = resolveEventPort(
+		process.env.ROADRAVEN_EVENT_PORT,
+		() => loadSettings().eventApi?.port,
+		log,
+	);
 	return {
-		port: configured ?? DEFAULT_PORT,
-		isUserSpecified: opts.userSpecifiedPort ?? configured !== null,
+		port: configured.port,
+		isUserSpecified: opts.userSpecifiedPort ?? configured.isUserSpecified,
 	};
 }
 

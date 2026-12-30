@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { isOpenableExternalUrl } from "../../../../../shared/externalUrl.ts";
 import type { RoadmapRPCType } from "../../../../../shared/types.ts";
 import { bunLogger } from "../logging";
 import { openExternal, showItemInFolder } from "../platform/shell";
@@ -43,7 +44,7 @@ export function createWindowRpcHandlers(ctx: WindowRpcContext): {
 		// openExternal: only https:// URLs reach the browser — the renderer is
 		// the only caller, but a file:/javascript: URL must never get this far.
 		openExternal: ({ url }) => {
-			if (!url.startsWith("https://")) {
+			if (!isOpenableExternalUrl(url)) {
 				bunLogger.warn`openExternal: refused non-https url ${url}`;
 				return { ok: false };
 			}

@@ -1,7 +1,25 @@
 // What the browser-mode host (packages/desktop/src/host, built into
-// plugins/claude-code/dist/host.js) takes and hands back. The MCP server
-// loads that file at run time and cannot import the host's sources, so the
-// shape both sides rely on lives here: types only, nothing to bundle.
+// plugins/claude-code/dist/host.js) takes and hands back, and the sentinel
+// file through which an MCP server finds whoever serves the Event API. The
+// MCP server loads the host at run time and cannot import the app's sources,
+// so the shapes both sides rely on live here: types only, nothing to bundle.
+
+/**
+ * The sentinel, event-api.json in the user-data directory. The desktop app
+ * and the browser-mode host write it; the MCP server reads it
+ * (plugins/claude-code/src/sentinel.ts).
+ */
+export interface Sentinel {
+	port: number;
+	url: string; // e.g. "ws://127.0.0.1:47921"
+	startedAt: string; // ISO 8601
+	pid: number;
+	// Written only by the browser-mode host, which an MCP server started: the
+	// server is that embedded host, and `browserUrl` is the page a browser
+	// opens. The desktop app writes neither.
+	mode?: "browser";
+	browserUrl?: string;
+}
 
 export interface HostOptions {
 	/** Absolute path of the built web app (dist/web, index.html at its root). */

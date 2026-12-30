@@ -6,16 +6,10 @@ import { getUserDataDir } from "./settings";
 
 const SENTINEL_FILENAME = "event-api.json";
 
-export interface SentinelShape {
-	port: number;
-	url: string; // e.g. "ws://127.0.0.1:47921"
-	startedAt: string; // ISO 8601
-	pid: number;
-	// Written only by the browser-mode host (src/host): the server is the MCP
-	// server's embedded host, and this is the page a browser opens.
-	mode?: "browser";
-	browserUrl?: string;
-}
+// One declaration for the app, the browser-mode host and the MCP server that
+// reads the file.
+export type SentinelShape =
+	import("../../../../shared/hostContract.ts").Sentinel;
 
 export function getSentinelPath(): string {
 	return join(getUserDataDir(), SENTINEL_FILENAME);
