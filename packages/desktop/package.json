@@ -1,6 +1,6 @@
 {
 	"name": "@roadraven/desktop",
-	"version": "0.9.3",
+	"version": "0.9.4",
 	"private": true,
 	"scripts": {
 		"prepare:electrobun": "bunx electrobun prepare",
