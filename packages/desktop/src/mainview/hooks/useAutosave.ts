@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { electroview } from "../rpc";
 import { hasUnsavedEdits, useRoadmapStore } from "../store/roadmapStore";
@@ -22,54 +22,58 @@ const RETRY_DELAY_MS = 5000;
  * to the values captured when the save was issued — not at resolution time.
  */
 export function useAutosave(): void {
-	const structRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const notesRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const periodicRef = useRef<ReturnType<typeof setInterval> | null>(null);
-	const lastDataKey = useRef<string | null>(null);
-	const lastStatusTick = useRef<number | null>(null);
+	useEffect(() => startAutosave(), []);
+}
 
-	useEffect(() => {
-		// Seed the per-render tracking refs from the current store snapshot so
-		// the first store.subscribe fire after a fresh mount doesn't mistake
-		// the existing keys for a new mutation.
-		const initial = useRoadmapStore.getState();
-		lastDataKey.current = initial.dataKey;
-		lastStatusTick.current = initial.statusTick;
+/**
+ * The engine itself, outside React: the hook above runs it for the window's
+ * lifetime, and the browser-mode host (src/host) runs it on the document it
+ * holds, where nothing renders. Returns the stop function.
+ */
+export function startAutosave(): () => void {
+	let structTimer: ReturnType<typeof setTimeout> | null = null;
+	let notesTimer: ReturnType<typeof setTimeout> | null = null;
 
-		periodicRef.current = setInterval(() => {
-			void flushNow();
-		}, PERIODIC_MS);
+	// Seed the tracking values from the current store snapshot so the first
+	// store.subscribe fire after a fresh start doesn't mistake the existing
+	// keys for a new mutation.
+	const initial = useRoadmapStore.getState();
+	let lastDataKey = initial.dataKey;
+	let lastStatusTick = initial.statusTick;
 
-		const triggerHandler = (): void => {
-			void flushNow();
-		};
-		window.addEventListener("roadraven:trigger-save", triggerHandler);
+	const periodic = setInterval(() => {
+		void flushNow();
+	}, PERIODIC_MS);
 
-		const unsub = useRoadmapStore.subscribe((state) => {
-			if (state.autosavePaused) return;
-			if (state.dataKey !== lastDataKey.current) {
-				lastDataKey.current = state.dataKey;
-				if (structRef.current) clearTimeout(structRef.current);
-				structRef.current = setTimeout(() => {
-					void flushNow();
-				}, STRUCTURAL_DEBOUNCE_MS);
-			} else if (state.statusTick !== lastStatusTick.current) {
-				lastStatusTick.current = state.statusTick;
-				if (notesRef.current) clearTimeout(notesRef.current);
-				notesRef.current = setTimeout(() => {
-					void flushNow();
-				}, NOTES_DEBOUNCE_MS);
-			}
-		});
+	const triggerHandler = (): void => {
+		void flushNow();
+	};
+	window.addEventListener("roadraven:trigger-save", triggerHandler);
 
-		return () => {
-			if (periodicRef.current) clearInterval(periodicRef.current);
-			if (structRef.current) clearTimeout(structRef.current);
-			if (notesRef.current) clearTimeout(notesRef.current);
-			window.removeEventListener("roadraven:trigger-save", triggerHandler);
-			unsub();
-		};
-	}, []);
+	const unsub = useRoadmapStore.subscribe((state) => {
+		if (state.autosavePaused) return;
+		if (state.dataKey !== lastDataKey) {
+			lastDataKey = state.dataKey;
+			if (structTimer) clearTimeout(structTimer);
+			structTimer = setTimeout(() => {
+				void flushNow();
+			}, STRUCTURAL_DEBOUNCE_MS);
+		} else if (state.statusTick !== lastStatusTick) {
+			lastStatusTick = state.statusTick;
+			if (notesTimer) clearTimeout(notesTimer);
+			notesTimer = setTimeout(() => {
+				void flushNow();
+			}, NOTES_DEBOUNCE_MS);
+		}
+	});
+
+	return () => {
+		clearInterval(periodic);
+		if (structTimer) clearTimeout(structTimer);
+		if (notesTimer) clearTimeout(notesTimer);
+		window.removeEventListener("roadraven:trigger-save", triggerHandler);
+		unsub();
+	};
 }
 
 async function flushNow(): Promise<void> {

@@ -82,6 +82,11 @@ export interface StartOptions {
 	 * with `internal_error` so transport is reachable end-to-end.
 	 */
 	onAgentRequest: (ws: ServerWebSocket<WsData>, request: AgentRequest) => void;
+	/**
+	 * The server factory, `Bun.serve` when omitted. The browser-mode host
+	 * (src/host) runs on plain Node and passes one built on node:http.
+	 */
+	serve?: typeof Bun.serve;
 }
 
 type Version = {
@@ -224,7 +229,7 @@ export async function startEventServer(
 			// (Bun surfaces bind failures synchronously). The error() handler below
 			// is the request-path error catcher — it fires for unhandled exceptions
 			// thrown inside fetch / websocket callbacks, NOT for server binding.
-			server = Bun.serve<WsData>({
+			server = (opts.serve ?? Bun.serve)<WsData>({
 				hostname: "127.0.0.1", // D-03 localhost boundary
 				port,
 				error(err: Error) {

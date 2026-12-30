@@ -1,3 +1,4 @@
+import { ensureHost, offerBrowser } from "./embeddedHost";
 import type { InstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 
@@ -48,6 +49,8 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 	// Phase 6 D-15: in-flight request map. Closure-scoped per client instance —
 	// different createWsClient() callers do not share pending state.
 	const pending = new Map<string, PendingRequest>();
+	// The connection attempt in flight, if any (see connect()).
+	let connecting: Promise<boolean> | null = null;
 
 	function getDelay(): number {
 		const idx = Math.min(attempt, RECONNECT_DELAYS_MS.length - 1);
@@ -57,7 +60,15 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 	}
 
 	async function connectOnce(): Promise<boolean> {
-		const sentinel = await readSentinel();
+		// One quick look, so that a cold start does not wait for a sentinel
+		// nobody is writing. With nothing running, browser mode starts the host
+		// in this process or waits for the process that is starting it
+		// (embeddedHost.ts), which is also how a surviving server takes over
+		// from a host that died.
+		let sentinel = await readSentinel({ maxAttempts: 1 });
+		if (!sentinel.ok && (await ensureHost()) !== "unavailable") {
+			sentinel = await readSentinel();
+		}
 		if (!sentinel.ok) return false;
 
 		return new Promise<boolean>((resolve) => {
@@ -131,6 +142,7 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 			socket.addEventListener("close", () => {
 				connected = false;
 				ws = null;
+				connecting = null;
 				// Phase 6 D-15: reject all in-flight requests on disconnect.
 				// Iterating BEFORE scheduleReconnect so a race with the next
 				// connectOnce never sees a pre-disconnect entry.
@@ -146,6 +158,16 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 		});
 	}
 
+	// One attempt at a time: the connect loop and a request that arrives while
+	// disconnected share it.
+	function connect(): Promise<boolean> {
+		if (connected) return Promise.resolve(true);
+		connecting ??= connectOnce().finally(() => {
+			connecting = null;
+		});
+		return connecting;
+	}
+
 	function scheduleReconnect(): void {
 		if (stopped) return;
 		const delay = getDelay();
@@ -157,7 +179,7 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 
 	async function connectLoop(): Promise<void> {
 		while (!stopped) {
-			const ok = await connectOnce();
+			const ok = await connect();
 			if (ok) return;
 			// connectOnce failed before connection (sentinel missing or error before open);
 			// schedule retry and stop this loop iteration (scheduleReconnect re-enters)
@@ -179,10 +201,13 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 			}
 			ws.send(JSON.stringify({ ...event, source: opts.source }));
 		},
-		request<T = unknown>(
+		async request<T = unknown>(
 			method: string,
 			params: Record<string, unknown>,
 		): Promise<T> {
+			// A call that arrives before the connection is up (a cold start, a
+			// host taking over) waits for one attempt instead of failing.
+			if (!connected && !stopped) await connect();
 			return new Promise<T>((resolve, reject) => {
 				if (!connected || ws === null) {
 					reject(new Error("Not connected to RoadRaven Event API."));
@@ -199,6 +224,7 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 					timer,
 				});
 				ws.send(JSON.stringify({ type: "request", id, method, params }));
+				offerBrowser();
 			});
 		},
 		isConnected(): boolean {

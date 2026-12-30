@@ -11,6 +11,10 @@ export interface SentinelShape {
 	url: string; // e.g. "ws://127.0.0.1:47921"
 	startedAt: string; // ISO 8601
 	pid: number;
+	// Written only by the browser-mode host (src/host): the server is the MCP
+	// server's embedded host, and this is the page a browser opens.
+	mode?: "browser";
+	browserUrl?: string;
 }
 
 export function getSentinelPath(): string {

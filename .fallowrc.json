@@ -33,6 +33,12 @@
     // docs/demo for GitHub Pages.
     "packages/desktop/vite.demo.config.ts",
     "packages/desktop/src/mainview/demo/index.html",
+    // Browser mode: the host the MCP server starts when no desktop app runs.
+    // `build:host` passes --config vite.host.config.ts, which fallow does not
+    // follow; that config bundles src/host/index.ts for Node into
+    // plugins/claude-code/dist/host.js, which the server loads at run time.
+    "packages/desktop/vite.host.config.ts",
+    "packages/desktop/src/host/index.ts",
 
     // Claude Code mod: hooks/hooks.json names register.tsx, and Claude Code
     // loads the client modules bar.tsx and raven-mark.tsx by their default
@@ -153,6 +159,9 @@
       { "name": "bun", "patterns": ["packages/desktop/src/bun/**"] },
       // Webview renderer (React).
       { "name": "mainview", "patterns": ["packages/desktop/src/mainview/**"] },
+      // Browser-mode host: runs the main-process modules and the renderer's
+      // stores in one Node process, with no Electrobun between them.
+      { "name": "host", "patterns": ["packages/desktop/src/host/**"] },
       // Desktop code that both processes load (src/theme today). It also
       // catches any new directory under src/ until it gets its own zone.
       { "name": "desktop-common", "patterns": ["packages/desktop/src/**"] },
@@ -173,6 +182,11 @@
       // Each may use the RPC contract, core, and the process-neutral desktop code.
       { "from": "bun", "allow": ["desktop-common", "shared", "core"] },
       { "from": "mainview", "allow": ["desktop-common", "shared", "core"] },
+      // The host is the one place where both sides meet on purpose: it reuses
+      // the main process's event server, gates and file handlers and the
+      // renderer's stores and tool handler unchanged, so desktop and browser
+      // mode run the same code. Nothing may import the host back.
+      { "from": "host", "allow": ["bun", "mainview", "desktop-common", "shared", "core"] },
       // Loaded by both processes, so it may depend on neither.
       { "from": "desktop-common", "allow": ["shared", "core"] },
       // shared/ re-exports core's inferred types and is imported by both
@@ -183,7 +197,9 @@
       { "from": "core", "allow": [] },
       // Bundled and published on its own (plugins/claude-code/package.json
       // "files": ["dist/index.js"]); it reaches the app over WebSocket only.
-      { "from": "mcp", "allow": ["core"] },
+      // It also reads shared/hostContract.ts, the types of the browser-mode
+      // host it loads at run time: types only, so nothing reaches the bundle.
+      { "from": "mcp", "allow": ["core", "shared"] },
       // Installed on its own, cannot import from the app or from core
       // (plugins/roadraven-hud/hooks/roadmap.ts, scripts/sync-hud-themes.ts).
       { "from": "hud", "allow": [] }

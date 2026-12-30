@@ -6,6 +6,10 @@ export interface SentinelData {
 	url: string;
 	startedAt: string;
 	pid: number;
+	// Browser mode only (embeddedHost.ts): the host that an MCP server started
+	// writes these two; the desktop app writes neither.
+	mode?: "browser";
+	browserUrl?: string;
 }
 
 const DEFAULT_RETRY_MS = 500;
@@ -38,10 +42,7 @@ export function isPidAlive(pid: number): boolean {
 export async function readSentinel(opts?: {
 	retryMs?: number;
 	maxAttempts?: number;
-}): Promise<
-	| { ok: true; port: number; url: string; startedAt: string; pid: number }
-	| { ok: false; error: string }
-> {
+}): Promise<({ ok: true } & SentinelData) | { ok: false; error: string }> {
 	const retryMs = opts?.retryMs ?? DEFAULT_RETRY_MS;
 	const maxAttempts = opts?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 

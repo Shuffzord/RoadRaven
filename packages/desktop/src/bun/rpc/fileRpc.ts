@@ -436,7 +436,7 @@ async function writeSavedFile(
 // -- resolveRef helper --------------------------------------------------------
 
 async function readRefNodes(absPath: string): Promise<RoadmapNode[]> {
-	const raw = await Bun.file(absPath).text();
+	const raw = await defaultReadFile(absPath);
 	const parsed = JSON.parse(raw);
 	return Array.isArray(parsed) ? parsed : (parsed.nodes ?? [parsed]);
 }

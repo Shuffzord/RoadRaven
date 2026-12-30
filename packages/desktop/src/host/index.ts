@@ -1,0 +1,367 @@
+// The RoadRaven host: what the MCP server starts in its own Node process when
+// no desktop app is running (browser mode). Built to one file,
+// plugins/claude-code/dist/host.js, by vite.host.config.ts.
+//
+// It is the desktop app without Electrobun. The same event server, agent
+// gates, file handlers, stores and agent dispatcher run here on plain Node:
+//
+//   MCP tool ── ws://127.0.0.1:<port> ──▶ startEventServer (src/bun/eventServer.ts)
+//     └▶ agentRequestHandler (src/bun) ──▶ the document (./documentHost.ts:
+//        the renderer's stores and dispatcher, in this process)
+//   browser tab ── /rpc ──▶ ./tabRouter.ts ──▶ the document / the main handlers
+//
+// Electrobun's two modules are replaced at build time: `electrobun/view` by
+// ./electroview.ts, src/bun/platform/* by ./platform/*.
+
+import { chmodSync } from "node:fs";
+import { resolve } from "node:path";
+import { getLogger } from "@logtape/logtape";
+import type {
+	HostHandle,
+	HostOptions,
+} from "../../../../shared/hostContract.ts";
+import type { RoadmapRPCType } from "../../../../shared/types.ts";
+import { agentRequestHandler } from "../bun/agentRequestHandler";
+import {
+	DEFAULT_PORT,
+	type EventServerHandle,
+	PORT_FALLBACK_RANGE,
+	type StartOptions,
+	startEventServer,
+} from "../bun/eventServer";
+import { stopAllWatchers } from "../bun/fileWatcher";
+import type { MainWindow } from "../bun/rpc/fileRpc";
+import { addWorkspaceRoot, flushPending } from "../bun/saveFile";
+import {
+	deleteSentinel,
+	getSentinelPath,
+	writeSentinel,
+} from "../bun/sentinel";
+import { getUserDataDir, loadSettings } from "../bun/settings";
+import { startThemeWatcher, stopThemeWatcher } from "../bun/themeWatcher";
+import {
+	registerMainHandlers,
+	requestRenderer,
+	sendToRenderer,
+} from "./bridge";
+import {
+	currentDialogRequester,
+	type DialogRequester,
+	withDialogRequester,
+} from "./dialogRequester";
+import {
+	flushOpenDocument,
+	hasUnsavedUntitledEdits,
+	installHostWindow,
+	onExternalFileChange,
+	startDocumentHost,
+} from "./documentHost";
+import { createFrontHandler } from "./httpFront";
+import { setupHostLogging } from "./logging";
+import { createMainHandlers } from "./mainRpc";
+import { openInDefaultApp } from "./openBrowser";
+import { hostRules, loadOrCreateToken } from "./security";
+import { type BoundServer, bindNodeServer } from "./serve";
+import { createTabRouter, type TabRouter } from "./tabRouter";
+
+const log = getLogger(["roadraven", "host"]);
+
+type AgentResult =
+	RoadmapRPCType["webview"]["requests"]["agentRequest"]["response"];
+type EventApiState =
+	RoadmapRPCType["bun"]["requests"]["getEventApiState"]["response"];
+
+/** A second open request this soon after one is the same wish, not another. */
+const OPEN_BROWSER_DEBOUNCE_MS = 3000;
+
+export type { HostHandle, HostOptions };
+
+/** Thrown by startHost when every candidate port is taken. */
+export class HostPortInUseError extends Error {
+	readonly code = "EADDRINUSE";
+	constructor(readonly attempted: number[]) {
+		super(`RoadRaven could not bind a port (tried ${attempted.join(", ")}).`);
+		this.name = "HostPortInUseError";
+	}
+}
+
+// The document lives in module state (the renderer's stores), so a process
+// holds one host at a time.
+let running = false;
+
+/** ROADRAVEN_EVENT_PORT, then settings.json's eventApi.port, else null. */
+function configuredPort(): number | null {
+	const envRaw = process.env.ROADRAVEN_EVENT_PORT;
+	if (envRaw) {
+		const envPort = Number(envRaw);
+		if (!Number.isNaN(envPort)) return envPort;
+		log.warn`ROADRAVEN_EVENT_PORT="${envRaw}" is not a number; ignoring`;
+	}
+	return loadSettings().eventApi?.port ?? null;
+}
+
+function requestedPort(opts: HostOptions): {
+	port: number;
+	isUserSpecified: boolean;
+} {
+	if (opts.port !== undefined) {
+		return {
+			port: opts.port,
+			isUserSpecified: opts.userSpecifiedPort === true,
+		};
+	}
+	const configured = configuredPort();
+	return {
+		port: configured ?? DEFAULT_PORT,
+		isUserSpecified: opts.userSpecifiedPort ?? configured !== null,
+	};
+}
+
+/**
+ * agentRpcHandler's saveFileAs error text describes the desktop app ("always
+ * opens a native dialog; the path argument is not used"). Here the path IS
+ * used, so a refusal says why, in the same error code.
+ */
+function describeSaveAsFailure(result: AgentResult): AgentResult {
+	if (result.ok || result.code !== "save_error") return result;
+	const requester = currentDialogRequester();
+	const refusal = requester?.kind === "agent" ? requester.refusal : undefined;
+	return {
+		...result,
+		error: refusal
+			? `Cannot save there: ${refusal}.`
+			: "The roadmap was not saved.",
+		hint: "In browser mode saveFileAs writes to the path you pass. Use an absolute path ending in .json, in an existing directory inside the workspace; an existing file is replaced only when it is a roadmap.",
+	};
+}
+
+/**
+ * Starts the host: binds the port, serves the Event API, the web app and the
+ * tabs' channel, opens the boot file and writes the sentinel that tells MCP
+ * servers where to connect. Rejects with HostPortInUseError when it cannot
+ * bind; nothing is left running then. Call `stop()` before the process
+ * exits — the host installs no signal handlers of its own.
+ */
+export async function startHost(opts: HostOptions): Promise<HostHandle> {
+	if (running) {
+		throw new Error("A RoadRaven host is already running in this process.");
+	}
+	running = true;
+
+	// Everything stop() has to undo, filled in as the start gets that far; a
+	// start that fails midway runs the same stop().
+	let stopLogging: (() => Promise<void>) | null = null;
+	let bound: BoundServer | null = null;
+	let uninstallWindow: (() => void) | null = null;
+	let tabs: TabRouter | null = null;
+	let eventServer: EventServerHandle | null = null;
+	let stopDocument: (() => void) | null = null;
+	let stopped: Promise<void> | null = null;
+
+	const shutdown = async (): Promise<void> => {
+		const steps: Array<() => void | Promise<void>> = [
+			// Servers first: no new edit can arrive while the last are written.
+			() => tabs?.stop(),
+			() => eventServer?.stop(),
+			() => bound?.close(),
+			// The document's own pending edits, through its autosave; then the
+			// main half's last-saved copy, as the desktop app does on quit.
+			async () => {
+				if (!stopDocument) return;
+				await flushOpenDocument();
+				stopDocument();
+			},
+			stopAllWatchers,
+			flushPending,
+			// Only now may another process take over as host: the file is at rest.
+			deleteSentinel,
+			stopThemeWatcher,
+			() => registerMainHandlers(null),
+			() => uninstallWindow?.(),
+			() => stopLogging?.(),
+		];
+		for (const step of steps) {
+			try {
+				await step();
+			} catch (err) {
+				log.warn`shutdown step failed: ${String(err)}`;
+			}
+		}
+		running = false;
+	};
+	const stop = (): Promise<void> => {
+		stopped ??= shutdown();
+		return stopped;
+	};
+
+	try {
+		stopLogging = await setupHostLogging(
+			opts.log ?? ((line) => process.stderr.write(`${line}\n`)),
+		);
+
+		const { port: firstPort, isUserSpecified } = requestedPort(opts);
+		const candidates = isUserSpecified
+			? [firstPort]
+			: Array.from({ length: PORT_FALLBACK_RANGE }, (_, i) => firstPort + i);
+		const server = await bindNodeServer(candidates, "127.0.0.1");
+		if (!server) throw new HostPortInUseError(candidates);
+		bound = server;
+
+		const url = `http://127.0.0.1:${server.port}/`;
+		const token = loadOrCreateToken(getUserDataDir());
+		const browserUrl = `${url}?t=${token}`;
+		let lastOpenAt = 0;
+		const openBrowser = (): void => {
+			if (Date.now() - lastOpenAt < OPEN_BROWSER_DEBOUNCE_MS) return;
+			lastOpenAt = Date.now();
+			openInDefaultApp(browserUrl);
+		};
+
+		uninstallWindow = installHostWindow();
+		const router = createTabRouter({
+			version: opts.version,
+			workspaceDir: opts.workspaceDir,
+		});
+		tabs = router;
+		server.setFront(
+			createFrontHandler({
+				rules: hostRules(server.port, process.env.ROADRAVEN_ALLOWED_HOSTS),
+				token,
+				webDir: resolve(opts.webDir),
+				onTab: (ws) => router.accept(ws),
+			}),
+		);
+
+		// The "main window" the shared main-process modules talk to: requests
+		// and pushes to the renderer are calls into the document in this
+		// process. Tabs are served by the tab router, not through here.
+		const hostWindow = {
+			// revealNode's raise. The tabs get the reveal as a view command; a
+			// browser tab cannot be raised from outside, only opened.
+			activate: (): void => {
+				if (opts.openBrowser === true && router.count() === 0) openBrowser();
+			},
+			webview: {
+				rpc: {
+					request: {
+						agentRequest: async (params: {
+							tool: string;
+							args: Record<string, unknown>;
+						}): Promise<AgentResult> => {
+							if (params.tool === "openFile" && hasUnsavedUntitledEdits()) {
+								return {
+									ok: false,
+									error:
+										"The open roadmap is untitled and has unsaved changes.",
+									code: "autosave_timeout",
+									hint: "Call saveFileAs(path) to keep it, or createRoadmap to discard it, then retry openFile.",
+								};
+							}
+							const result = await requestRenderer("agentRequest", params);
+							return params.tool === "saveFileAs"
+								? describeSaveAsFailure(result)
+								: result;
+						},
+					},
+					send: {
+						pushOwnershipMap: (): void => undefined,
+						pushEventLog: (
+							msg: RoadmapRPCType["webview"]["messages"]["pushEventLog"],
+						): void => sendToRenderer("pushEventLog", msg),
+						pushFileChanged: (msg: {
+							path: string;
+							mainPath?: string;
+						}): void => {
+							void onExternalFileChange(msg);
+						},
+					},
+				},
+			},
+		};
+		const mainWindow = hostWindow as unknown as MainWindow;
+
+		let connectedCount = 0;
+		const eventApiState = (): EventApiState => ({
+			status: "listening",
+			port: server.port,
+			connectedCount,
+			errorMessage: null,
+		});
+
+		const started = await startEventServer({
+			requestedPort: firstPort,
+			isUserSpecified,
+			appVersion: opts.version,
+			// There is no Setup Wizard copy here; a producer of another version
+			// is another MCP server process, which a restart of its agent fixes.
+			isWizardCopyCurrent: () => true,
+			serve: server.serve as unknown as NonNullable<StartOptions["serve"]>,
+			// Live events go to the document only; tabs see the result as a
+			// snapshot and as the event-log entries the document appends.
+			onFlush: (updates) => sendToRenderer("pushStatusUpdate", { updates }),
+			onEvent: (event) => sendToRenderer("pushEventLog", { events: [event] }),
+			onError: (err) => router.broadcast("pushEventApiError", err),
+			onConnectionChange: (count) => {
+				connectedCount = count;
+				router.broadcast("pushEventApiState", eventApiState());
+			},
+			onAgentRequest: (ws, request) => {
+				// saveFileAs: the agent's path has to reach the save dialog's
+				// stand-in (./platform/dialogs.ts) past two unchanged modules.
+				const path = request.params.path;
+				if (request.method === "saveFileAs" && typeof path === "string") {
+					const requester: DialogRequester = {
+						kind: "agent",
+						path: resolve(path),
+					};
+					void withDialogRequester(requester, () =>
+						agentRequestHandler(ws, request, mainWindow),
+					);
+					return;
+				}
+				void agentRequestHandler(ws, request, mainWindow);
+			},
+		});
+		if (!started.ok) throw new HostPortInUseError(started.attempted);
+		eventServer = started.handle;
+
+		if (opts.workspaceDir) addWorkspaceRoot(opts.workspaceDir);
+		registerMainHandlers(
+			createMainHandlers({
+				version: opts.version,
+				getMainWindow: () => mainWindow,
+				getEventServerHandle: () => eventServer,
+				getEventApiState: eventApiState,
+			}),
+		);
+
+		stopDocument = await startDocumentHost(opts.workspaceDir);
+		startThemeWatcher((ids) => router.broadcast("pushThemesChanged", { ids }));
+
+		await writeSentinel({
+			port: server.port,
+			url: `ws://127.0.0.1:${server.port}`,
+			startedAt: new Date().toISOString(),
+			pid: process.pid,
+			mode: "browser",
+			browserUrl,
+		});
+		// browserUrl carries the token; the sentinel is otherwise world-readable.
+		chmodSync(getSentinelPath(), 0o600);
+
+		log.info`host listening on ${url} (workspace: ${opts.workspaceDir ?? "none"})`;
+		if (opts.openBrowser === true) openBrowser();
+
+		return {
+			port: server.port,
+			url,
+			browserUrl,
+			stop,
+			openBrowser,
+			tabCount: () => router.count(),
+		};
+	} catch (err) {
+		await stop();
+		throw err;
+	}
+}

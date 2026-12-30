@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { stopHost } from "./embeddedHost";
 import { detectInstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 import {
@@ -63,7 +64,7 @@ server.registerTool(
 	{
 		title: "Check RoadRaven Event API",
 		description:
-			"Returns the current Event API URL, PID, and startedAt — or an error if the app is not running.",
+			'Returns the current Event API URL, PID, and startedAt — or an error if the app is not running. When RoadRaven runs in the browser instead of the desktop app, also mode "browser" and browserUrl, the address that shows the roadmap.',
 		inputSchema: z.object({}),
 	},
 	async () => {
@@ -335,10 +336,15 @@ server.registerTool(
 
 const shutdown = async () => {
 	await wsClient.close();
+	// Browser mode: stop the host this process may be running (embeddedHost.ts).
+	await stopHost();
 	process.exit(0);
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
+// The MCP client is gone. Without this the process lives on, and in browser
+// mode it would later take over as a host that no agent talks to.
+process.stdin.on("close", shutdown);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
