@@ -1,6 +1,6 @@
 // The question the tab asks when the host has another roadmap (or none) open
 // and this tab still has edits the host never received (browser mode).
-// docSync.ts raises it; ReplaceDialog.tsx shows it.
+// replaceQuestion.ts raises it for docSync.ts; ReplaceDialog.tsx shows it.
 
 import { create } from "zustand";
 

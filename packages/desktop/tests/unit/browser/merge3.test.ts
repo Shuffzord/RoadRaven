@@ -1,11 +1,12 @@
 // Browser mode: the three-way merge a tab runs when a host snapshot arrives
 // while it still has edits the host has not accepted.
 import { describe, expect, it } from "vitest";
+import { jsonEqual } from "../../../../../packages/core/src/equality";
+import { merge3 } from "../../../../../packages/core/src/merge3";
 import type {
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
-import { jsonEqual, merge3 } from "../../../src/mainview/browser/merge3";
 
 type Extra = Partial<Omit<RoadmapNode, "id" | "children">>;
 

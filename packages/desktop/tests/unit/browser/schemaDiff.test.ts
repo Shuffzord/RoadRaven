@@ -1,9 +1,9 @@
 // Browser mode: which kind of store change a host snapshot needs.
 import { describe, expect, it } from "vitest";
+import { sameContent } from "../../../../../packages/core/src/equality";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import {
 	classifyChange,
-	sameContent,
 	syncNodesInPlace,
 	withTopLevelOf,
 } from "../../../src/mainview/browser/schemaDiff";

@@ -3,21 +3,19 @@
 // mutates node objects and bumps statusTick, a structural one rebuilds the
 // tree and bumps dataKey. A host snapshot is applied the same way, so a status
 // flip from an agent does not re-layout the tree under the user.
+//
+// These follow the renderer's store (what treeData is made of, which values
+// must keep their identity), so they stay here; the document equality they
+// build on is in packages/core/src (equality.ts).
 
+import {
+	jsonEqual,
+	sameContent,
+} from "../../../../../packages/core/src/equality";
 import type {
 	RoadmapNode,
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
-import { jsonEqual } from "./merge3";
-
-/** Equal as documents. `revision` is the host's mutation counter, not content. */
-export function sameContent(
-	a: RoadmapSchema | null,
-	b: RoadmapSchema | null,
-): boolean {
-	if (a === null || b === null) return a === b;
-	return jsonEqual({ ...a, revision: 0 }, { ...b, revision: 0 });
-}
 
 /** Same ids in the same places with the same titles: what treeData is made of
  *  (toTreeDatum), so anything else can change without a new tree. */

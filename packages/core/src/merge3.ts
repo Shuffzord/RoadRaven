@@ -19,31 +19,13 @@
 //
 // Pure: no store, no clock, inputs are never mutated. The result has new node
 // objects, but field values (metadata, git, ...) are shared with the inputs.
+//
+// It lives in core because it needs nothing but the schema types. It is not
+// exported from index.ts: "local wins" is the rule of a RoadRaven tab, not a
+// promise of the published package. The desktop imports this file by path.
 
-import type {
-	RoadmapNode,
-	RoadmapSchema,
-} from "../../../../../packages/core/src/schema";
-
-/** JSON equality. Key order does not matter; an `undefined` value is a
- *  missing key, which is how the wire and the file see it. */
-export function jsonEqual(a: unknown, b: unknown): boolean {
-	if (a === b) return true;
-	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-	if (Array.isArray(a) !== Array.isArray(b)) return false;
-	if (Array.isArray(a)) {
-		const other = b as unknown[];
-		return (
-			a.length === other.length && a.every((v, i) => jsonEqual(v, other[i]))
-		);
-	}
-	const left = a as Record<string, unknown>;
-	const right = b as Record<string, unknown>;
-	for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-		if (!jsonEqual(left[key], right[key])) return false;
-	}
-	return true;
-}
+import { jsonEqual } from "./equality.ts";
+import type { RoadmapNode, RoadmapSchema } from "./schema.ts";
 
 type Fields = Record<string, unknown>;
 /** A parent id, or null for the root level. */
