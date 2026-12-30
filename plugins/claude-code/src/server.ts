@@ -9,6 +9,7 @@ import {
 	createNodeCallback,
 	findNodesCallback,
 	getRoadmapCallback,
+	pathToolCallback,
 	updateNodesCallback,
 } from "./tools/agentToolCallback";
 import {
@@ -294,7 +295,7 @@ server.registerTool(
 			"Save the loaded roadmap to a new file path. Path must satisfy the same allowlist as user actions (within the loaded directory, or previously user-picked).",
 		inputSchema: SaveFileAsInputSchema,
 	},
-	agentToolCallback("saveFileAs", wsClient),
+	pathToolCallback("saveFileAs", wsClient),
 );
 
 server.registerTool(
@@ -305,7 +306,7 @@ server.registerTool(
 			"Flush any pending autosave, then load a roadmap file by path. Path must satisfy the path-allowlist (same as user actions). The agent may need to ask the user to open the target directory first.",
 		inputSchema: OpenFileInputSchema,
 	},
-	agentToolCallback("openFile", wsClient),
+	pathToolCallback("openFile", wsClient),
 );
 
 // -------- Viewport tools (Storytelling-Video Prereq 2) --------

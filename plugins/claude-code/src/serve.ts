@@ -7,6 +7,7 @@ import {
 	canOpenBrowser,
 	ensureHost,
 	type HostOutcome,
+	isServing,
 	parsePort,
 	resolveWorkspaceDir,
 	stopHost,
@@ -87,12 +88,26 @@ export const CONNECT_HELP = `Connect an agent. Its MCP server starts RoadRaven b
   ("mcpServers" in Cursor, "servers" in VS Code):
                 "roadraven": { "command": "npx", "args": ["-y", "@roadraven/mcp"] }`;
 
+const DESKTOP_APP_URL =
+	"https://github.com/Shuffzord/RoadRaven/releases/latest";
+
+/**
+ * What the desktop app adds to this command: it runs without an agent
+ * session. Nothing on macOS, where there is no desktop app yet.
+ */
+function desktopAppLine(platform: string): string[] {
+	return platform === "darwin"
+		? []
+		: [`Want it always on? Get the desktop app: ${DESKTOP_APP_URL}`, ""];
+}
+
 /** The lines shown once RoadRaven answers at `sentinel.browserUrl`. */
 export function describeRunning(
 	sentinel: SentinelData,
 	outcome: HostOutcome,
 	opened: boolean,
 	workspaceDir: string | null,
+	platform: string,
 ): string {
 	const lines =
 		outcome === "host"
@@ -101,6 +116,7 @@ export function describeRunning(
 					"",
 					`  ${sentinel.browserUrl}`,
 					"",
+					...desktopAppLine(platform),
 					workspaceDir
 						? `Agents may open and save roadmap files in ${workspaceDir}`
 						: "No workspace folder: start this in a project folder, or set ROADRAVEN_WORKSPACE, so that agents can open and save roadmap files there.",
@@ -135,7 +151,9 @@ async function announce(
 		process.cwd(),
 		homedir(),
 	);
-	say(describeRunning(sentinel, outcome, opened, workspaceDir));
+	say(
+		describeRunning(sentinel, outcome, opened, workspaceDir, process.platform),
+	);
 	return sentinel.browserUrl;
 }
 
@@ -181,7 +199,10 @@ export async function runServe(opts: ServeOptions): Promise<number> {
 		return 0;
 	}
 	const running = await readSentinel({ maxAttempts: 1 });
-	if (running.ok && running.mode !== "browser") {
+	// Answering, not merely a live pid: see isServing.
+	const desktopApp =
+		running.ok && running.mode !== "browser" && (await isServing(running.port));
+	if (running.ok && desktopApp) {
 		say(
 			`The RoadRaven desktop app is already running (Event API at ${running.url}), and agents connect to it. Nothing to start.\n\n${CONNECT_HELP}`,
 		);

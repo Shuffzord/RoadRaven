@@ -80,6 +80,19 @@ describe("wsClient in browser mode", () => {
 		await client.close();
 	});
 
+	it("asks for a host when the sentinel looks live but nothing takes the connection (a leftover file, pid reused)", async () => {
+		vi.mocked(readSentinel).mockResolvedValue(live);
+		vi.mocked(ensureHost).mockResolvedValue("host");
+		const client = createWsClient(options);
+		await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+		expect(ensureHost).not.toHaveBeenCalled();
+
+		MockWebSocket.instances[0].emit("error");
+
+		expect(ensureHost).toHaveBeenCalledTimes(1);
+		await client.close();
+	});
+
 	it.each([
 		"host",
 		"client",

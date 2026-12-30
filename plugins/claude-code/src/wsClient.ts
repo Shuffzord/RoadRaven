@@ -92,6 +92,10 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 			});
 
 			socket.addEventListener("error", () => {
+				// The sentinel named a live pid, yet nothing took the connection:
+				// it may be a leftover (kill -9, the pid since reused). ensureHost
+				// probes the port and starts the host here when nobody answers.
+				void ensureHost().catch(() => undefined);
 				resolve(false);
 			});
 

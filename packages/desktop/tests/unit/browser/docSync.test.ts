@@ -141,10 +141,13 @@ describe("applying the host's state", () => {
 		expect(link.calls).toEqual([]);
 	});
 
-	it("replaces the document for a snapshot of another one", () => {
+	it("replaces the document for a snapshot of another one", async () => {
 		sync.applyHello(snap(make(), 7));
 		store().setSelectedNode("A");
 		store().renameNode("A", "Local rename");
+		// The host has the rename, so nothing is lost and nothing is asked
+		// (docSync.conflict.test.ts has the other case).
+		await wait();
 		const other: RoadmapSchema = {
 			version: "1.0",
 			title: "Other",

@@ -42,6 +42,11 @@ let sandbox: string;
 const saved = { ...process.env };
 
 beforeEach(() => {
+	// Every sentinel in these tests names a port that answers as RoadRaven,
+	// unless a test says otherwise.
+	vi.stubGlobal("fetch", async () =>
+		Response.json({ service: "roadraven-event-api", ok: true }),
+	);
 	sandbox = mkdtempSync(join(tmpdir(), "rr-host-test-"));
 	// Every platform's user data folder resolves inside the sandbox.
 	Object.assign(process.env, {
@@ -55,6 +60,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	process.env = { ...saved };
 	rmSync(sandbox, { recursive: true, force: true });
@@ -206,6 +212,29 @@ describe("ensureHost", () => {
 			port: 48000,
 			userSpecifiedPort: true,
 		});
+		await election.stopHost();
+	});
+
+	it("does not trust a sentinel whose port answers nothing, though its pid is alive (kill -9, then a reused pid)", async () => {
+		writeSentinel(process.pid);
+		vi.stubGlobal("fetch", async () => {
+			throw new Error("ECONNREFUSED");
+		});
+		const host = fakeHost();
+		const election = createHostElection(host.source, silent);
+
+		expect(await election.ensureHost()).toBe("host");
+		expect(host.startHost).toHaveBeenCalledTimes(1);
+		await election.stopHost();
+	});
+
+	it("does not trust a sentinel whose port is some other program's", async () => {
+		writeSentinel(process.pid);
+		vi.stubGlobal("fetch", async () => Response.json({ hello: "world" }));
+		const host = fakeHost();
+		const election = createHostElection(host.source, silent);
+
+		expect(await election.ensureHost()).toBe("host");
 		await election.stopHost();
 	});
 

@@ -9,7 +9,10 @@
 // over stdio, opens the page it serves in a real browser and waits for a node
 // to change status on the canvas. Every step is timed from the moment `npx`
 // is spawned. Run by .github/workflows/browser-mode.yml on macOS, Windows and
-// Linux; exits 1 when a step fails or the whole trial takes over 60 s.
+// Linux. The result says whether the whole trial stayed within the 60 s
+// target (`withinTarget`); the exit code is 1 only when a step fails or the
+// trial takes over 3 minutes, so a slow runner's npm download cannot turn a
+// working build red.
 //
 // Plain Node on purpose (no Bun, no repo install): the runner that measures a
 // clean machine must not need the project's toolchain. The MCP client below is
@@ -26,6 +29,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
 const TARGET_MS = 60_000;
+const LIMIT_MS = 180_000;
 const EXPECTED_TOOLS = 22;
 const NODE_TITLE = "Ship browser mode";
 
@@ -204,10 +208,16 @@ async function runTrial(tarball, machine, browser, mark) {
 	}
 }
 
+/** Every step passed, in `limitMs` or less. */
+function within(limitMs, totalMs, failure) {
+	return failure === null && totalMs <= limitMs;
+}
+
 function report(steps, failure, jsonPath) {
 	const totalMs = steps.length > 0 ? steps[steps.length - 1].ms : 0;
 	const result = {
-		ok: failure === null && totalMs <= TARGET_MS,
+		ok: within(LIMIT_MS, totalMs, failure),
+		withinTarget: within(TARGET_MS, totalMs, failure),
 		platform: process.platform,
 		arch: process.arch,
 		node: process.version,

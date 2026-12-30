@@ -4,11 +4,12 @@
 //
 // The host bundle swaps Electrobun's modules for the host's own at build time
 // (vite.host.config.ts); the mocks below are the same swap for vitest. The
-// built file itself is exercised in hostBundle.test.ts.
+// built file itself is exercised in plugins/claude-code/tests/browserMode.e2e.test.ts.
 import {
 	cpSync,
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	statSync,
 	symlinkSync,
@@ -71,7 +72,8 @@ async function start(extra: { workspaceDir?: string | null } = {}) {
 
 /** An MCP server's connection to the Event API. */
 async function producer(): Promise<Peer> {
-	const peer = await connect(`ws://127.0.0.1:${host.port}`);
+	// As a real MCP server does: the address the sentinel gives.
+	const peer = await connect(onDisk(getSentinelPath()).url);
 	peer.send({ type: "hello", source: "claude-code", version: VERSION });
 	peers.push(peer);
 	return peer;
@@ -157,7 +159,8 @@ describe("startHost", () => {
 		const sentinel = onDisk(getSentinelPath());
 		expect(sentinel).toMatchObject({
 			port: host.port,
-			url: `ws://127.0.0.1:${host.port}`,
+			// The Event API needs the token too, so the address carries it.
+			url: `ws://127.0.0.1:${host.port}/?t=${host.browserUrl.split("?t=")[1]}`,
 			pid: process.pid,
 			mode: "browser",
 			browserUrl: host.browserUrl,
@@ -367,10 +370,18 @@ describe("WebSocket admission", () => {
 	it("rejects a cross-origin handshake, even with the token", async () => {
 		const options = { origin: "https://evil.example" };
 		expect(await handshakeStatus(ws(`/rpc?t=${token()}`), options)).toBe(403);
-		// The Event API socket has no token; the Origin check is what keeps
-		// a web page from driving the agent tools.
-		expect(await handshakeStatus(ws("/"), options)).toBe(403);
-		expect(await handshakeStatus(ws("/"), { origin: "null" })).toBe(403);
+		expect(await handshakeStatus(ws(`/?t=${token()}`), options)).toBe(403);
+		expect(
+			await handshakeStatus(ws(`/?t=${token()}`), { origin: "null" }),
+		).toBe(403);
+	});
+
+	it("rejects the Event API socket without the token: another local process cannot drive the tools", async () => {
+		expect(await handshakeStatus(ws("/"))).toBe(403);
+		expect(await handshakeStatus(ws(`/?t=${"0".repeat(64)}`))).toBe(403);
+		expect(await handshakeStatus(ws("/anything"))).toBe(403);
+		const agent = await producer();
+		expect((await agent.call("getOpenFile")).filePath).toBeNull();
 	});
 
 	it("rejects a handshake whose Host is not this server", async () => {
@@ -411,6 +422,55 @@ describe("agent tools", () => {
 			.poll(() => onDisk(path).nodes[0].children.length, { timeout: 5000 })
 			.toBe(2);
 		expect(onDisk(path).nodes[0].children[0].status).toBe("building");
+	});
+
+	it("refuses saveFile on an untitled roadmap instead of claiming it saved", async () => {
+		const agent = await producer();
+		const created = await agent.call("createRoadmap", { title: "Plan" });
+		await agent.call("createNode", {
+			parentId: created.schema.nodes[0].id,
+			title: "First",
+		});
+
+		const refused = await agent.request("saveFile", {});
+		expect(refused.error).toMatchObject({ code: "save_error" });
+		expect(refused.error?.hint).toContain("saveFileAs");
+
+		// A file-backed roadmap still saves.
+		const path = join(sandbox.workspace, "plan.json");
+		await agent.call("saveFileAs", { path });
+		expect(await agent.call("saveFile")).toEqual({ ok: true });
+	});
+
+	it("writes an unsaved untitled roadmap to a recovery file when the host stops", async () => {
+		const agent = await producer();
+		const created = await agent.call("createRoadmap", { title: "Plan" });
+		await agent.call("createNode", {
+			parentId: created.schema.nodes[0].id,
+			title: "Do not lose me",
+		});
+
+		await host.stop();
+
+		const recovered = readdirSync(sandbox.workspace).filter((name) =>
+			name.startsWith("roadmap-recovered-"),
+		);
+		expect(recovered).toHaveLength(1);
+		const path = join(sandbox.workspace, recovered[0]);
+		expect(onDisk(path).nodes[0].children[0].title).toBe("Do not lose me");
+		expect(hostLog.join("\n")).toContain(path);
+	});
+
+	it("leaves no recovery file for a saved roadmap or an untouched new one", async () => {
+		const agent = await producer();
+		await savedRoadmap(agent);
+		await agent.call("createRoadmap", { title: "Empty" });
+
+		await host.stop();
+
+		expect(
+			readdirSync(sandbox.workspace).filter((n) => n.includes("recovered")),
+		).toEqual([]);
 	});
 
 	it("enforces expectedRevision (stale_write)", async () => {

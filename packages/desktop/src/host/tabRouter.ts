@@ -459,6 +459,9 @@ export function createTabRouter(opts: {
 		broadcast,
 		stop() {
 			for (const unsubscribe of subscriptions) unsubscribe();
+			// A deliberate stop: a tab that finds no host again tells the user
+			// why, rather than only "reconnecting".
+			broadcast("browser.bye", { reason: "host-stopped" });
 			for (const tab of tabs) tab.ws.close(1001, "Going Away");
 		},
 	};

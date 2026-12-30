@@ -10,6 +10,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { BrowserHostRequests } from "../../../../../shared/browserProtocol";
 import { resolveTheme } from "../../../../../shared/themeSchema";
+import { useBrowserModeStore } from "../store/browserModeStore";
 import { EVENT_LOG_ROW_CAP, useEventLogStore } from "../store/eventLogStore";
 import { applyTheme } from "../theme/applyTheme";
 import { DEFAULT_THEME_ID, themeForId } from "../themes";
@@ -20,6 +21,8 @@ import { hostLink } from "./hostLink";
 import { NoTokenPage } from "./NoTokenPage";
 import { type ListDir, PathDialog } from "./PathDialog";
 import { pickPath, usePathDialogStore } from "./pathDialogStore";
+import { ReplaceDialog } from "./ReplaceDialog";
+import { appLinkFor, watchHostStop } from "./stopNotice";
 import { rpcUrl, takeToken } from "./token";
 import { retryHeldViewCommand, runViewCommand } from "./viewCommands";
 import "./browser.css";
@@ -56,6 +59,8 @@ async function boot(token: string): Promise<void> {
 				pathSeparator: hello.pathSeparator,
 			},
 		});
+		// "Get the app" in the File menu and in the stop message.
+		useBrowserModeStore.setState({ appLink: appLinkFor(hello.platform) });
 		sync.applyHello(hello.snapshot);
 		// The host's whole log. Replaced, not appended: a reconnect must not
 		// show every row twice.
@@ -64,6 +69,7 @@ async function boot(token: string): Promise<void> {
 		});
 	});
 	sync.start();
+	watchHostStop(link);
 
 	// Beside the app, not inside it: App.tsx is the desktop's, unchanged.
 	const listDir: ListDir = (path) =>
@@ -72,6 +78,7 @@ async function boot(token: string): Promise<void> {
 		<StrictMode>
 			<ConnectionBanner />
 			<PathDialog listDir={listDir} />
+			<ReplaceDialog />
 		</StrictMode>,
 	);
 

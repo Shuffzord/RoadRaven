@@ -2,6 +2,7 @@
 // dist/host.js, dist/web) started over stdio by the MCP SDK client, with a
 // temporary user data folder and no desktop app. Builds the three outputs
 // first, so it runs the code of this checkout.
+
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
@@ -13,6 +14,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -222,8 +224,11 @@ describe("browser mode (no desktop app running)", () => {
 				ok: true,
 				pid: server.pid,
 				mode: "browser",
-				url: `ws://127.0.0.1:${env.ROADRAVEN_EVENT_PORT}`,
 			});
+			// The Event API needs the token, so its address carries it.
+			expect(api.url).toBe(
+				`ws://127.0.0.1:${env.ROADRAVEN_EVENT_PORT}/?t=${new URL(api.browserUrl as string).searchParams.get("t")}`,
+			);
 			expect(api.browserUrl).toMatch(
 				new RegExp(`^http://127\\.0\\.0\\.1:${env.ROADRAVEN_EVENT_PORT}/\\?t=`),
 			);
@@ -372,12 +377,19 @@ describe("browser mode (no desktop app running)", () => {
 		"serve: says so and exits when the desktop app is already running",
 		async () => {
 			mkdirSync(getUserDataDir(), { recursive: true });
-			// A desktop app's sentinel: no `mode`, and a pid that is alive.
+			// A desktop app: its Event API answers GET / with the service
+			// marker, and its sentinel has no `mode` and a pid that is alive.
+			const app = createHttpServer((_, res) => {
+				res.setHeader("content-type", "application/json");
+				res.end(JSON.stringify({ service: "roadraven-event-api", ok: true }));
+			});
+			await new Promise<void>((r) => app.listen(0, "127.0.0.1", r));
+			const { port } = app.address() as AddressInfo;
 			writeFileSync(
 				getSentinelPath(),
 				JSON.stringify({
-					port: 47921,
-					url: "ws://127.0.0.1:47921",
+					port,
+					url: `ws://127.0.0.1:${port}`,
 					startedAt: new Date().toISOString(),
 					pid: process.pid,
 				}),
@@ -385,6 +397,7 @@ describe("browser mode (no desktop app running)", () => {
 			const { output, exited } = serve();
 
 			expect(await exited).toBe(0);
+			app.close();
 			expect(output.stderr).toContain("desktop app is already running");
 			expect(output.stderr).toContain(
 				"claude mcp add roadraven -- npx -y @roadraven/mcp",

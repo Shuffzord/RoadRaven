@@ -11,6 +11,10 @@
 //                merged with the unsent edits (merge3.ts) and the result sent
 //                again on the new base.
 //
+// Edits made while the host is away stay in the tab. When it is back with the
+// same document they are merged in; when it is back with another one, or with
+// none, the tab keeps its copy and asks the user which to keep.
+//
 // `base` is this module's own record of the host's content and revision. The
 // store's agentRevision counter is not used for it: every local edit bumps
 // that one. It is only set to the host's value so the two read the same.
@@ -22,6 +26,7 @@ import type {
 	DocSnapshot,
 	SyncStamp,
 } from "../../../../../shared/browserProtocol";
+import { basename } from "../lib/filePath";
 import { withoutHistory } from "../store/historyStore";
 import {
 	buildNodeIndex,
@@ -32,6 +37,7 @@ import {
 	useRoadmapStore,
 } from "../store/roadmapStore";
 import { jsonEqual, merge3 } from "./merge3";
+import { type ReplaceChoice, useReplaceStore } from "./replaceStore";
 import {
 	classifyChange,
 	sameContent,
@@ -129,6 +135,20 @@ function isOwnDocument(state: Store, base: Base): boolean {
 	return (
 		state.schema !== null && state.filePath === null && !holds(state, base)
 	);
+}
+
+/** Whether applying `snapshot` would throw away edits the host never got:
+ *  the tab's copy differs from what the host last had, and the snapshot is
+ *  not a newer state of that document. */
+function replacesUnsentEdits(
+	state: Store,
+	base: Base,
+	snapshot: DocSnapshot,
+): boolean {
+	if (!holds(state, base) || sameContent(state.schema, base.schema)) {
+		return false;
+	}
+	return !snapshot.schema || !continues(base, snapshot);
 }
 
 /**
@@ -328,6 +348,9 @@ export function createDocSync(
 	// change in between as a conflict (useFileActions.ts isConflicted).
 	let gated = 0;
 	let deferred: { snapshot: DocSnapshot; hello: boolean } | null = null;
+	// The host's newest state while the user is asked whether it may replace
+	// the tab's unsent edits. Nothing is applied or sent until they answer.
+	let asking: DocSnapshot | null = null;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let resyncTimer: ReturnType<typeof setTimeout> | null = null;
 	let pushing: Promise<void> | null = null;
@@ -367,6 +390,7 @@ export function createDocSync(
 
 	function plan(): Plan {
 		const state = store();
+		if (asking) return "wait";
 		if (!state.schema) return base.schema ? "resync" : "idle";
 		// The tab's own document: the host is asked to take it.
 		if (isOwnDocument(state, base)) return "adopt";
@@ -466,19 +490,25 @@ export function createDocSync(
 		pushing = run
 			.catch(() => {
 				// The connection went mid-call. Its return brings a hello, which
-				// merges what is unsent and sends it again.
+				// merges what is unsent and sends it again, or asks (receive).
 			})
 			.finally(() => {
 				pushing = null;
 				progressed();
-				schedule(0);
+				// A snapshot may have waited to learn whether this edit got in.
+				drain();
 			});
 	}
 
 	/** Put a host state into the stores: over the tab's document when it is
 	 *  the same one, in its place when it is another. */
-	function apply(state: Store, previous: Base, snapshot: DocSnapshot): void {
-		const target = contentAfter(state, previous, snapshot);
+	function apply(
+		state: Store,
+		previous: Base,
+		snapshot: DocSnapshot,
+		replace = false,
+	): void {
+		const target = replace ? null : contentAfter(state, previous, snapshot);
 		writeStore(() => {
 			if (target) applyKeepingView(target, snapshot);
 			else replaceDocument(snapshot);
@@ -491,19 +521,140 @@ export function createDocSync(
 		schedule(0);
 	}
 
-	function receive(snapshot: DocSnapshot, hello: boolean): void {
+	function pauseAutosave(paused: boolean): void {
+		if (store().autosavePaused === paused) return;
+		writeStore(() => useRoadmapStore.setState({ autosavePaused: paused }));
+	}
+
+	function stopAsking(): void {
+		asking = null;
+		useReplaceStore.setState({ pending: null });
+		pauseAutosave(false);
+	}
+
+	/** "Use the host's": the edits go, the host's newest state comes in. */
+	function takeHosts(snapshot: DocSnapshot): void {
+		const state = store();
+		const previous = base;
+		stopAsking();
+		setBase(baseOf(snapshot));
+		apply(state, previous, snapshot, true);
+	}
+
+	/** "Keep mine" for a file: the host opens that file again, and the edits
+	 *  are merged into what it reads from disk and sent. */
+	async function reopenMine(path: string): Promise<void> {
+		const answer = (await link
+			.request("loadFile", { path }, { queue: false })
+			.catch(() => null)) as {
+			data?: RoadmapSchema | null;
+			linkedFiles?: string[];
+			_sync?: SyncStamp;
+		} | null;
+		const local = store().schema;
+		const before = base.schema;
+		if (!answer?.data || !answer._sync || !local || !before) {
+			useReplaceStore.setState((s) => ({
+				pending: s.pending && {
+					...s.pending,
+					busy: false,
+					error: `RoadRaven could not open ${basename(path)} again.`,
+				},
+			}));
+			return;
+		}
+		const { docKey, revision } = answer._sync;
+		const merged = merge3(before, local, answer.data);
+		stopAsking();
+		setBase({ docKey, revision, schema: structuredClone(answer.data) });
+		writeStore(() =>
+			applyKeepingView(merged, {
+				docKey,
+				revision,
+				schema: merged,
+				filePath: path,
+				isUntitled: false,
+				linkedFiles: answer.linkedFiles ?? [],
+				liveEventMeta: {},
+			}),
+		);
+		schedule(0);
+	}
+
+	/** "Keep mine": the tab's copy becomes the host's document. */
+	function keepMine(snapshot: DocSnapshot): void {
+		const path = store().filePath;
+		if (path !== null) {
+			useReplaceStore.setState((s) => ({
+				pending: s.pending && { ...s.pending, busy: true, error: null },
+			}));
+			void reopenMine(path);
+			return;
+		}
+		// An unsaved roadmap: from the host's state on, it is a document the
+		// tab made by itself, and the ordinary path has the host take it.
+		stopAsking();
+		setBase(baseOf(snapshot));
+		schedule(0);
+	}
+
+	function answer(choice: ReplaceChoice): void {
+		if (!asking) return;
+		if (choice === "host") takeHosts(asking);
+		else keepMine(asking);
+	}
+
+	/** Hold `snapshot` back and ask the user (replaceStore, ReplaceDialog). */
+	function ask(snapshot: DocSnapshot): void {
+		asking = snapshot;
+		if (timer) clearTimeout(timer);
+		if (resyncTimer) clearTimeout(resyncTimer);
+		timer = null;
+		resyncTimer = null;
+		pauseAutosave(true);
+		const open = useReplaceStore.getState().pending;
+		useReplaceStore.setState({
+			pending: {
+				busy: open?.busy ?? false,
+				error: open?.error ?? null,
+				hostFile: snapshot.filePath,
+				hostHasDocument: snapshot.schema !== null,
+				mineFile: store().filePath,
+				resolve: answer,
+			},
+		});
+	}
+
+	/** Whether `snapshot` is not for now: it waits for a document call of
+	 *  this tab that is in flight, or it is old news. */
+	function setAside(snapshot: DocSnapshot, hello: boolean): boolean {
 		if (gated > 0) {
 			// Only the newest matters; each snapshot is the whole state.
 			deferred = { snapshot, hello: hello || deferred?.hello === true };
-			return;
+			return true;
 		}
 		// Revisions grow across documents for as long as the host runs, so an
-		// older one is old news whatever it is about.
-		if (!hello && snapshot.revision < base.revision) return;
+		// older one is old news whatever it is about. A hello is the state of
+		// a host that may have started counting again.
+		const known = asking ? asking.revision : base.revision;
+		return !hello && snapshot.revision < known;
+	}
+
+	function receive(snapshot: DocSnapshot, hello: boolean): void {
+		if (setAside(snapshot, hello)) return;
 		const state = store();
+		if (replacesUnsentEdits(state, base, snapshot)) {
+			// An edit on its way to the host may still get in; its answer
+			// decides whether there is anything to ask about.
+			if (pushing) deferred = { snapshot, hello };
+			else ask(snapshot);
+			return;
+		}
+		// The host is back on the tab's document: nothing left to ask.
+		if (asking) stopAsking();
 		const previous = base;
 		setBase(baseOf(snapshot));
-		if (!hello && isOwnDocument(state, previous)) {
+		if (isOwnDocument(state, previous)) {
 			// The host is about to be asked to take the tab's document (adopt),
 			// which replaces whatever this snapshot shows.
 			schedule(0);
@@ -559,7 +710,7 @@ export function createDocSync(
 		for (;;) {
 			const next = plan();
 			if (next === "idle" && !pushing) return true;
-			if (gated > 0 || !link.isOpen()) return false;
+			if (gated > 0 || asking || !link.isOpen()) return false;
 			const left = deadline - Date.now();
 			if (left <= 0) return false;
 			push();
@@ -602,7 +753,7 @@ export function createDocSync(
 		// its revision. The save itself then only asks the host to write.
 		if (!(await flush())) {
 			throw new Error(
-				"RoadRaven has not received this tab's edits yet. They are kept here and are saved once the connection is back.",
+				"RoadRaven has not received this tab's edits yet. They stay in this tab; saving works again once it has them.",
 			);
 		}
 		if (sentEdits === savedEdits && !saveAsked) return { ok: true };

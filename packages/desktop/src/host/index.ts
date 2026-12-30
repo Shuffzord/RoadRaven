@@ -13,9 +13,10 @@
 // Electrobun's two modules are replaced at build time: `electrobun/view` by
 // ./electroview.ts, src/bun/platform/* by ./platform/*.
 
-import { chmodSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { getLogger } from "@logtape/logtape";
+import { BROWSER_TOKEN_PARAM } from "../../../../shared/browserProtocol.ts";
 import type {
 	HostHandle,
 	HostOptions,
@@ -36,7 +37,7 @@ import { addWorkspaceRoot, flushPending } from "../bun/saveFile";
 import {
 	deleteSentinel,
 	getSentinelPath,
-	writeSentinel,
+	type SentinelShape,
 } from "../bun/sentinel";
 import { getUserDataDir, loadSettings } from "../bun/settings";
 import { startThemeWatcher, stopThemeWatcher } from "../bun/themeWatcher";
@@ -54,8 +55,10 @@ import {
 	flushOpenDocument,
 	hasUnsavedUntitledEdits,
 	installHostWindow,
+	isUntitledDocument,
 	onExternalFileChange,
 	startDocumentHost,
+	writeRecoveryFile,
 } from "./documentHost";
 import { createFrontHandler } from "./httpFront";
 import { setupHostLogging } from "./logging";
@@ -116,6 +119,28 @@ function requestedPort(opts: HostOptions): {
 		port: configured ?? DEFAULT_PORT,
 		isUserSpecified: opts.userSpecifiedPort ?? configured !== null,
 	};
+}
+
+/**
+ * src/bun/sentinel.ts's writeSentinel for a file that holds the token: the
+ * temporary file is created owner-only, then renamed over the sentinel, so
+ * there is no moment at which another user can read it.
+ */
+function writePrivateSentinel(data: SentinelShape): void {
+	const path = getSentinelPath();
+	const tmp = `${path}.${process.pid}.tmp`;
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+	renameSync(tmp, path);
+}
+
+/** Keeps an untitled roadmap with edits from vanishing when the host stops. */
+async function rescueUntitled(workspaceDir: string | null): Promise<void> {
+	const dir = workspaceDir ?? join(getUserDataDir(), "recovered");
+	const path = await writeRecoveryFile(dir);
+	if (path) {
+		log.warn`The untitled roadmap was never saved to a file. RoadRaven is stopping, so it was written to ${path}`;
+	}
 }
 
 const PATH_TOOLS = new Set(["openFile", "saveFileAs"]);
@@ -199,6 +224,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 			async () => {
 				if (!stopDocument) return;
 				await flushOpenDocument();
+				await rescueUntitled(workspaceDir);
 				stopDocument();
 			},
 			stopAllWatchers,
@@ -287,6 +313,16 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 									hint: "Call saveFileAs(path) to keep it, or createRoadmap to discard it, then retry openFile.",
 								};
 							}
+							if (params.tool === "saveFile" && isUntitledDocument()) {
+								// The dispatcher answers ok and leaves the write to a
+								// Save As dialog; here nobody would see one.
+								return {
+									ok: false,
+									error: "The roadmap is untitled: it has no file to save to.",
+									code: "save_error",
+									hint: "Call saveFileAs(path) with a path inside the workspace folder; later edits then save on their own.",
+								};
+							}
 							const result = await requestRenderer("agentRequest", params);
 							return params.tool === "saveFileAs"
 								? describeSaveAsFailure(result)
@@ -366,16 +402,17 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		stopDocument = await startDocumentHost(workspaceDir);
 		startThemeWatcher((ids) => router.broadcast("pushThemesChanged", { ids }));
 
-		await writeSentinel({
+		// The MCP server connects to `url` as given, so the token rides along
+		// and a server that predates the token (it reads the same field) still
+		// gets in. The file therefore holds the secret: private from the start.
+		writePrivateSentinel({
 			port: server.port,
-			url: `ws://127.0.0.1:${server.port}`,
+			url: `ws://127.0.0.1:${server.port}/?${BROWSER_TOKEN_PARAM}=${token}`,
 			startedAt: new Date().toISOString(),
 			pid: process.pid,
 			mode: "browser",
 			browserUrl,
 		});
-		// browserUrl carries the token; the sentinel is otherwise world-readable.
-		chmodSync(getSentinelPath(), 0o600);
 
 		log.info`host listening on ${url} (workspace: ${workspaceDir ?? "none"})`;
 		if (opts.openBrowser === true) openBrowser();

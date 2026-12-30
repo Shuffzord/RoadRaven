@@ -225,6 +225,27 @@ export function canOpenBrowser(
 	return isOn(env.DISPLAY) || isOn(env.WAYLAND_DISPLAY);
 }
 
+const SERVICE_MARKER = "roadraven-event-api";
+const PROBE_TIMEOUT_MS = 1_000;
+
+/**
+ * Whether RoadRaven's Event API answers on `port` (`GET /`, the marker the
+ * desktop app and the host both serve). The sentinel's pid being alive is
+ * not proof: after a kill -9 the file stays, and by the time someone reads
+ * it the pid can belong to any other process.
+ */
+export async function isServing(port: number): Promise<boolean> {
+	try {
+		const res = await fetch(`http://127.0.0.1:${port}/`, {
+			signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+		});
+		const body = (await res.json()) as { service?: unknown };
+		return body.service === SERVICE_MARKER;
+	} catch {
+		return false;
+	}
+}
+
 // Held in variables so that no bundler resolves them: `bun build` must
 // neither pull host.js into index.js nor fail when the file is absent (the
 // desktop app builds this server as one file).
@@ -300,6 +321,7 @@ export function createHostElection(
 	async function stepDownIfReplaced(): Promise<void> {
 		const sentinel = await readSentinel({ maxAttempts: 1 });
 		if (!handle || !sentinel.ok || sentinel.pid === process.pid) return;
+		if (!(await isServing(sentinel.port))) return;
 		log(
 			`RoadRaven: process ${sentinel.pid} now answers the Event API, stopping the host in this one.`,
 		);
@@ -339,7 +361,8 @@ export function createHostElection(
 	async function elect(opts: EnsureHostOptions): Promise<HostOutcome> {
 		const deadline = Date.now() + ELECTION_WAIT_MS;
 		for (;;) {
-			if ((await readSentinel({ maxAttempts: 1 })).ok) return "client";
+			const sentinel = await readSentinel({ maxAttempts: 1 });
+			if (sentinel.ok && (await isServing(sentinel.port))) return "client";
 			if (!source.exists()) return "unavailable";
 			try {
 				if (tryLock()) return becomeHost(opts);

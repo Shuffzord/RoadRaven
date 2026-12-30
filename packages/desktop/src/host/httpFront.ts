@@ -109,11 +109,15 @@ function routeUpgrade(
 	if (!isAllowedOrigin(req.headers.get("origin"), opts.rules)) {
 		return refuse(403, "Forbidden: cross-origin WebSocket.");
 	}
-	// Any other path is an Event API producer (the MCP server).
-	if (url.pathname !== BROWSER_RPC_PATH) return NEXT;
+	// Both sockets need the token: a tab can read and write files, and the
+	// Event API drives every agent tool. Without it any local process, another
+	// user of a shared machine included, could edit the workspace's roadmaps.
+	// The MCP server gets the token with the address, from the sentinel.
 	if (!tokensEqual(url.searchParams.get(BROWSER_TOKEN_PARAM), opts.token)) {
 		return refuse(403, "Forbidden: missing or wrong token.");
 	}
+	// Any other path is an Event API producer (the MCP server).
+	if (url.pathname !== BROWSER_RPC_PATH) return NEXT;
 	return { kind: "socket", accept: opts.onTab };
 }
 

@@ -5,7 +5,8 @@
 // tabs mirror this document; this module is what they and the host's main
 // half call to read it and to change it.
 
-import { resolve, sep } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapSchema } from "../../../../packages/core/src/schema";
 import { RoadmapSchemaSchema } from "../../../../packages/core/src/schema";
@@ -18,6 +19,7 @@ import type {
 	IntegrationEvent,
 	RoadmapRPCType,
 } from "../../../../shared/types.ts";
+import { atomicWrite } from "../bun/atomicWrite";
 import { canonicalizeSchemaJson } from "../bun/canonicalJson";
 import { loadSettings } from "../bun/settings";
 import { serializeFileOperation } from "../mainview/fileOperationQueue";
@@ -440,6 +442,28 @@ export function hasUnsavedUntitledEdits(): boolean {
 		(state.isUntitled || !state.filePath) &&
 		hasUnsavedEdits(state)
 	);
+}
+
+/** True when the open roadmap has no file to save to. */
+export function isUntitledDocument(): boolean {
+	const state = useRoadmapStore.getState();
+	return state.schema !== null && (state.isUntitled || !state.filePath);
+}
+
+/**
+ * The host is stopping and the open roadmap is untitled with edits: nobody
+ * can be asked where to save it, and it would be gone. Writes it next to the
+ * project's other files (`dir`) under a name that says what it is, and
+ * returns that path; null when there is nothing to rescue.
+ */
+export async function writeRecoveryFile(dir: string): Promise<string | null> {
+	const { schema } = useRoadmapStore.getState();
+	if (!schema || !hasUnsavedUntitledEdits()) return null;
+	const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+	const path = join(dir, `roadmap-recovered-${stamp}.json`);
+	mkdirSync(dir, { recursive: true });
+	await atomicWrite(path, canonicalizeSchemaJson(schema));
+	return path;
 }
 
 function lastFileInWorkspace(workspaceDir: string | null): string | null {

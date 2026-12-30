@@ -142,9 +142,21 @@ its own process:
   @roadraven/mcp serve`) starts the host, prints the link and the config
   lines for your agent, opens the tab and runs until Ctrl+C. Options:
   `--no-open`, `--port <n>`.
-- **Several agents.** The first server becomes the host; later ones connect
-  to it. When the host's process ends, a surviving server takes over and
-  reopens the last roadmap. An unsaved untitled roadmap does not survive that.
+- **One roadmap at a time, for the whole machine.** The first server becomes
+  the host; every later one connects to it, whichever project it was started
+  in. They all see and edit the one open roadmap, and the permitted folder is
+  the first server's. An agent in a second project is therefore refused
+  (`path_not_permitted`) when it opens or saves a file in its own project, and
+  can edit the first project's roadmap. Run one project's agents at a time,
+  or use the desktop app. When the host's process ends, a surviving server
+  takes over and reopens the last roadmap.
+- **A new roadmap has no file until `saveFileAs`.** `createRoadmap` makes an
+  untitled roadmap in memory. `saveFile` on it answers `save_error` with a
+  hint to call `saveFileAs(path)`; after that, edits save on their own. If the
+  host stops while an untitled roadmap has edits, it is written to
+  `roadmap-recovered-<date>T<time>.json` in the permitted folder (or in
+  `recovered/` in the user-data folder when there is none) and the path is
+  printed on the server's error output.
 - **With the desktop app.** If the app is running, the server connects to it
   and starts no host. A host that sees the app take over the Event API steps
   down.
@@ -155,14 +167,17 @@ What differs from the desktop app:
   file you opened. Browser mode permits the folder the server was started in
   (your project), or `ROADRAVEN_WORKSPACE`. Started in `/` or your home
   folder, there is no permitted folder until you open a file in the tab.
-  A relative path is taken from that folder (the desktop app refuses relative
-  paths). Symlinks are resolved first, so a link inside the folder that
-  points out of it is refused; the desktop app follows it.
-- **`saveFileAs`.** The desktop app always shows a native save dialog. In
-  browser mode a connected tab shows a save dialog with the agent's path
-  filled in. With no tab, the roadmap is written to the agent's path, which
-  must be inside the permitted folder, end in `.json`, and not replace a file
-  that is not a roadmap.
+  A relative path is taken from the folder the agent's own MCP server was
+  started in. Symlinks are resolved first, so a link inside the permitted
+  folder that points out of it is refused; the desktop app follows it.
+- **`saveFileAs`.** The desktop app always shows a native save dialog and
+  ignores the agent's path. In browser mode the roadmap is written to the
+  agent's path, with or without a tab open. The path must be inside the
+  permitted folder, end in `.json`, and not replace a file that is not a
+  roadmap. (A tab is usually open, because the server opens one, but nobody
+  may be looking at it: a dialog there would leave the agent's save waiting
+  until it timed out, with the roadmap still unsaved.) Save As from the tab's
+  own File menu shows the page's save dialog.
 - **No Setup Wizard, in-app updater or native menus.** File dialogs are part
   of the page and list folders through the host.
 
@@ -175,10 +190,15 @@ Security model:
   allowed by name: `ROADRAVEN_ALLOWED_HOSTS=my-box.example.dev`.
 - A WebSocket from a browser page of any other origin is refused, for the
   tab connection and for the Event API alike.
-- The tab connection also needs a secret token: 32 random bytes kept in
-  `browser-token` in the user-data folder (readable by you only) and passed
-  in the link the server prints. The page keeps it in the browser's local
-  storage for that address and removes it from the address bar.
+- Both connections also need a secret token: 32 random bytes kept in
+  `browser-token` in the user-data folder (readable by you only). A tab gets
+  it in the link the server prints; the page keeps it in the browser's local
+  storage for that address and removes it from the address bar. An MCP server
+  gets it in the `url` of `event-api.json`, which the host creates readable
+  by you only. So another user of the same machine, or a program that only
+  knows the port, cannot drive the tools. A producer of your own must connect
+  to that `url` as written, not build the address from `port`. The desktop
+  app's Event API is unchanged and needs no token.
 - The page's files carry no secrets and no roadmap data.
 
 Environment variables:

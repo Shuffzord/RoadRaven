@@ -13,6 +13,10 @@ import type { IntegrationEvent } from "./types.ts";
 export const BROWSER_RPC_PATH = "/rpc";
 export const BROWSER_TOKEN_PARAM = "t";
 
+/** Where the desktop app is downloaded; the tab's "Get the app" link. */
+export const DESKTOP_APP_URL =
+	"https://github.com/Shuffzord/RoadRaven/releases/latest";
+
 export type BrowserFrame =
 	| { type: "request"; id: string; method: string; params: unknown }
 	| {
@@ -110,6 +114,10 @@ export interface BrowserTabRequests {
 /** Messages the host sends to a tab, besides RoadmapRPCType["webview"]["messages"]. */
 export interface BrowserTabMessages {
 	"browser.snapshot": DocSnapshot;
+	/** The host is stopping on purpose: its agent session ended, or Ctrl+C in
+	 *  the terminal. Sent just before the socket closes. A tab that finds no
+	 *  host again a few seconds later tells the user why, once. */
+	"browser.bye": { reason: "host-stopped" };
 	/** A view command an agent tool issued on the host (cameraFitView,
 	 *  revealNode): the window event to dispatch in the tab. */
 	"browser.view":

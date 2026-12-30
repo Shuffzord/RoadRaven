@@ -104,7 +104,13 @@ describe("what serve prints", () => {
 	});
 
 	it("shows the address, the workspace and the config lines when it hosts", () => {
-		const text = describeRunning(sentinel, "host", true, "/home/u/proj");
+		const text = describeRunning(
+			sentinel,
+			"host",
+			true,
+			"/home/u/proj",
+			"linux",
+		);
 		expect(text).toContain("  http://127.0.0.1:47921/?t=abc\n");
 		expect(text).toContain("It opens in your browser at:");
 		expect(text).toContain("/home/u/proj");
@@ -112,19 +118,55 @@ describe("what serve prints", () => {
 		expect(text).toContain("Press Ctrl+C to stop.");
 	});
 
+	it("says what the desktop app is for, in one line under the link", () => {
+		const text = describeRunning(
+			sentinel,
+			"host",
+			true,
+			"/home/u/proj",
+			"linux",
+		);
+		expect(text).toContain(
+			"  http://127.0.0.1:47921/?t=abc\n\nWant it always on? Get the desktop app: https://github.com/Shuffzord/RoadRaven/releases/latest\n",
+		);
+		expect(
+			describeRunning(sentinel, "host", true, "/home/u/proj", "win32"),
+		).toContain("Get the desktop app");
+	});
+
+	it("does not mention the desktop app on macOS, where there is none", () => {
+		for (const outcome of ["host", "client"] as const) {
+			expect(
+				describeRunning(sentinel, outcome, true, "/home/u/proj", "darwin"),
+			).not.toContain("desktop app");
+		}
+	});
+
 	it("asks the user to open the address when it does not open a browser", () => {
-		const text = describeRunning(sentinel, "host", false, "/home/u/proj");
+		const text = describeRunning(
+			sentinel,
+			"host",
+			false,
+			"/home/u/proj",
+			"linux",
+		);
 		expect(text).toContain("Open it in a browser:");
 		expect(text).not.toContain("It opens in your browser");
 	});
 
 	it("says how to get a workspace when there is none", () => {
-		const text = describeRunning(sentinel, "host", true, null);
+		const text = describeRunning(sentinel, "host", true, null, "linux");
 		expect(text).toContain("ROADRAVEN_WORKSPACE");
 	});
 
 	it("names the other process when RoadRaven already runs in the browser", () => {
-		const text = describeRunning(sentinel, "client", true, "/home/u/proj");
+		const text = describeRunning(
+			sentinel,
+			"client",
+			true,
+			"/home/u/proj",
+			"linux",
+		);
 		expect(text).toContain("already running in the browser (process 4242)");
 		expect(text).toContain("  http://127.0.0.1:47921/?t=abc\n");
 		expect(text).not.toContain("/home/u/proj");

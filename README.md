@@ -43,27 +43,30 @@ and the pane.
 
 ## 60-second start
 
-**One command, no install** (macOS, Windows, Linux; needs Node.js >= 24).
-Register the MCP server with your agent:
+**Start now.** `npx @roadraven/mcp` opens RoadRaven in your browser. Nothing
+to install (macOS, Windows, Linux; needs Node.js >= 24). Register it with
+your agent:
 
 ```bash
 claude mcp add roadraven -- npx -y @roadraven/mcp
 ```
 
-When no RoadRaven desktop app is running, that server runs RoadRaven itself:
-it holds the roadmap and serves the same canvas in a browser tab at
+With no desktop app running, that server runs RoadRaven itself: it holds the
+roadmap and serves the same canvas in a browser tab at
 `http://127.0.0.1:47921`. The tab opens on the agent's first roadmap call.
 To look first, run `npx -y @roadraven/mcp` in a terminal: it prints the
 link, opens the tab and stays up until Ctrl+C. Then tell your agent:
 
 ```
-Create a RoadRaven roadmap for this task, then do the work and set each node's status as you go.
+Create a RoadRaven roadmap for this task, save it as roadmap.json, then do the work and set each node's status as you go.
 ```
 
-Details, limits and the security model: [Browser mode](docs/mcp-install.md#browser-mode-no-desktop-app).
+It runs as long as that agent session (or terminal) does, and shows one
+roadmap at a time. Details, limits and the security model:
+[Browser mode](docs/mcp-install.md#browser-mode-no-desktop-app).
 
-**Or install the desktop app**, which adds a native window, the Setup
-Wizard, in-app updates and the Claude Code plugin's skills and HUD.
+**Keep it open.** The desktop app runs without an agent session, updates
+itself, and sets up Claude Code and OpenCode in one click.
 
 **1. Install** (Windows and Linux today; macOS is [next](#status)).
 

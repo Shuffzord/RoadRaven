@@ -13,15 +13,19 @@ name: Browser mode
 on:
   workflow_dispatch:
   pull_request:
+    # Everything that ends up in the tarball: the server, and the host and
+    # web canvas, which bundle the desktop's main-process and renderer code.
     paths:
       - "plugins/claude-code/**"
       - "packages/desktop/src/host/**"
-      - "packages/desktop/src/mainview/browser/**"
+      - "packages/desktop/src/bun/**"
+      - "packages/desktop/src/mainview/**"
+      - "packages/desktop/vite.host.config.ts"
+      - "packages/desktop/vite.web.config.ts"
       - "packages/desktop/scripts/first-minute-trial.mjs"
-      - "shared/browserProtocol.ts"
+      - "packages/core/src/**"
+      - "shared/**"
       - ".github/workflows/browser-mode.yml"
-  push:
-    branches: [feat/one-command-browser]
 
 permissions:
   contents: read

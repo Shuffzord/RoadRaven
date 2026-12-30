@@ -177,6 +177,10 @@
       // Desktop code that both processes load (src/theme today). It also
       // catches any new directory under src/ until it gets its own zone.
       { "name": "desktop-common", "patterns": ["packages/desktop/src/**"] },
+      // The one file of shared/ that the MCP server may read: the types of
+      // the browser-mode host it loads at run time. Listed before `shared`
+      // so that the mcp zone gets this file and nothing else from there.
+      { "name": "host-contract", "patterns": ["shared/hostContract.ts"] },
       // RPC type contract used by both processes.
       { "name": "shared", "patterns": ["shared/**"] },
       // @roadraven/core, the published schema package.
@@ -198,7 +202,9 @@
       // the main process's event server, gates and file handlers and the
       // renderer's stores and tool handler unchanged, so desktop and browser
       // mode run the same code. Nothing may import the host back.
-      { "from": "host", "allow": ["bun", "mainview", "desktop-common", "shared", "core"] },
+      { "from": "host", "allow": ["bun", "mainview", "desktop-common", "shared", "host-contract", "core"] },
+      // Types only, importing nothing.
+      { "from": "host-contract", "allow": [] },
       // Loaded by both processes, so it may depend on neither.
       { "from": "desktop-common", "allow": ["shared", "core"] },
       // shared/ re-exports core's inferred types and is imported by both
@@ -211,7 +217,7 @@
       // "files": ["dist/index.js"]); it reaches the app over WebSocket only.
       // It also reads shared/hostContract.ts, the types of the browser-mode
       // host it loads at run time: types only, so nothing reaches the bundle.
-      { "from": "mcp", "allow": ["core", "shared"] },
+      { "from": "mcp", "allow": ["core", "host-contract"] },
       // Installed on its own, cannot import from the app or from core
       // (plugins/roadraven-hud/hooks/roadmap.ts, scripts/sync-hud-themes.ts).
       { "from": "hud", "allow": [] }
