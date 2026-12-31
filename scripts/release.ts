@@ -253,12 +253,12 @@ async function treeProblems(ctx: Context): Promise<Problem[]> {
 	return problems;
 }
 
-async function versionProblems(ctx: Context, merged: boolean): Promise<Problem[]> {
+// The same version is fine: it was bumped on master beforehand, as for 0.9.5,
+// or this run goes on after a failure. tagProblems stops one that is released.
+async function versionProblems(ctx: Context): Promise<Problem[]> {
 	const current = await headVersion(ctx);
-	const started = merged || (await currentBranch(ctx)) === branchOf(ctx);
-	const order = compareVersions(ctx.version, current);
-	if (order > 0 || (order === 0 && started)) return [];
-	return [{ what: `${ctx.version} is not higher than the current version ${current}`, fix: "pick the next version" }];
+	if (compareVersions(ctx.version, current) >= 0) return [];
+	return [{ what: `${ctx.version} is lower than the current version ${current}`, fix: "pick the next version" }];
 }
 
 async function tagProblems(ctx: Context, merged: boolean): Promise<Problem[]> {
@@ -325,7 +325,7 @@ async function preflight(ctx: Context): Promise<string> {
 	const merged = !ctx.rehearsal && (await isMerged(ctx).catch(() => false));
 	const found = await Promise.all([
 		treeProblems(ctx),
-		versionProblems(ctx, merged),
+		versionProblems(ctx),
 		tagProblems(ctx, merged),
 		changelogProblems(ctx),
 		...tools.map((tool) => toolProblems(ctx, tool)),
@@ -373,10 +373,14 @@ async function bump(ctx: Context): Promise<string> {
 	return `${previous} -> ${ctx.version}, pins in ${(await git(ctx, "diff", "--name-only", "--", "README.md", "docs")).split("\n").length} docs files`;
 }
 
-// The version is committed only after the checks passed, so a clean HEAD at
-// the new version means bump, checks and commit are done.
+const bumpSubject = (ctx: Context) => `chore(release): bump version to ${ctx.version}`;
+
+// This commit is made only after the checks passed, so with it on the branch
+// and nothing left to commit, bump, checks and commit are done.
 async function isCommitted(ctx: Context): Promise<boolean> {
-	return (await isMerged(ctx)) || ((await headVersion(ctx)) === ctx.version && (await isClean(ctx)));
+	if (await isMerged(ctx)) return true;
+	const subjects = (await git(ctx, "log", "--format=%s", "origin/master..HEAD")).split("\n");
+	return subjects.includes(bumpSubject(ctx)) && (await isClean(ctx));
 }
 
 async function checks(ctx: Context): Promise<string> {
@@ -403,7 +407,7 @@ async function commitStaged(ctx: Context, message: string): Promise<string[]> {
 
 async function commit(ctx: Context): Promise<string> {
 	await git(ctx, "add", "--update", "--", ".", ":(exclude)docs/demo");
-	const bumped = await commitStaged(ctx, `chore(release): bump version to ${ctx.version}`);
+	const bumped = await commitStaged(ctx, bumpSubject(ctx));
 	await git(ctx, "add", "--all", "--", "docs/demo");
 	const demo = await commitStaged(ctx, "chore(demo): rebuild");
 	return [...bumped, ...demo].join("; ");

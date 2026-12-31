@@ -339,6 +339,13 @@ describe("on a fixture repo", () => {
 		expect(existsSync(join(ROOT, "plugins/roadraven-hud/hooks/register.test.ts"))).toBe(true);
 	}, 60_000);
 
+	it("runs every check for a version that was bumped on master beforehand", async () => {
+		await spawnCommand(["bun", "scripts/bump-version.ts", NEXT], { cwd: repo, env: process.env });
+		git(repo, "commit", "-am", "chore: next version");
+		git(repo, "push", origin, "master");
+		expect(await results(context())).toMatchObject({ preflight: "PASS", checks: "PASS", commit: "PASS", tag: "PASS", verify: "PASS" });
+	}, 60_000);
+
 	it("goes on where it stopped and repeats nothing public", async () => {
 		failing = ["bun run verify"];
 		expect(await results(context())).toMatchObject({ checks: "FAIL", commit: "-", npm: "-" });
@@ -376,7 +383,7 @@ describe("on a fixture repo", () => {
 		const [row] = await runSteps(context({ version: "0.0.1", log: (l) => lines.push(l) }));
 		expect(row.result).toBe("FAIL");
 		const report = lines.join("\n");
-		for (const problem of ["has changes", "you are on feature", "not higher than", "already on origin", "CHANGELOG.md has no text", "mcp-publisher --help", "npm whoami"]) {
+		for (const problem of ["has changes", "you are on feature", "is lower than", "already on origin", "CHANGELOG.md has no text", "mcp-publisher --help", "npm whoami"]) {
 			expect(report).toContain(problem);
 		}
 	}, 60_000);
