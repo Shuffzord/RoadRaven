@@ -35,7 +35,19 @@ const CONDITIONS = ["run", "files", "landedOn", "pr"] as const;
 const relativeFolder = (path: string) =>
 	!/^([/\\]|[A-Za-z]:)/.test(path) && !path.split(/[/\\]/).includes("..");
 
-/** The conditions a writer may send; the app adds `locked` and `base`. */
+const Commit = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+/** Why an orchestrator lets a changed protected file stand. */
+export const CorrectionReasonSchema = visible(500);
+
+/** Protected files (files.unchanged) that were accepted as they are at `commit`. */
+const CorrectionSchema = z.strictObject({
+	commit: Commit,
+	files: z.array(z.string()),
+	reason: CorrectionReasonSchema,
+});
+
+/** The conditions a writer may send; the app adds the keys of NodeCheckSchema. */
 export const NewNodeCheckSchema = z
 	.strictObject({
 		// argv, run without a shell.
@@ -75,10 +87,9 @@ export const NodeCheckSchema = NewNodeCheckSchema.safeExtend({
 	// Written by the app when the node first leaves its open status. From then on
 	// agents cannot change the check, and `base` is the commit it counts from.
 	locked: z.literal(true).optional(),
-	base: z
-		.string()
-		.regex(/^[0-9a-f]{40,64}$/)
-		.optional(),
+	base: Commit.optional(),
+	// Oldest first; files.unchanged counts from the last one's commit.
+	corrections: z.array(CorrectionSchema).optional(),
 });
 
 export type NewNodeCheck = z.infer<typeof NewNodeCheckSchema>;

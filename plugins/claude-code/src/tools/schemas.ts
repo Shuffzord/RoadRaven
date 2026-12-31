@@ -16,7 +16,10 @@
 // - Cycle detection / cross-$ref / cascade gates live in the handler, not Zod (the
 //   schema only checks the input shape, not the live tree state).
 import { z } from "zod";
-import { NewNodeCheckSchema } from "../../../../packages/core/src/check";
+import {
+	CorrectionReasonSchema,
+	NewNodeCheckSchema,
+} from "../../../../packages/core/src/check";
 import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
@@ -276,6 +279,9 @@ export const CheckNodeInputSchema = z.object({
 		.boolean()
 		.optional()
 		.describe("Also run a check that already failed at this commit"),
+	correction: CorrectionReasonSchema.optional().describe(
+		"For the orchestrator of the plan only, never the agent that did the work: files that files.unchanged protects have changed, you compared the change with what the human asked for, and it is right. Say why the old version was wrong. Covers those files as they are at this commit; the human sees it on the card.",
+	),
 });
 
 // -- Delete tool --------------------------------------------------------------

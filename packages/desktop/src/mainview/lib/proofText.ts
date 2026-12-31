@@ -8,6 +8,9 @@ export interface ProofText {
 	tone: Tone;
 }
 
+/** On a card whose protected tests an orchestrator let stand as changed. */
+export const TESTS_CORRECTED = "Tests corrected by an agent";
+
 const short = (commit = "") => commit.slice(0, 7);
 
 const WHILE_OPEN: Record<CheckStateName, (s: CheckState) => ProofText> = {

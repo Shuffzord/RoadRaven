@@ -134,6 +134,7 @@ function isAllowed(project: string, check: NodeCheck): boolean {
 const describe = (nodeId: string, proof: Proof): Omit<CheckState, "state"> => ({
 	nodeId,
 	reason: proof.reason,
+	changedFiles: proof.changedFiles,
 	commit: proof.commit,
 	at: proof.at,
 	exitCode: proof.exitCode,
@@ -391,9 +392,10 @@ export class CheckEngine {
 		head: string,
 		settled: boolean,
 		results: Results,
-	): Promise<Pick<Proof, "ok" | "reason" | "exitCode" | "output">> {
+	): Promise<Omit<Proof, "check" | "commit" | "at">> {
 		const problem = settled ? null : await factProblem(cwd, target, head);
-		if (problem) return { ok: false, reason: problem };
+		if (typeof problem === "string") return { ok: false, reason: problem };
+		if (problem) return { ok: false, ...problem };
 		if (!target.check.run) return { ok: true };
 		const result = await this.command(cwd, target.check, head, results);
 		const failure = commandProblem(target.check, result);
@@ -500,12 +502,15 @@ function commandProblem(
 		: `the command ended with exit code ${result.exitCode}`;
 }
 
+/** Protected files changed: whether that was right is not for git to say. */
+type Touched = { reason: string; changedFiles: string[] };
+
 /** Why a condition other than the command does not hold; null when all do. */
 async function factProblem(
 	cwd: string,
 	target: CheckTarget,
 	head: string,
-): Promise<string | null> {
+): Promise<string | Touched | null> {
 	const { landedOn, base } = target.check;
 	if (base && base !== head && (await isAncestor(cwd, head, base)))
 		return `this commit is older than ${base.slice(0, 7)}, where work on the node started`;
@@ -520,21 +525,33 @@ async function sinceStartProblem(
 	cwd: string,
 	target: CheckTarget,
 	head: string,
-): Promise<string | null> {
+): Promise<string | Touched | null> {
 	const { files, pr, base } = target.check;
 	if (!files && !pr) return null;
 	if (!base)
 		return "the app has not noted a commit where work on the node started: set it to an active status in a saved roadmap";
 	if (!(await isAncestor(cwd, base, head)))
 		return `this commit does not build on ${base.slice(0, 7)}, where work on the node started`;
-	const problem = files ? await filesProblem(cwd, files, base, head) : null;
+	const problem = await filesProblem(cwd, target.check, base, head);
 	if (problem || !pr) return problem;
 	return pullRequestProblem(cwd, target, base, head);
 }
 
 async function filesProblem(
 	cwd: string,
-	{ changed = [], unchanged = [] }: NonNullable<NodeCheck["files"]>,
+	{ files, corrections }: NodeCheck,
+	base: string,
+	head: string,
+): Promise<string | Touched | null> {
+	const missing = await missingChange(cwd, files?.changed, base, head);
+	if (missing) return missing;
+	const corrected = corrections?.at(-1)?.commit;
+	return forbiddenChange(cwd, files?.unchanged, corrected ?? base, head);
+}
+
+async function missingChange(
+	cwd: string,
+	changed: string[] = [],
 	base: string,
 	head: string,
 ): Promise<string | null> {
@@ -545,6 +562,16 @@ async function filesProblem(
 		if (files.length === 0)
 			return `no file matching ${pattern} changed ${since}`;
 	}
+	return null;
+}
+
+async function forbiddenChange(
+	cwd: string,
+	unchanged: string[] = [],
+	base: string,
+	head: string,
+): Promise<string | Touched | null> {
+	const touched: Touched[] = [];
 	for (const pattern of unchanged) {
 		// A pattern with a typo would protect nothing and always hold.
 		if (!(await hasAll(cwd, pattern)))
@@ -552,7 +579,14 @@ async function filesProblem(
 		const files = await changedFiles(cwd, base, head, pattern);
 		if (!files) return `git could not compare with ${base.slice(0, 7)}`;
 		if (files.length > 0)
-			return `${listed(files)} changed ${since}, but ${pattern} must not`;
+			touched.push({
+				reason: `${listed(files)} changed since ${base.slice(0, 7)}, but ${pattern} must not`,
+				changedFiles: files,
+			});
 	}
-	return null;
+	if (touched.length === 0) return null;
+	return {
+		reason: touched.map((t) => t.reason).join("; "),
+		changedFiles: [...new Set(touched.flatMap((t) => t.changedFiles))],
+	};
 }

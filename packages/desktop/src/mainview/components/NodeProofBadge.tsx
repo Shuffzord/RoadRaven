@@ -1,13 +1,14 @@
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import { TEXT_NODE_TOKEN } from "../../../../../shared/themeContract";
 import { NODE_PROOF_ATTR } from "../lib/domContract";
-import { BARE_DONE, proofText } from "../lib/proofText";
+import { BARE_DONE, proofText, TESTS_CORRECTED } from "../lib/proofText";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 
 /**
  * The card's proof line: where the node's own check stands, or that nothing
- * vouches for a done node. Nothing on any other node.
+ * vouches for a done node. Nothing on any other node. A line below says when
+ * its protected tests were changed.
  */
 export function NodeProofBadge({ nodeId }: { nodeId: string | undefined }) {
 	const state = useProofStore((s) => (nodeId ? s.states[nodeId] : undefined));
@@ -16,6 +17,9 @@ export function NodeProofBadge({ nodeId }: { nodeId: string | undefined }) {
 		return status !== undefined && isDone(s.schema ?? {}, status);
 	});
 	const bare = useProofStore((s) => (nodeId ? s.bareDone[nodeId] : undefined));
+	const corrected = useRoadmapStore((s) =>
+		nodeId ? s.nodeIndex.get(nodeId)?.check?.corrections?.at(-1) : undefined,
+	);
 	const line = state
 		? proofText(state, done)
 		: done && bare
@@ -32,6 +36,11 @@ export function NodeProofBadge({ nodeId }: { nodeId: string | undefined }) {
 			title={state?.reason}
 		>
 			{text}
+			{corrected && (
+				<div className="font-normal" title={corrected.reason}>
+					{TESTS_CORRECTED}
+				</div>
+			)}
 		</div>
 	);
 }

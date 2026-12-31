@@ -420,6 +420,37 @@ describe("files", () => {
 		});
 	});
 
+	it("lets protected files stand as they were when corrected, and no later change", async () => {
+		const base = git("rev-parse", "HEAD");
+		const check: NodeCheck = {
+			...DONE_SAYS_YES,
+			files: { unchanged: ["tests/**", "done.*"] },
+			base,
+		};
+		await allow(check);
+		const corrected = commit({ "tests/a.test.ts": "right", "done.txt": "n" });
+		expect(await run(target(check))).toMatchObject({
+			state: "failed",
+			changedFiles: ["tests/a.test.ts", "done.txt"],
+		});
+		check.corrections = [{ commit: corrected, files: [], reason: "typo" }];
+		// The files may stand, but the command still has to pass.
+		const failed = await run(target(check), true);
+		expect(failed).toMatchObject({ state: "failed", exitCode: 3 });
+		expect(failed.changedFiles).toBeUndefined();
+		check.corrections.push({
+			commit: commit({ "done.txt": "yes" }),
+			files: [],
+			reason: "again",
+		});
+		expect((await run(target(check))).state).toBe("passed");
+		commit({ "tests/a.test.ts": "weaker" });
+		expect(await run(target(check))).toMatchObject({
+			state: "failed",
+			changedFiles: ["tests/a.test.ts"],
+		});
+	});
+
 	it("fails for a protected pattern that matches no file", async () => {
 		const check = {
 			files: { unchanged: ["test/**"] },

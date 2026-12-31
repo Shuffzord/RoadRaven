@@ -114,6 +114,45 @@ it("refuses done until the tab allowed the command and it passed", async () => {
 	]);
 });
 
+it("asks the orchestrator about a changed test, and proves it after the answer", async () => {
+	const { workspace } = sandbox;
+	const commit = (text: string) => {
+		writeFileSync(join(workspace, "done.txt"), text);
+		git("commit", "-qam", text);
+	};
+	const guarded = { ...check, files: { unchanged: ["done.txt"] } };
+	await agent.call("updateNodes", { updates: [{ nodeId, check: guarded }] });
+	await agent.call("updateNodeStatus", { nodeId, status: "building" });
+	const target = { nodeId, check: guarded, done: false };
+	const [question] = await tab.call("askApproval", {
+		...asTab(),
+		targets: [target],
+	});
+	await tab.call("allowChecks", { id: question.id });
+	const ask = (extra = {}) => agent.call("checkNode", { nodeId, ...extra });
+
+	commit("yes, but corrected");
+	expect(await ask()).toMatchObject({
+		mayBeDone: false,
+		checks: [{ state: "failed", changedFiles: ["done.txt"] }],
+		next: expect.stringContaining("the orchestrator of this plan decides"),
+	});
+	expect(await ask({ correction: "The old text was a typo." })).toMatchObject({
+		mayBeDone: true,
+	});
+	commit("yes, changed once more");
+	expect(await ask()).toMatchObject({
+		mayBeDone: false,
+		checks: [{ changedFiles: ["done.txt"] }],
+	});
+	commit("no");
+	expect(await ask({ correction: "Trust me." })).toMatchObject({
+		mayBeDone: false,
+		checks: [{ state: "failed", exitCode: 1 }],
+	});
+	expect((await done()).error?.code).toBe("proof_required");
+});
+
 it("gives an agent no way to ask for or answer the approval", async () => {
 	for (const method of ["askApproval", "allowChecks", "acceptUnproven"])
 		expect((await agent.request(method, asTab())).error?.code).toBe(

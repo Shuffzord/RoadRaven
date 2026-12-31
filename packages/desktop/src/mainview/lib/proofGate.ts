@@ -101,7 +101,7 @@ export function startsWork(nodeId: string, status: string): boolean {
 
 type WriteCheck = (nodeId: string, check: NodeCheck) => void;
 
-const writeCheck: WriteCheck = (nodeId, check) => {
+export const writeCheck: WriteCheck = (nodeId, check) => {
 	useRoadmapStore.getState().updateNodesBatch([{ nodeId, check }]);
 };
 

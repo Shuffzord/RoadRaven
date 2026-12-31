@@ -26,7 +26,10 @@
 // depend on plugin internals).
 
 import { z } from "zod";
-import { NewNodeCheckSchema } from "../../../../packages/core/src/check";
+import {
+	CorrectionReasonSchema,
+	NewNodeCheckSchema,
+} from "../../../../packages/core/src/check";
 import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
@@ -192,6 +195,7 @@ const MoveNodeInputSchema = z.object({
 const CheckNodeInputSchema = z.object({
 	nodeId: IdString,
 	again: z.boolean().optional(),
+	correction: CorrectionReasonSchema.optional(),
 });
 
 // -- Delete tool -------------------------------------------------------------

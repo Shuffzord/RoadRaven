@@ -18,6 +18,7 @@ const ProofSchema = z.object({
 	commit: z.string(),
 	at: z.string(),
 	reason: z.string().optional(),
+	changedFiles: z.array(z.string()).optional(),
 	exitCode: z.number().optional(),
 	output: z.string().optional(),
 	tries: z.number().optional(),

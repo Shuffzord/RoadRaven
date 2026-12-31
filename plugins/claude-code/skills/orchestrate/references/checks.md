@@ -37,10 +37,7 @@ check: {
 **Set all checks while you plan,** then tell the human once: "RoadRaven asks
 you to allow N commands (bottom right, *checks need your OK*)". Nothing runs
 before that. If checks cannot run at all, tell the human; do not leave them out.
-
-Once a phase has started you cannot change its check. If a test of yours was
-wrong, correct it in its own commit and tell the human what changed. The check
-stays red even if they agree: they press *Mark done anyway* in the app.
+Once a phase has started you cannot change its check.
 
 ## Run it
 
@@ -50,11 +47,14 @@ and `git worktree`, and set `git.branch` on its node; the check then runs there.
 
 `checkNode({ nodeId })` answers `mayBeDone` and the state of each check:
 
-- **failed:** read the output and send the phase back as a fix round. Never
-  weaken a test to make it pass.
+- **failed:** send the phase back as a fix round. Never weaken a test to pass.
+- **failed, with `changedFiles`:** a protected test changed, and you decide.
+  If it contradicted the human's words or today's behaviour, correct it in its
+  own commit and answer `checkNode({ nodeId, correction: "<why it was wrong>" })`;
+  the card tells the human. Else restore it. In doubt, ask the human.
 - **running:** call it again. **stale:** the project changed since; run again.
-- **needs-approval, unavailable:** tell the human what the reason says, and
-  set the phase waiting only if nothing else can go on.
+- **needs-approval, unavailable:** tell the human the reason; set the phase
+  waiting only if nothing else can go on.
 
 A passing check does not end your review: a requirement no test covers is
 still yours to verify. Where no command can judge, use a `uat` child.

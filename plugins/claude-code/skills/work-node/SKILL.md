@@ -97,7 +97,7 @@ touch, each with a last note and `notesMode: "append"`. If it answers
 - **A task node you created, and a phase node you were given:** `review`
   when the checks pass and the roadmap has it; otherwise no `status` (it
   stays active). The phase's note links the report. Only the orchestrator or
-  the human sets a done status; a `check` on the phase node decides if they can.
+  the human sets a done status or answers a `check` that a test was wrong.
 - **A node you work on for the human, with no orchestrator:** done
   (`completed`) when the checks pass and, where the project uses pull
   requests, the change is merged. With a `check`: commit if you may, call

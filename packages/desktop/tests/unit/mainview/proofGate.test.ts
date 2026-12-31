@@ -8,6 +8,8 @@ import type { CheckRequest, CheckState } from "../../../../../shared/checks";
 const main = vi.hoisted(() => ({
 	/** By node id; a check nobody set here has not run. */
 	states: {} as Record<string, string>,
+	/** The protected files that made a failed check fail. */
+	changedFiles: undefined as string[] | undefined,
 	asked: [] as unknown[],
 	commit: null as string | null,
 	whileAsked: () => undefined as unknown,
@@ -19,6 +21,11 @@ const main = vi.hoisted(() => ({
 			(request as CheckRequest).targets.map(({ nodeId }) => ({
 				nodeId,
 				state: states[nodeId] ?? "not-run",
+				...(states[nodeId] === "failed" &&
+					main.changedFiles && {
+						changedFiles: main.changedFiles,
+						commit: "d".repeat(40),
+					}),
 			})) as CheckState[],
 		);
 	},
@@ -90,6 +97,7 @@ const setDone = (nodeId: string) =>
 
 beforeEach(() => {
 	main.states = {};
+	main.changedFiles = undefined;
 	main.asked = [];
 	main.commit = "c".repeat(40);
 	main.whileAsked = () => undefined;
@@ -452,6 +460,63 @@ describe("checkNode", () => {
 		expect(await call("checkNode", { nodeId: "phase" })).toMatchObject({
 			data: { mayBeDone: true },
 		});
+	});
+
+	const touched = () => {
+		main.states.phase = "failed";
+		main.changedFiles = ["tests/a.test.ts"];
+	};
+	const question = expect.stringContaining("the orchestrator of this plan");
+
+	it("returns a changed protected test to the orchestrator", async () => {
+		touched();
+		expect(await call("checkNode", { nodeId: "task" })).toMatchObject({
+			data: { mayBeDone: false, next: question },
+		});
+	});
+
+	it("so does a refused done", async () => {
+		touched();
+		expect(await setDone("phase")).toMatchObject({
+			code: "proof_required",
+			hint: question,
+		});
+	});
+
+	it("notes the answer, which alone makes nothing done", async () => {
+		touched();
+		const revision = store().agentRevision;
+		const correction = "It read 5 as 6.";
+		expect(
+			await call("checkNode", { nodeId: "phase", correction }),
+		).toMatchObject({ ok: true, data: { mayBeDone: false } });
+		expect(node("phase")?.check).toEqual({
+			...check,
+			corrections: [
+				{
+					commit: "d".repeat(40),
+					files: ["tests/a.test.ts"],
+					reason: correction,
+				},
+			],
+		});
+		expect(store().agentRevision).toBeGreaterThan(revision);
+		expect(statusOf("phase")).toBe("in-progress");
+	});
+
+	it("notes no correction for a check that failed for another reason", async () => {
+		for (const [nodeId, state] of [
+			["phase", "failed"],
+			["phase", "passed"],
+			["phase", "needs-approval"],
+			["task", "failed"],
+		]) {
+			main.states.phase = state;
+			expect(
+				await call("checkNode", { nodeId, correction: "Trust me." }),
+			).toMatchObject({ code: "invalid_input" });
+		}
+		expect(node("phase")?.check).toEqual(check);
 	});
 
 	it("says so when nothing guards the node, or there is no node", async () => {

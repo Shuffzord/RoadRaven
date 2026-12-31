@@ -39,6 +39,7 @@ import {
 	noteLateStarts,
 	noteStart,
 	unprovenOf,
+	writeCheck,
 	writeCheckInPlace,
 } from "../lib/proofGate";
 import { useEventLogStore } from "../store/eventLogStore";
@@ -53,6 +54,9 @@ type Item = WriteItem & { git?: GitLinkPatch | null };
 
 /** Under the MCP server's 30 s request limit. */
 const WAIT_MS = 20_000;
+
+/** Files kept with a correction, for the side panel; the commit has them all. */
+const MOST_FILES = 20;
 
 const LOCKED_HINT =
 	"Work on this node has started, so only the human can change or remove its check, in RoadRaven's side panel. Tell them what is wrong with it.";
@@ -85,6 +89,13 @@ function reported(state: CheckState) {
 	};
 }
 
+/** Protected files changed: the question goes back to who planned the work. */
+function orchestratorsCall({ nodeId, commit }: CheckState): string {
+	const check = nodeOf(nodeId)?.check;
+	const from = check?.corrections?.at(-1)?.commit ?? check?.base;
+	return `Protected files changed (changedFiles), and the orchestrator of this plan decides whether that was right. If you only do the work, stop and report this to it. If you are the orchestrator, read \`git diff ${from} ${commit}\` for those files against what the human asked for. A correction that is right: checkNode({ nodeId: "${nodeId}", correction: "<why the old version was wrong>" }). One that is not: put the files back, commit, and send the work back.`;
+}
+
 /** `nodeId`: the node that is to be done. */
 function nextStep(nodeId: string, states: CheckState[]): string {
 	const finished = states.find(
@@ -101,6 +112,8 @@ function nextStep(nodeId: string, states: CheckState[]): string {
 		return "Still running: call checkNode again to wait for the result.";
 	if (names.has("unavailable"))
 		return "The check cannot be run here; the reason says why.";
+	const touched = states.find((s) => s.changedFiles);
+	if (touched) return orchestratorsCall(touched);
 	if (names.has("failed"))
 		return "The work is not done. Fix it, commit, and call checkNode again. For a check that failed for a reason outside the work, pass again: true.";
 	return "Commit the work, call checkNode, and set the status when it has passed.";
@@ -152,17 +165,22 @@ const IN_A_VIEW: Refusal = {
 	hint: "Read the roadmap with getRoadmap; its nodes name their plan file.",
 };
 
-/** A refused move is a caught claim: keep it in the event log. */
-function logRefusal(tool: string, refused: Refusal, nodeId: string): Refusal {
+function logOnNode(nodeId: string, meta: Record<string, unknown>): void {
 	useEventLogStore.getState().appendEvents([
 		{
 			nodeId,
 			status: nodeOf(nodeId)?.status ?? "unknown",
 			source: "claude-code",
 			timestamp: new Date().toISOString(),
-			meta: { tool, code: refused.code, label: `Refused: ${refused.error}` },
+			meta,
 		},
 	]);
+}
+
+/** A refused move is a caught claim: keep it in the event log. */
+function logRefusal(tool: string, refused: Refusal, nodeId: string): Refusal {
+	const { code, error } = refused;
+	logOnNode(nodeId, { tool, code, label: `Refused: ${error}` });
 	return refused;
 }
 
@@ -455,6 +473,46 @@ async function noteStarts(tool: string, items: Item[], data: unknown) {
 	for (const id of new Set(ids)) if (id) await noteStart(id, writeCheckInPlace);
 }
 
+/**
+ * The orchestrator's answer to orchestratorsCall. It lets the protected files
+ * stand as they are at the commit that was checked, so that a later change to
+ * them asks again; every other condition still has to hold.
+ */
+function noteCorrection(
+	nodeId: string,
+	reason: string,
+): Promise<Refusal | undefined> {
+	return inTurn(async () => {
+		if (inPlanView()) return IN_A_VIEW;
+		const current = await judgeCurrent(() => checkStates([nodeId]));
+		if (!current) return RETRY;
+		const [{ state, changedFiles, commit }] = current.verdict;
+		const check = nodeOf(nodeId)?.check;
+		if (!check || !changedFiles || !commit)
+			return {
+				ok: false,
+				error: `There is nothing to correct on "${titleOf(nodeId)}": its own check is ${state}, and not because a protected file changed.`,
+				code: "invalid_input",
+				hint: "Nothing was noted. Call checkNode without correction and follow its answer.",
+				data: { nodeId },
+			};
+		const correction = {
+			commit,
+			files: changedFiles.slice(0, MOST_FILES),
+			reason,
+		};
+		writeCheck(nodeId, {
+			...check,
+			corrections: [...(check.corrections ?? []), correction],
+		});
+		logOnNode(nodeId, {
+			tool: "checkNode",
+			label: `Tests corrected: ${reason}`,
+		});
+		return undefined;
+	});
+}
+
 /** The checkNode tool: run what guards the node and say where it stands. */
 export async function checkNodeTool(
 	args: Record<string, unknown>,
@@ -480,6 +538,11 @@ export async function checkNodeTool(
 			},
 		};
 	await runChecks(checkIds, WAIT_MS, args.again === true);
+	if (args.correction !== undefined) {
+		const refused = await noteCorrection(nodeId, String(args.correction));
+		if (refused) return refused;
+		await runChecks([nodeId], WAIT_MS, true);
+	}
 	const states = await checkStates(checkIds, [], guardAbove(nodeId));
 	void refreshProof();
 	const unproven = states.filter(

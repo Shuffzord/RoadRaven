@@ -5,7 +5,11 @@ import {
 	categoryOf,
 	isDone,
 } from "../../../../../packages/core/src/statusCategory";
-import { type CheckState, commandText } from "../../../../../shared/checks";
+import {
+	type CheckState,
+	commandText,
+	shownArg,
+} from "../../../../../shared/checks";
 import { isGeneratedView } from "../../planView";
 import { type CheckForm, checkToForm, formToCheck } from "../lib/checkForm";
 import {
@@ -23,7 +27,7 @@ import {
 	CHECK_SAVE_LABEL,
 	CHECK_SECTION_LABEL,
 } from "../lib/domContract";
-import { proofText } from "../lib/proofText";
+import { proofText, TESTS_CORRECTED } from "../lib/proofText";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { MenuSelect } from "./MenuSelect";
@@ -118,6 +122,19 @@ function CheckView({ node, check }: { node: RoadmapNode; check: NodeCheck }) {
 					</code>
 				</div>
 			))}
+			{check.corrections?.map(({ commit, files, reason }) => (
+				<div key={commit}>
+					<span className={LABEL_CLASS}>
+						{`${TESTS_CORRECTED} at ${commit.slice(0, 7)}`}
+					</span>
+					<span className="[overflow-wrap:anywhere] text-rv-text-primary">
+						{reason}
+					</span>
+					<code className="block [overflow-wrap:anywhere]">
+						{files.map(shownArg).join(", ")}
+					</code>
+				</div>
+			))}
 			{state && <CheckResult node={node} state={state} />}
 		</div>
 	);
@@ -196,7 +213,11 @@ async function writeCheck(nodeId: string, check: NodeCheck | null) {
 	const next =
 		check && !open
 			? await startedCheck(
-					{ ...check, base: node.check?.base },
+					{
+						...check,
+						base: node.check?.base,
+						corrections: node.check?.corrections,
+					},
 					node.git?.branch,
 				)
 			: check;

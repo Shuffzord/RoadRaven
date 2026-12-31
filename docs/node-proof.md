@@ -58,10 +58,24 @@ An agent's move is refused with `proof_required`, and the reason. You can
 always overrule: the app asks, and the card then says **Accepted by you**, not
 that it passed.
 
-`files.unchanged` counts from the commit at which work started. An acceptance
-test that was wrong from the start and is corrected later keeps its check red,
-and the agent cannot change that. If you agree with the correction, set the node
-done yourself and choose **Mark done anyway**.
+### When a protected test was wrong
+
+A file that `files.unchanged` protects can turn out to be wrong after work has
+started. Correcting it makes the check fail, and git cannot say whether the
+change was a correction or an excuse. So `checkNode` names the files
+(`changedFiles`) and returns the question to the orchestrator, the agent that
+planned the work. The agent that did the work is told to stop and report.
+
+The orchestrator compares the change with what you asked for. If it is right, it
+answers `checkNode({ nodeId, correction: "<why the old version was wrong>" })`.
+The app then notes the commit, the files and the reason in `check.corrections`,
+and `files.unchanged` counts from that commit. The answer covers nothing else:
+
+- every other condition still has to hold, so the corrected tests must pass;
+- a later change to a protected file asks again.
+
+The card says **Tests corrected by an agent**, and the side panel shows each
+correction. If you disagree, have the old test restored and the node reopened.
 
 ## Which folder, which commit
 
@@ -128,6 +142,10 @@ download). So a command in a node is untrusted input.
   without the failing test, a hand-made `origin/main`, ignored file modes, a file
   swapped while the command runs and put back. Run what matters in CI too, and
   ask for it with `pr: "checks-passed"`.
+- **An orchestrator that excuses its own test.** It wrote the tests, and it
+  decides when one was wrong. It can be mistaken, and RoadRaven cannot tell it
+  from its sub-agents, which use the same connection: that only it answers is an
+  instruction, not a lock. The card and the event log show every correction.
 - **A new task with a check of its own.** It counts instead of its phase's, so
   an agent can plan a task with a weak one. The card shows it, and the phase
   still needs its own check.

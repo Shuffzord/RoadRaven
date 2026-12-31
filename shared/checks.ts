@@ -40,6 +40,8 @@ export interface CheckState {
 	output?: string;
 	/** Picking the project folder would help: the roadmap is not in one. */
 	needsFolder?: boolean;
+	/** It failed because these protected files (files.unchanged) changed. */
+	changedFiles?: string[];
 	/** How many runs it took at this commit, when more than one. */
 	tries?: number;
 }

@@ -140,6 +140,29 @@ describe("NodeProofBadge", () => {
 		expect(line?.getAttribute("title")).toBe("exit code 1");
 	});
 
+	it("says that protected tests were corrected, also on proven work", () => {
+		const corrections = [
+			{
+				commit: "c".repeat(40),
+				files: ["a.test.ts"],
+				reason: "It read 5 as 6.",
+			},
+		];
+		const check = { ...RUN, corrections };
+		seed({ check, status: "completed" });
+		show("passed", { commit: "d".repeat(40) });
+		expect(badge()?.textContent).toBe(
+			"✓ Proven at dddddddTests corrected by an agent",
+		);
+		cleanup();
+		const { container } = render(
+			<CheckSection node={node()} isEditing={false} />,
+		);
+		expect(container.textContent).toContain("at ccccccc");
+		expect(container.textContent).toContain("It read 5 as 6.");
+		expect(container.textContent).toContain("a.test.ts");
+	});
+
 	it("warns on a done node", () => {
 		seed({ check: RUN, status: "completed" });
 		show("not-run");

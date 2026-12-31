@@ -56,8 +56,16 @@ describe("input schemas", () => {
 		expect(update(check).success).toBe(false);
 	});
 
-	it("checkNode takes a node and again", () => {
-		const input = { nodeId: "a", again: true };
+	it("refuse a correction written into the check itself", () => {
+		const corrections = [{ commit: "c".repeat(40), files: [], reason: "x" }];
+		expect(update({ ...RUN, corrections }).success).toBe(false);
+	});
+
+	it("checkNode takes a node, again and a correction", () => {
+		const input = { nodeId: "a", again: true, correction: "It read 5 as 6." };
+		expect(
+			CheckNodeInputSchema.safeParse({ nodeId: "a", correction: "" }).success,
+		).toBe(false);
 		expect(CheckNodeInputSchema.parse(input)).toEqual(input);
 		expect(CheckNodeInputSchema.safeParse({ again: true }).success).toBe(false);
 	});

@@ -24,6 +24,7 @@ const TITLE_LINE_HEIGHT = 17;
 const TITLE_LINE_CHARS = 25;
 const PROGRESS_LINE_HEIGHT = 18;
 const PROOF_LINE_HEIGHT = 19;
+const CORRECTED_LINE_HEIGHT = 15;
 const PULL_REQUEST_LINE_HEIGHT = 27;
 const BRANCH_LINE_HEIGHT = 20;
 
@@ -63,10 +64,12 @@ function gitLineHeight(node: RoadmapNode): number {
 }
 
 /**
- * A node with a check has a proof line. In a roadmap that uses checks a leaf
+ * A node with a check has a proof line, and one more when its tests were
+ * corrected. In a roadmap that uses checks a leaf
  * without one can get "Done, not checked".
  */
 function proofLineHeight(node: RoadmapNode, usesChecks: boolean): number {
+	if (node.check?.corrections) return PROOF_LINE_HEIGHT + CORRECTED_LINE_HEIGHT;
 	const canShow = node.check || (usesChecks && !node.children?.length);
 	return canShow ? PROOF_LINE_HEIGHT : 0;
 }

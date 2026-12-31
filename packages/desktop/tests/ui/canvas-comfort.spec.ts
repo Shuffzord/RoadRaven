@@ -379,7 +379,12 @@ const TALL_CARDS_SCHEMA = {
 						"CI additions: Landing build and tests, secret scan on pull requests, dependency audit, all behind the one gate job",
 					status: "not-started",
 					git: { repo: "acme/portal", pr: 219 },
-					check: { run: ["bun", "run", "test"] },
+					check: {
+						run: ["bun", "run", "test"],
+						corrections: [
+							{ commit: "c".repeat(40), files: ["a.test.ts"], reason: "typo" },
+						],
+					},
 				},
 				{
 					id: "tall-3",

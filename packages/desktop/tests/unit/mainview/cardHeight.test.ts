@@ -54,6 +54,14 @@ describe("tallestCardHeight", () => {
 		);
 	});
 
+	it("adds a line when a node's protected tests were corrected", () => {
+		const check = { run: ["true"] };
+		const corrections = [{ commit: "c".repeat(40), files: [], reason: "typo" }];
+		expect(
+			tallestCardHeight([node({ check: { ...check, corrections } })]),
+		).toBe(tallestCardHeight([node({ check })]) + 15);
+	});
+
 	it("reads a link held in legacy metadata, as the card does", () => {
 		expect(tallestCardHeight([node({ metadata: { pr: 7 } })])).toBe(
 			tallestCardHeight([node({ git: { pr: 7 } })]),
