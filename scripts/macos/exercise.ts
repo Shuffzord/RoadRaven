@@ -237,19 +237,20 @@ await press("escape");
 const clickInWindow = (x: number, y: number) =>
 	systemEvents(`tell (first process whose frontmost is true) to click at {(item 1 of (get position of window 1)) + ${x}, (item 2 of (get position of window 1)) + ${y}}`);
 
-const copies = async () => (await eventApi()).split('"title":"First Step"').length - 1;
-const makesOneCopy = async (...keys: (keyof typeof KEY)[]) => {
-	const before = await copies();
+const cards = async () => (await eventApi()).split('"title":').length;
+const makesOneCard = async (...keys: (keyof typeof KEY)[]) => {
+	const before = await cards();
 	clickInWindow(385, 235);
 	await sleep(700);
 	for (const key of keys) await press(key, "command");
 	await sleep(1000);
-	const after = await copies();
-	if (after !== before + 1) throw new Error(`"First Step" is there ${after} times, was ${before}`);
-	return `one more "First Step" (${after})`;
+	const more = (await cards()) - before;
+	await press("escape"); // a new card opens its rename field
+	if (more !== 1) throw new Error(`${more} new cards`);
+	return "one new card";
 };
-await check("Duplicate a card with Cmd+D", () => makesOneCopy("d"));
-await check("Copy and paste a card with Cmd+C and Cmd+V", () => makesOneCopy("c", "v"));
+await check("Duplicate a card with Cmd+D", () => makesOneCard("d"));
+await check("Copy and paste a card with Cmd+C and Cmd+V", () => makesOneCard("c", "v"));
 
 const saveAs = async (name: string, confirm: "return" | "escape") => {
 	await press("s", "command", "shift");

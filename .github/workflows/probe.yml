@@ -1,0 +1,46 @@
+name: Probe (temporary)
+on:
+  push:
+    branches: [feat/macos-and-release]
+    paths: [.github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - run: |
+          cat > a.txt <<'S'
+          activate
+          return POSIX path of (choose file name with prompt "x" default name "probe.json")
+          S
+          jxa() { cat <<S
+          ObjC.import("AppKit");
+          const app = $.NSApplication.sharedApplication;
+          app.setActivationPolicy($1);
+          const p = $.NSSavePanel.savePanel;
+          p.nameFieldStringValue = "probe.json";
+          p.directoryURL = $.NSURL.fileURLWithPath("/Users/runner");
+          $2
+          p.runModal == 1 ? p.URL.path.js : "";
+          S
+          }
+          jxa 0 'app.activateIgnoringOtherApps(true);' > b.js
+          jxa 1 'app.activateIgnoringOtherApps(true);' > c.js
+          jxa 1 'app.finishLaunching; app.activateIgnoringOtherApps(true); p.makeKeyAndOrderFront($()); $.NSRunningApplication.currentApplication.activateWithOptions(3);' > d.js
+          jxa 1 'p.level = 8; app.activateIgnoringOtherApps(true); p.orderFrontRegardless;' > e.js
+          se() { osascript -e "tell application \"System Events\" to $1"; }
+          for v in a b c d e; do
+            open -a TextEdit; sleep 2
+            if [ $v = a ]; then osascript a.txt > out.$v 2>&1 & else osascript -l JavaScript $v.js > out.$v 2>&1 & fi
+            pid=$!; sleep 3
+            front=$(se 'get name of first process whose frontmost is true' || true)
+            se 'keystroke "typed"' || true; sleep 1; se 'key code 36' || true; sleep 2
+            echo "RESULT $v: front=$front out=$(cat out.$v)"
+            kill $pid 2>/dev/null || true; sleep 1
+          done
