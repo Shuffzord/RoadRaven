@@ -52,6 +52,11 @@ export interface CheckRequest {
 	/** The open roadmap; null while untitled. */
 	filePath: string | null;
 	targets: CheckTarget[];
+	/**
+	 * Only to show on the cards. Otherwise the answer is about being done now, so
+	 * a pass counts for nothing while the working tree is not as committed.
+	 */
+	forCard?: boolean;
 }
 
 /** Written by the main process, which keeps what a yes would allow. */

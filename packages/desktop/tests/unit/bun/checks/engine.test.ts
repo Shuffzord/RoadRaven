@@ -395,6 +395,61 @@ describe("proof", () => {
 	});
 });
 
+describe("a pass and a tree that was edited since", () => {
+	beforeEach(async () => {
+		await allow(DONE_SAYS_YES);
+		commit({ "done.txt": "yes" });
+		expect((await run(target(DONE_SAYS_YES))).state).toBe("passed");
+	});
+
+	it.each([
+		["a tracked file edited", () => put("done.txt", "no")],
+		["a tracked file deleted", () => rmSync(join(repo, "done.txt"))],
+		["a file added", () => put("new.txt", "")],
+		[
+			"an edit staged",
+			() => {
+				put("done.txt", "no");
+				git("add", "-A");
+			},
+		],
+	])("is no proof with %s, for a node to finish or a finished one", async (_, edit) => {
+		edit();
+		for (const done of [false, true]) {
+			const t = target(DONE_SAYS_YES, { done });
+			const expected = {
+				state: "stale",
+				reason: expect.stringContaining("uncommitted changes"),
+			};
+			expect(await state(t)).toMatchObject(expected);
+			expect(await run(t)).toMatchObject(expected);
+		}
+		expect(runs()).toBe(1);
+	});
+
+	it("is none when git cannot read the tree", async () => {
+		writeFileSync(join(repo, ".git", "index"), "broken");
+		expect((await state(target(DONE_SAYS_YES))).state).toBe("unavailable");
+	});
+
+	it("counts again once the tree is as committed, the roadmap itself aside", async () => {
+		put("done.txt", "no");
+		git("checkout", "done.txt");
+		put("plan.roadmap.json", '{"changed":true}');
+		expect((await state(target(DONE_SAYS_YES))).state).toBe("passed");
+	});
+
+	it("still says on the card at which commit it was proven", async () => {
+		put("done.txt", "no");
+		const [card] = await engine.states({
+			filePath: roadmap,
+			targets: [target(DONE_SAYS_YES, { done: true })],
+			forCard: true,
+		});
+		expect(card.state).toBe("passed");
+	});
+});
+
 describe("your word", () => {
 	it("holds while the node stays done, not after it is reopened", async () => {
 		await allow(DONE_SAYS_YES);

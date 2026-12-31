@@ -74,8 +74,9 @@ export async function checkStates(
 	nodeIds: string[],
 	changes: NodeChange[] = [],
 	reopened?: ReadonlySet<string>,
+	forCard = false,
 ): Promise<CheckState[]> {
-	const request = requestFor(nodeIds, changes, reopened);
+	const request = { ...requestFor(nodeIds, changes, reopened), forCard };
 	const states = (await ask("getCheckStates", request)) ?? [];
 	const known = new Set(states.map((s) => s.nodeId));
 	// Every id gets an answer: one that is left out would count as proven.
@@ -184,7 +185,8 @@ export async function refreshProof(): Promise<CheckState[]> {
 	const nodeIds = checkedNodeIds();
 	const known = Object.keys(useProofStore.getState().states).length;
 	if (nodeIds.length === 0 && known === 0) return [];
-	const states = nodeIds.length > 0 ? await checkStates(nodeIds) : [];
+	const states =
+		nodeIds.length > 0 ? await checkStates(nodeIds, [], undefined, true) : [];
 	useProofStore.setState({
 		states: Object.fromEntries(states.map((s) => [s.nodeId, s])),
 		// Without any check in the roadmap, done is what it always was.

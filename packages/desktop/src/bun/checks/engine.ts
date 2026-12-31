@@ -213,6 +213,22 @@ function triesAt(head: string, known: Proof | undefined): number | undefined {
 	return (known.tries ?? 1) + 1;
 }
 
+const uncommitted = (cwd: string, dirty: string[]) =>
+	`uncommitted changes in ${cwd}: ${listed(dirty)}. A proof belongs to a commit: commit them, or give the work its own branch and worktree and set the node's git.branch`;
+
+/** Why a pass at this commit is no proof of the files as they are now. */
+async function treeDoubt(
+	cwd: string,
+	{ ignored }: Place,
+): Promise<Pick<CheckState, "state" | "reason"> | undefined> {
+	const now = await snapshot(cwd, ignored);
+	if (!now)
+		return { state: "unavailable", reason: "git could not read the project" };
+	return now.dirty.length > 0
+		? { state: "stale", reason: uncommitted(cwd, now.dirty) }
+		: undefined;
+}
+
 /** Why a result belongs to no commit: something moved while the check ran. */
 function whatMoved(before: Snapshot, after: Snapshot | null): string | null {
 	if (!after) return "git could not read the project";
@@ -240,9 +256,24 @@ export class CheckEngine {
 		allowChecksToRun();
 	}
 
-	async states({ filePath, targets }: CheckRequest): Promise<CheckState[]> {
+	async states(request: CheckRequest): Promise<CheckState[]> {
+		const { filePath, targets, forCard } = request;
 		const place = await locate(filePath, this.ownFiles);
-		return Promise.all(targets.map((target) => this.state(place, target)));
+		const states = await Promise.all(
+			targets.map((target) => this.state(place, target)),
+		);
+		if (forCard || typeof place === "string") return states;
+		const doubts = new Map<string, ReturnType<typeof treeDoubt>>();
+		return Promise.all(
+			states.map(async (state, i) => {
+				if (state.state !== "passed") return state;
+				const tree = await treeOf(place, targets[i]);
+				if (typeof tree === "string") return state;
+				const doubt = doubts.get(tree.path) ?? treeDoubt(tree.path, place);
+				doubts.set(tree.path, doubt);
+				return { ...state, ...(await doubt) };
+			}),
+		);
 	}
 
 	private async state(
@@ -376,8 +407,7 @@ export class CheckEngine {
 		if (!isAllowed(repo.id, target.check)) return "the command is not allowed";
 		const before = await snapshot(cwd, ignored);
 		if (!before) return "git could not read the project";
-		if (before.dirty.length > 0)
-			return `uncommitted changes in ${cwd}: ${listed(before.dirty)}. A proof belongs to a commit: commit them, or give the work its own branch and worktree and set the node's git.branch`;
+		if (before.dirty.length > 0) return uncommitted(cwd, before.dirty);
 		const known = proofFor(place, target);
 		const settled = await settledAt(cwd, target, known, before.head);
 		const outcome = await this.outcome(
