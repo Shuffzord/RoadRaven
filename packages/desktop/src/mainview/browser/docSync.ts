@@ -37,6 +37,7 @@ import type {
 	SyncStamp,
 } from "../../../../../shared/browserProtocol";
 import { basename } from "../lib/filePath";
+import { useToastStore } from "../store/toastStore";
 import {
 	type Base,
 	baseOf,
@@ -108,6 +109,7 @@ export function createDocSync(
 		gated: () => gate.gated(),
 		asking: () => question.held() !== null,
 		onHello: (snapshot) => receive(snapshot, true),
+		onRefused: tellRefused,
 		onSettled: drain,
 	});
 	const gate = createDocumentGate({
@@ -118,6 +120,17 @@ export function createDocSync(
 		setBase,
 		onReleased: drain,
 	});
+
+	/** The host answered an edit with an error. The edit stays in the tab's
+	 *  store; the user learns once why it is not saved (editOutbox.ts does
+	 *  not send the same document again). */
+	function tellRefused(reason: string): void {
+		useToastStore.getState().pushToast({
+			type: "file_error",
+			source: "sync",
+			detail: `RoadRaven did not take this tab's last edit, so it is not saved yet: ${reason}. The edit stays in this tab; change the roadmap and it is sent again.`,
+		});
+	}
 
 	function setBase(next: Base): void {
 		base = next;
