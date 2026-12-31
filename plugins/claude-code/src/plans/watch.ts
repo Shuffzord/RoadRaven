@@ -44,13 +44,28 @@ function previousRoadmap(out: string): PlanRoadmap | null {
 	}
 }
 
-/** What the tree shows, whatever order or extra fields a saver writes. */
+/**
+ * Everything the readers produce, in one fixed order. What the app adds when it
+ * saves (revision, timestamps, its own key order) is left out.
+ */
 function fingerprint(roadmap: PlanRoadmap | null): string {
-	const walk = (nodes: PlanRoadmap["nodes"]): string =>
-		nodes
-			.map((n) => `${n.id}\t${n.status}\t${n.title}[${walk(n.children ?? [])}]`)
-			.join("\n");
-	return walk(roadmap?.nodes ?? []);
+	const node = (n: PlanRoadmap["nodes"][number]): unknown[] => [
+		n.id,
+		n.title,
+		n.status,
+		n.type,
+		n.notes,
+		n.metadata?.key,
+		n.metadata?.stableKey,
+		n.metadata?.source,
+		n.metadata?.planView,
+		(n.children ?? []).map(node),
+	];
+	return JSON.stringify([
+		roadmap?.title,
+		roadmap?.statusConfig?.map((s) => [s.id, s.label, s.category]),
+		roadmap?.nodes.map(node),
+	]);
 }
 
 /**
