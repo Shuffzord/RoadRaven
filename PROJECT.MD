@@ -65,12 +65,14 @@ Focused checks for unreadable plan files, identity and live following, and the
 desktop watcher (run from the repository root):
 
 ```bash
-bun test ./plugins/claude-code/tests/plans/unreadable.test.ts ./plugins/claude-code/tests/plans/shared.test.ts ./plugins/claude-code/tests/plans/follow.test.ts
-bun test ./packages/desktop/tests/unit/fileWatcher.test.ts
+bun run --cwd plugins/claude-code test tests/plans/unreadable.test.ts tests/plans/shared.test.ts tests/plans/follow.test.ts
+bun run test:file tests/unit/fileWatcher.test.ts
 ```
 
-The focused Bun checks supplement `test:mcp`; the full MCP suite uses Vitest
-and builds fresh browser-mode artifacts for its process tests.
+The focused checks supplement `test:mcp`; the full MCP suite builds fresh
+browser-mode artifacts for its process tests. They go through `bun run`, like
+every test here: `bun test` runs Bun's own runner, which lacks the Vitest
+functions these files use.
 
 ## Orchestrated phases
 
