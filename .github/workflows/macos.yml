@@ -43,6 +43,8 @@ jobs:
         # delta patch and lets the update test serve its own release.
         env:
           ROADRAVEN_UPDATE_BASE_URL: http://127.0.0.1:8765
+          # Ad-hoc signing; see SIGNING in packages/desktop/electrobun.config.ts.
+          ELECTROBUN_DEVELOPER_ID: '-'
         run: bunx electrobun build --env=stable
         working-directory: packages/desktop
       - name: Show what was built
@@ -88,6 +90,16 @@ jobs:
           name: macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/release
       - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/release" "$RUNNER_TEMP/exercise"
+      # TEMPORARY, remove before merge: the session that builds this branch can
+      # read job logs but not download artifacts.
+      - name: Print the screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/exercise"
+          for f in *.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" >/dev/null
+            echo "SHOT-BEGIN $f"; base64 -b 3000 -i "$f.jpg"; echo "SHOT-END"; rm "$f.jpg"
+          done
       - name: Look at the installed app
         if: ${{ !cancelled() }}
         run: |

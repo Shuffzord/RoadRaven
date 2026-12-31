@@ -289,10 +289,14 @@ describe("EventToast version_mismatch remedy (v0.8)", () => {
 		).toBeInTheDocument();
 	});
 
-	it("update-app on Linux shows the shell installer one-liner", () => {
-		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
-			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
-		);
+	it.each([
+		["Linux", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"],
+		[
+			"macOS",
+			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+		],
+	])("update-app on %s shows the shell installer one-liner", (_os, ua) => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
 		renderMismatch("0.9.1|0.8.0|update-app");
 		expect(
 			screen.getByText(
@@ -303,7 +307,7 @@ describe("EventToast version_mismatch remedy (v0.8)", () => {
 
 	it("update-app without an installer for the platform shows text only", () => {
 		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
-			"Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15",
+			"Mozilla/5.0 (X11; FreeBSD amd64) AppleWebKit/537.36",
 		);
 		renderMismatch("0.9.1|0.8.0|update-app");
 		expect(screen.getByText("Update RoadRaven to 0.9.1.")).toBeInTheDocument();

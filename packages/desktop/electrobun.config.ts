@@ -42,7 +42,21 @@ export default {
 			"assets/mcp/index.js": "mcp/index.js",
 		},
 		watchIgnore: ["dist/**"],
-		mac: { bundleCEF },
+		mac: {
+			bundleCEF,
+			icons: "assets/icon.iconset",
+			// The .dmg holds the app itself, not a wrapper that unpacks on first
+			// start and replaces itself: that breaks the signature and fails when
+			// macOS runs a browser download from a read-only copy.
+			bundleMode: "expanded",
+			// SIGNING. The macOS jobs set ELECTROBUN_DEVELOPER_ID to "-", which is
+			// ad-hoc signing: no Apple account, and Apple Silicon can start the app.
+			// To sign for real, set it to the "Developer ID Application" identity
+			// and add the ELECTROBUN_APPLEAPIKEY, _APPLEAPIISSUER and
+			// _APPLEAPIKEYPATH secrets, which also turns on notarization.
+			codesign: !!process.env.ELECTROBUN_DEVELOPER_ID,
+			notarize: !!process.env.ELECTROBUN_APPLEAPIKEY,
+		},
 		linux: { bundleCEF, icon: "assets/icon.png" },
 		win: { bundleCEF: bundleCEFWin, icon: "assets/icon.ico" },
 	},

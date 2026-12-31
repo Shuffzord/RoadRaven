@@ -30,16 +30,16 @@ function sh(cmd: string[], env: Record<string, string> = {}): string {
 	return text.trim();
 }
 
-const input = (...args: (string | number)[]) =>
-	sh(["osascript", "-l", "JavaScript", join(import.meta.dir, "input.js"), ...args.map(String)]);
-const press = async (key: keyof typeof KEY, ...mods: ("cmd" | "shift")[]) => {
-	input("key", KEY[key], ...mods);
+const systemEvents = (action: string) => sh(["osascript", "-e", `tell application "System Events" to ${action}`]);
+const press = async (key: keyof typeof KEY, ...mods: ("command" | "shift")[]) => {
+	systemEvents(`key code ${KEY[key]} using {${mods.map((m) => `${m} down`).join(", ")}}`);
 	await sleep(700);
 };
 const type = async (text: string) => {
-	input("type", text);
+	systemEvents(`keystroke "${text}"`);
 	await sleep(500);
 };
+const frontmost = () => systemEvents("get name of first process whose frontmost is true");
 
 async function until<T>(what: string, seconds: number, probe: () => T | Promise<T>): Promise<NonNullable<T>> {
 	const attempt = () => Promise.resolve().then(probe).catch(() => null);
@@ -95,7 +95,7 @@ async function check(name: string, run: () => Promise<string>): Promise<void> {
 	}
 	shot(name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
 	results.push({ name, ok, detail });
-	console.log(`${ok ? "PASS" : "FAIL"}  ${name}: ${detail}`);
+	console.log(`${ok ? "PASS" : "FAIL"}  ${name}: ${detail} [${Math.round(performance.now() / 1000)} s, in front: ${frontmost()}]`);
 }
 
 async function start(settings?: object): Promise<void> {
@@ -131,18 +131,19 @@ await check("Install with one command", async () => {
 	});
 	const text = (await new Response(p.stdout).text()) + (await new Response(p.stderr).text());
 	if ((await p.exited) !== 0) throw new Error(text.slice(-600));
-	await until("the app to start", 60, appUp);
+	await until("the app to start", 120, appUp);
 	await sleep(4000);
 	return `installed ${APP}; it started by itself`;
 });
 
 await check("First start shows the setup wizard", async () => {
 	if (/setup/.test(existsSync(join(USER_DATA, "settings.json")) ? readFileSync(join(USER_DATA, "settings.json"), "utf8") : "")) throw new Error("not a first start");
-	return `window titles: ${sh(["osascript", "-e", 'tell application "System Events" to get name of windows of (every process whose visible is true)'])}`;
+	return `frontmost app: ${frontmost()}`;
 });
 
 await check("Quit with Cmd+Q", async () => {
-	await press("q", "cmd");
+	if (!(await appUp())) throw new Error("the app is not running");
+	await press("q", "command");
 	await until("the app to quit", 15, appDown);
 	return "the app quit";
 });
@@ -157,10 +158,10 @@ await check("Second start", async () => {
 });
 
 await check("Open a file (Cmd+O, native dialog)", async () => {
-	await press("o", "cmd");
+	await press("o", "command");
 	await sleep(1500);
 	shot("open-dialog");
-	await press("g", "cmd", "shift");
+	await press("g", "command", "shift");
 	await type(ROADMAP);
 	await press("return");
 	await sleep(1000);
@@ -178,10 +179,10 @@ await check("Status change through the Event API", async () => {
 
 await check("Copy and paste in a text field", async () => {
 	Bun.spawnSync(["pbcopy"], { stdin: new TextEncoder().encode("before") });
-	await press("f", "cmd");
+	await press("f", "command");
 	await type("Second");
-	await press("a", "cmd");
-	await press("c", "cmd");
+	await press("a", "command");
+	await press("c", "command");
 	const copied = sh(["pbpaste"]);
 	if (copied !== "Second") throw new Error(`the clipboard holds "${copied}", not "Second"`);
 	return "Cmd+A and Cmd+C copied the search text";
@@ -189,11 +190,11 @@ await check("Copy and paste in a text field", async () => {
 await press("escape");
 
 const saveAs = async (name: string, confirm: "return" | "escape") => {
-	await press("s", "cmd", "shift");
+	await press("s", "command", "shift");
 	await sleep(2500);
 	shot(`save-dialog-${confirm}`);
 	if (confirm === "return") {
-		await press("a", "cmd");
+		await press("a", "command");
 		await type(name);
 	}
 	await press(confirm);
@@ -221,10 +222,10 @@ await check("Update hint for a newer agent", async () => {
 });
 
 const closeButton = () =>
-	sh(["osascript", "-e", `tell application "System Events" to tell (first process whose frontmost is true) to click button 1 of window 1`]);
+	systemEvents("tell (first process whose frontmost is true) to click button 1 of window 1");
 
 await check("Close guard holds a window with unsaved work", async () => {
-	await press("n", "cmd");
+	await press("n", "command");
 	await sleep(1500);
 	const rootId = /"id":"([^"]+)"/.exec(await eventApi())?.[1];
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });

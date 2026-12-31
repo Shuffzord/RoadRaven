@@ -27,12 +27,12 @@ export const UPDATE_NOW_LABEL = "Update now";
 const INSTALLER_BASE_URL =
 	"https://raw.githubusercontent.com/Shuffzord/RoadRaven/master";
 
-/** One-line RoadRaven installer for this platform; none exists for macOS. */
+/** One-line RoadRaven installer for this platform. */
 function appInstallCommand(): string | undefined {
 	const ua = navigator.userAgent;
 	if (ua.includes("Windows"))
 		return `irm ${INSTALLER_BASE_URL}/install.ps1 | iex`;
-	if (ua.includes("Linux"))
+	if (ua.includes("Linux") || ua.includes("Mac OS X"))
 		return `curl -fsSL ${INSTALLER_BASE_URL}/install.sh | sh`;
 	return undefined;
 }
