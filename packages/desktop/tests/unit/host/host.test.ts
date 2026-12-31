@@ -464,6 +464,45 @@ describe("agent tools", () => {
 		expect(hostLog.join("\n")).toContain(recovered[0]);
 	});
 
+	it("stops without rewriting a file it has nothing to save to: an edit made on disk a moment before survives", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		// Another program saves the file, and the host stops inside the
+		// watcher's 500 ms debounce, before it has seen the change.
+		writeFileSync(
+			path,
+			JSON.stringify({ ...onDisk(path), title: "External edit" }, null, 2),
+		);
+
+		await host.stop();
+
+		expect(onDisk(path).title).toBe("External edit");
+	});
+
+	it("stops with an agent's edit still waiting for autosave: the edit is on disk", async () => {
+		const agent = await producer();
+		const { path, nodeId } = await savedRoadmap(agent);
+		await agent.call("updateNodeStatus", { nodeId, status: "building" });
+
+		await host.stop();
+
+		expect(onDisk(path).nodes[0].children[0].status).toBe("building");
+	});
+
+	it("stops while a save it was asked for is still being written: the file is whole and current", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+		// saveFile answers at once and writes in the background.
+		await agent.call("saveFile");
+
+		await host.stop();
+
+		expect(
+			onDisk(path).nodes[0].children.map((n: { title: string }) => n.title),
+		).toEqual(["First", "Second"]);
+	});
+
 	it("leaves no recovery file for a saved roadmap or an untouched new one", async () => {
 		const agent = await producer();
 		await savedRoadmap(agent);

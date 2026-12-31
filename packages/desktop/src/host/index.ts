@@ -31,7 +31,7 @@ import {
 	startEventServer,
 } from "../bun/eventServer";
 import { stopAllWatchers } from "../bun/fileWatcher";
-import { addWorkspaceRoot, flushPending } from "../bun/saveFile";
+import { addWorkspaceRoot } from "../bun/saveFile";
 import {
 	deleteSentinel,
 	getSentinelPath,
@@ -272,8 +272,11 @@ async function shutdown(
 		() => started.tabs?.stop(),
 		() => started.eventServer?.stop(),
 		() => started.bound?.close(),
-		// The document's own pending edits, through its autosave; then the
-		// main half's last-saved copy, as the desktop app does on quit.
+		// Only what the document still has to save, through its own autosave
+		// (which also waits for a write in flight). The desktop app's
+		// flushPending() is not called here: it rewrites the last saved copy
+		// whether or not anything changed, and with the watchers stopping that
+		// would undo a save another program made a moment ago.
 		async () => {
 			if (!started.stopDocument) return;
 			await flushOpenDocument();
@@ -281,7 +284,6 @@ async function shutdown(
 			started.stopDocument();
 		},
 		stopAllWatchers,
-		flushPending,
 		// Only now may another process take over as host: the file is at rest.
 		deleteSentinel,
 		stopThemeWatcher,
