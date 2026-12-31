@@ -3,7 +3,18 @@
 // checked on arrival is checked again in the queue (documentHost.ts
 // whenRoadmapMayGo); these pin that second look, with the queue held by an
 // operation the test controls.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 
 const request = vi.hoisted(() => ({
@@ -32,7 +43,11 @@ import { startAutosave } from "../../../src/mainview/hooks/useAutosave";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { resetStore } from "../../helpers/resetStore";
 
-const FILE = "/work/plan.json";
+// A file that exists: one that is gone is written again before it is left.
+const DIR = mkdtempSync(join(tmpdir(), "rr-queued-"));
+const FILE = join(DIR, "plan.json");
+writeFileSync(FILE, "{}");
+afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 
 function plan(title = "Plan", rootId = "R"): RoadmapSchema {
 	return {
@@ -133,7 +148,7 @@ describe("a discarded untitled roadmap that changed before the request's turn", 
 		untitledWithWork();
 		const consent = discard();
 		const outcome = await afterWaiting(
-			() => openForTab("/work/other.json", consent),
+			() => openForTab(join(DIR, "other.json"), consent),
 			writtenMeanwhile,
 		);
 		expect(outcome).toMatchObject({
@@ -191,7 +206,7 @@ describe("a saved roadmap edited before the request's turn", () => {
 
 	it("is written, then replaced by Open", async () => {
 		const outcome = await afterWaiting(
-			() => openForTab("/work/other.json"),
+			() => openForTab(join(DIR, "other.json")),
 			writtenMeanwhile,
 		);
 		expect(outcome).toMatchObject({ ok: true });

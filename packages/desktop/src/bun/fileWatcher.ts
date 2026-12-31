@@ -1,9 +1,12 @@
 import type { FSWatcher } from "node:fs";
-import { statSync, watch } from "node:fs";
+import { existsSync, statSync, watch } from "node:fs";
 import { resolve as pathResolve } from "node:path";
 
 const activeWatchers = new Map<string, FSWatcher>();
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+// Paths whose file is gone for now (rewatch): looked at until it is back.
+const missingFileTimers = new Map<string, ReturnType<typeof setInterval>>();
+const MISSING_FILE_POLL_MS = 500;
 
 // Self-write suppression. saveFile / saveFileAs / flushPending call
 // markSelfWrite(path) right after atomicWrite returns; the watcher's debounced
@@ -98,7 +101,15 @@ function rewatch(
 	try {
 		watchFile(filePath, onChanged, debounceMs);
 	} catch {
-		// Nothing is at the path any more: the next load watches it again.
+		// Nothing is at the path. A branch switch or a stash puts the file
+		// back a moment later, changed: wait for it, then say so.
+		const timer = setInterval(() => {
+			if (!existsSync(filePath)) return;
+			rewatch(filePath, onChanged, debounceMs);
+			onChanged(filePath);
+		}, MISSING_FILE_POLL_MS);
+		timer.unref?.();
+		missingFileTimers.set(filePath, timer);
 	}
 }
 
@@ -116,13 +127,18 @@ export function stopWatching(filePath: string): void {
 		clearTimeout(timer);
 		debounceTimers.delete(filePath);
 	}
+	const waiting = missingFileTimers.get(filePath);
+	if (waiting) {
+		clearInterval(waiting);
+		missingFileTimers.delete(filePath);
+	}
 }
 
 /**
  * Stop all active file watchers.
  */
 export function stopAllWatchers(): void {
-	for (const path of activeWatchers.keys()) {
+	for (const path of [...activeWatchers.keys(), ...missingFileTimers.keys()]) {
 		stopWatching(path);
 	}
 }

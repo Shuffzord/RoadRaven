@@ -55,7 +55,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   meanwhile, and writes a file's pending edits before replacing it
   (`autosave_timeout` when they cannot be written). A Save As, from a tab or
   an agent, that gets its turn after another tab opened a different roadmap
-  saves nothing.
+  saves nothing. An agent's `saveFile` answers once the file is written, and
+  with `save_error` when it could not be.
 - **The tab opens for any agent.** The browser opens on the first tool call
   of whichever agent session makes it, not only the one that started the
   server.
@@ -100,13 +101,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it, and never watched one created by Save As, so a later change made by
   an editor or `git` went unseen and the next save wrote over it. A change
   made within two seconds of the app's own save was taken for that save;
-  it is now told apart by the file itself. In the desktop app and in browser
-  mode.
+  it is now told apart by the file itself. A file that is removed and put
+  back a moment later, as a branch switch does, is picked up again. In the
+  desktop app and in browser mode.
 - **Browser mode does not rewrite a file nobody edited.** Autosave wrote the
   open file again two seconds after every load and every thirty seconds,
   from its own copy, which could undo what another program had just written
   there. In browser mode a save now writes only when the roadmap has changes
-  the file does not have, or the file is gone.
+  the file does not have, or the file is gone: a roadmap file another
+  program removed is written again on Save, before the roadmap is replaced
+  or closed, and when the server stops.
 
 ### Known limits
 
@@ -117,9 +121,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   edits of its own that are not written yet, RoadRaven keeps its own version
   and writes it. The desktop app still writes the open file every thirty
   seconds whether or not it changed.
-- An agent's `saveFile` answers at once and writes in the background, in
-  both modes; a write that then fails is retried, and the edits go to the
-  recovery file if the server stops first.
 - The Claude Code plugin still starts the server copy that the desktop app
   installs, which has no browser mode: with the app closed its tools answer
   `app_not_running`. Use `npx @roadraven/mcp` for browser mode.

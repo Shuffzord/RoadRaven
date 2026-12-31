@@ -204,16 +204,17 @@ function assertValidSchema(schema: unknown, request: string): void {
 }
 
 /**
- * Write the pending edits of a file-backed document, before a tab's request
- * replaces or closes it and before the host stops. An untitled one has no
- * file to write to — the person in the tab chose to leave it, as with the
- * desktop app's Discard. False when the write failed; a tab's request then
- * leaves the document open.
+ * Have the open roadmap's file hold all of it, before a tab's request
+ * replaces or closes the roadmap and before the host stops: pending edits
+ * are written, and so is a file another program has removed. An untitled
+ * roadmap has no file to write to — the person in the tab chose to leave
+ * it, as with the desktop app's Discard. False when the write failed; a
+ * tab's request then leaves the document open.
  */
 export async function flushOpenDocument(): Promise<boolean> {
 	const state = useRoadmapStore.getState();
-	if (!state.schema || !hasUnsavedEdits(state)) return true;
-	if (!state.filePath || state.isUntitled) return true;
+	if (!state.schema || !state.filePath || state.isUntitled) return true;
+	if (fileIsCurrent(state.filePath)) return true;
 	return flushUnsavedEdits();
 }
 
@@ -378,8 +379,9 @@ export async function saveForTab(
 	}
 	adoptFromSave(params.schema, [before.filePath], provenRevision);
 	const state = useRoadmapStore.getState();
-	if (state.saveState === "saved" && !hasUnsavedEdits(state))
+	if (state.saveState === "saved" && fileIsCurrent(before.filePath)) {
 		return { ok: true };
+	}
 	if (await flushUnsavedEdits()) return { ok: true };
 	return {
 		ok: false,
@@ -627,16 +629,20 @@ export function isUntitledDocument(): boolean {
 }
 
 /**
- * The host is stopping and the open roadmap still has edits that are in no
- * file: it is untitled and nobody can be asked where to save it, or the last
- * write to its file failed (flushOpenDocument ran first). Either way they
- * would be gone. Writes the roadmap next to the project's other files (`dir`)
- * under a name that says what it is, and returns that path; null when there
- * is nothing to rescue.
+ * The host is stopping and the open roadmap is not all in a file: it is
+ * untitled with edits and nobody can be asked where to save it, or the last
+ * write to its file failed (flushOpenDocument ran first), which also covers a
+ * file that is gone and could not be written again. Either way it would be
+ * lost. Writes the roadmap next to the project's other files (`dir`) under a
+ * name that says what it is, and returns that path; null when there is
+ * nothing to rescue.
  */
 export async function writeRecoveryFile(dir: string): Promise<string | null> {
 	const state = useRoadmapStore.getState();
-	if (!state.schema || !hasUnsavedEdits(state)) return null;
+	if (!state.schema) return null;
+	const fileGone =
+		state.filePath !== null && !state.isUntitled && !existsSync(state.filePath);
+	if (!hasUnsavedEdits(state) && !fileGone) return null;
 	const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
 	const path = join(dir, `roadmap-recovered-${stamp}.json`);
 	mkdirSync(dir, { recursive: true });

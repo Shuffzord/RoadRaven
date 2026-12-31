@@ -196,6 +196,23 @@ function describeSaveAsFailure(result: AgentResult): AgentResult {
 }
 
 /**
+ * The dispatcher answers saveFile with ok as soon as it has asked for the
+ * save. Here the answer waits for the write, so an agent is not told ok for
+ * a file that could not be written, or whose turn has not come because a
+ * tab's dialog is open. (The write the dispatcher asked for is the one that
+ * is waited for: a save of a file that holds everything writes nothing.)
+ */
+async function savedOrNot(result: AgentResult): Promise<AgentResult> {
+	if (!result.ok || (await flushOpenDocument())) return result;
+	return {
+		ok: false,
+		error: "The roadmap could not be written to its file.",
+		code: "save_error",
+		hint: "Retry saveFile in a few seconds (another file operation, such as a Save As dialog in a tab, may be in the way), or call saveFileAs(path) to write it somewhere else.",
+	};
+}
+
+/**
  * An agent's createRoadmap on its way to the dispatcher, which would replace
  * the open roadmap without a look at it (./documentHost.ts guardAgentReplace
  * says what would be lost). The two refusals use the codes openFile gives
@@ -259,6 +276,7 @@ async function forwardAgentTool(params: {
 	}
 	if (params.tool === "createRoadmap") return createRoadmapGuarded(params);
 	const result = await requestRenderer("agentRequest", params);
+	if (params.tool === "saveFile") return savedOrNot(result);
 	return params.tool === "saveFileAs" ? describeSaveAsFailure(result) : result;
 }
 

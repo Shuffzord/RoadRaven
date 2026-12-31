@@ -189,7 +189,9 @@ What differs from the desktop app:
   file again two seconds after a load and every thirty seconds. Browser mode
   writes it only when the roadmap has changes the file does not have, so it
   does not undo what an editor or `git` wrote there. `saveFile` on an
-  unchanged roadmap answers ok and writes nothing.
+  unchanged roadmap answers ok and writes nothing; on a changed one it
+  answers once the file is written (`save_error` when it could not be),
+  where the desktop app answers ok at once and writes in the background.
 - **No Setup Wizard, in-app updater or native menus.** File dialogs are part
   of the page and list folders through the host.
 

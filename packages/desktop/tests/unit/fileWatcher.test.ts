@@ -131,6 +131,46 @@ describe("fileWatcher", () => {
 		});
 	});
 
+	it("waits for a file that is removed and put back later, as a branch switch does", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		rmSync(tempFile);
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), {
+			timeout: 2000,
+		});
+		await new Promise((r) => setTimeout(r, 700));
+		writeFileSync(tempFile, '{"version":"2.0"}', "utf-8");
+
+		// Told that it is back, and watching it again.
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(2), {
+			timeout: 3000,
+		});
+		expect(getActiveWatcherCount()).toBe(1);
+		writeFileSync(tempFile, '{"version":"3.0"}', "utf-8");
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(3), {
+			timeout: 2000,
+		});
+	});
+
+	it("stops waiting for a removed file when told to stop", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+		rmSync(tempFile);
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), {
+			timeout: 2000,
+		});
+
+		stopAllWatchers();
+		writeFileSync(tempFile, '{"version":"2.0"}', "utf-8");
+		await new Promise((r) => setTimeout(r, 900));
+
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(getActiveWatcherCount()).toBe(0);
+	});
+
 	it("should stop watching a specific file", () => {
 		const callback = vi.fn();
 		watchFile(tempFile, callback);

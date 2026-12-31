@@ -561,6 +561,74 @@ describe("agent tools", () => {
 		expect(onDisk(path).title).toBe("Plan");
 	});
 
+	it("does not answer an agent's saveFile with ok when the file cannot be written", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		// Nothing can be written over a directory.
+		rmSync(path);
+		mkdirSync(path);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+
+		const refused = await agent.request("saveFile", {});
+
+		expect(refused.error).toMatchObject({ code: "save_error" });
+		expect(refused.error?.hint).toContain("saveFileAs");
+	});
+
+	it("answers an agent's saveFile once the file holds the edit", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+
+		expect(await agent.call("saveFile")).toEqual({ ok: true });
+
+		expect(onDisk(path).nodes[0].children).toHaveLength(2);
+	});
+
+	it("answers a tab's Save for a file another program removed by writing it again", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		const { peer, hello } = await tab();
+		rmSync(path);
+
+		const saved = await peer.call("saveFile", {
+			schema: hello.snapshot.schema,
+			filePath: path,
+		});
+
+		expect(saved).toEqual({ ok: true });
+		expect(onDisk(path).title).toBe("Plan");
+	});
+
+	it("stops with the open file removed by another program: the roadmap is written to it again", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		rmSync(path);
+
+		await host.stop();
+
+		expect(onDisk(path).title).toBe("Plan");
+		expect(recoveredFiles()).toEqual([]);
+	});
+
+	it("stops with the open file and its folder removed: the roadmap goes to a recovery file", async () => {
+		const agent = await producer();
+		const dir = join(sandbox.workspace, "plans");
+		mkdirSync(dir);
+		const created = await agent.call("createRoadmap", { title: "Plan" });
+		await agent.call("createNode", {
+			parentId: created.schema.nodes[0].id,
+			title: "First",
+		});
+		await agent.call("saveFileAs", { path: join(dir, "plan.json") });
+		rmSync(dir, { recursive: true });
+
+		await host.stop();
+
+		const [recovered] = recoveredFiles();
+		expect(onDisk(join(sandbox.workspace, recovered)).title).toBe("Plan");
+	});
+
 	it("stops with an agent's edit still waiting for autosave: the edit is on disk", async () => {
 		const agent = await producer();
 		const { path, nodeId } = await savedRoadmap(agent);
