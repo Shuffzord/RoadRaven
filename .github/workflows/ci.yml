@@ -123,7 +123,7 @@ jobs:
         run: bunx playwright install --with-deps chromium
         working-directory: packages/desktop
       - name: E2E functional specs (ui project)
-        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts tests/ui/canvas-comfort.spec.ts tests/ui/git-link.spec.ts tests/ui/status-categories.spec.ts
+        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts tests/ui/canvas-comfort.spec.ts tests/ui/git-link.spec.ts tests/ui/status-categories.spec.ts tests/ui/raven-rendering.spec.ts
         working-directory: packages/desktop
       # context-menu-50ms.spec.ts and canvas-drag-perf.spec.ts assert
       # wall-clock budgets (75ms dev ceiling / p95 <= 34ms) tuned on a
