@@ -12,6 +12,7 @@ import type {
 import {
 	defaultStatusFor,
 	isDeclaredStatus,
+	isKnownStatus,
 	NEW_ROADMAP_STATUS_CONFIG,
 } from "../../../../../packages/core/src/statusCategory";
 import {
@@ -20,6 +21,7 @@ import {
 	type HistoryEntry,
 	isApplicable,
 	type LinkState,
+	statusesWrittenBy,
 	type UnstampedEntry,
 } from "../lib/historyEntries";
 import { indentTarget, outdentTarget } from "../lib/treeEdits";
@@ -31,6 +33,7 @@ import {
 	withKnownStatuses,
 } from "./clipboard";
 import { useHistoryStore } from "./historyStore";
+import { useToastStore } from "./toastStore";
 
 // Re-exported so existing importers (useKeyboardRouter.ts,
 // useCanvasFocusController.ts, tests) keep working unchanged — the
@@ -487,6 +490,11 @@ interface RoadmapState {
 
 	// --- Plan 03-04c: File > New (EDIT-17) ----------------------------------
 	isUntitled: boolean;
+	/** Browser mode: the host's untitled roadmap has work in it that is in no
+	 *  file (DocSnapshot.unsaved), an agent's or another tab's. This tab has no
+	 *  unsaved edit of its own for it, so the guard asks on its account
+	 *  (ensureSafeToDiscard). Always false in the desktop app. */
+	hostUnsaved: boolean;
 
 	// --- v0.8.2 file UX -----------------------------------------------------
 	/** Absolute paths of the ownership-split companion files of the open
@@ -518,6 +526,20 @@ interface RoadmapState {
 	newUntitledSchema: () => void;
 	/** v0.8.2 A2 Close File: back to the no-file (Welcome) state. */
 	closeSchema: () => void;
+	/**
+	 * Take a version of the open document that came from outside this store
+	 * (browser mode: a tab's edit on the host, the host's state in a tab). One
+	 * notification sets `schema` as given, the fields every new tree replaces
+	 * with it (treeData, nodeIndex, dataKey, the search matches) and what
+	 * `also` returns for them. Revisions, selection and the save marks are the
+	 * caller's: whose version this is decides them. Nothing enters the undo ring.
+	 */
+	adoptSchema: (
+		schema: RoadmapSchema,
+		also?: (
+			tree: Pick<RoadmapState, "dataKey" | "nodeIndex">,
+		) => Partial<RoadmapState>,
+	) => void;
 	addChild: (
 		parentId: string,
 		title?: string,
@@ -699,6 +721,7 @@ export const INITIAL_STATE = {
 	autosavePaused: false,
 	// Plan 03-04c File > New
 	isUntitled: false,
+	hostUnsaved: false,
 	// v0.8.2 file UX
 	linkedFiles: [] as string[],
 	pendingDiscard: null as {
@@ -904,8 +927,22 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 		record({ kind: key, nodeId, before, after: value } as UnstampedEntry);
 	}
 
+	// The status an undo/redo step was skipped for, for one notice per step.
+	let skippedForStatus: string | null = null;
+
 	function applyHistoryEffect(effect: HistoryEntry): boolean {
 		if (!isApplicable(effect, get().nodeIndex)) return false;
+		// The status list can change under the history (browser mode: another
+		// tab's edit). A step back onto a status it no longer has would make a
+		// roadmap that cannot be saved: stale, like a step on a removed node.
+		const list = { statusConfig: get().schema?.statusConfig };
+		const lost = statusesWrittenBy(effect).find(
+			(status) => !isKnownStatus(list, status),
+		);
+		if (lost !== undefined) {
+			skippedForStatus = lost;
+			return false;
+		}
 		runEntry[effect.kind](effect as never);
 		return true;
 	}
@@ -913,9 +950,17 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 	// The logical half of requestNodeFocus happens here; lib/focusRequest.ts
 	// imports this store, so the caller dispatches the reveal.
 	function stepHistory(direction: HistoryDirection): string | null {
+		skippedForStatus = null;
 		const effect = useHistoryStore
 			.getState()
 			.step(direction, applyHistoryEffect);
+		if (skippedForStatus !== null) {
+			useToastStore.getState().pushToast({
+				type: "file_info",
+				source: "history",
+				detail: `${direction === "undo" ? "Undo" : "Redo"} skipped a step: it needs the status "${skippedForStatus}", which this roadmap no longer has.`,
+			});
+		}
 		const target = effect ? focusTargetOf(effect) : null;
 		if (!target || !get().nodeIndex.has(target)) return null;
 		set({ focusedNodeId: target, selectedNodeId: target });
@@ -1060,6 +1105,17 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			// one consistent transition.
 			get().loadSchema(schema, null);
 			set({ isUntitled: true });
+		},
+
+		adoptSchema: (schema, also) => {
+			const tree = {
+				schema,
+				treeData: schema.nodes[0] ? toTreeDatum(schema.nodes[0]) : null,
+				dataKey: String(Number(get().dataKey) + 1),
+				nodeIndex: buildNodeIndex(schema.nodes),
+				...searchStateForTree(schema.nodes),
+			};
+			set({ ...tree, ...also?.(tree) });
 		},
 
 		// --- Structural mutations ------------------------------------------------

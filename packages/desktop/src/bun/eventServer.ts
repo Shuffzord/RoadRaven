@@ -1,4 +1,5 @@
-import type { Server, ServerWebSocket } from "bun";
+import type { Logger } from "@logtape/logtape";
+import type { ServerWebSocket } from "bun";
 import type {
 	IntegrationEvent,
 	MismatchRemedy,
@@ -29,6 +30,34 @@ export { getSidecarPath };
 export const DEFAULT_PORT = 47921; // D-01
 export const PORT_FALLBACK_RANGE = 10; // scan +0..+9 per D-01
 
+/**
+ * The port to ask for (D-02): ROADRAVEN_EVENT_PORT, then settings.json's
+ * eventApi.port, then DEFAULT_PORT. `isUserSpecified` is true for the first
+ * two: such a port is the only one tried, where the default scans on. An
+ * environment value that is not a number is ignored, with a warning in the
+ * caller's log. The settings are read only when the environment gives no port.
+ */
+export function resolveEventPort(
+	envRaw: string | undefined,
+	settingsPort: () => number | null | undefined,
+	logger: Pick<Logger, "warn">,
+): { port: number; isUserSpecified: boolean } {
+	let configured: number | null = null;
+	if (envRaw) {
+		const envPort = Number(envRaw);
+		if (Number.isNaN(envPort)) {
+			logger.warn`ROADRAVEN_EVENT_PORT="${envRaw}" is not a number; ignoring`;
+		} else {
+			configured = envPort;
+		}
+	}
+	configured ??= settingsPort() ?? null;
+	return {
+		port: configured ?? DEFAULT_PORT,
+		isUserSpecified: configured !== null,
+	};
+}
+
 type WsData = {
 	source?: string;
 	version?: string;
@@ -37,9 +66,46 @@ type WsData = {
 	id: string;
 };
 
+// A connection: Bun's whole socket, because that is what agentRequestHandler
+// asks for. Only `data`, `close` (here) and `send` (there) are used, which is
+// all the browser-mode host's socket has (src/host/nodeServer.ts ServeSocket) —
+// the one part of `serve` that the types below do not check.
+type EventSocket = ServerWebSocket<WsData>;
+
+/** The part of `Bun.serve`'s options that startEventServer passes. */
+interface EventServeOptions {
+	hostname: string;
+	port: number;
+	error(err: Error): Response;
+	fetch(
+		req: Request,
+		srv: { upgrade(req: Request, options: { data: WsData }): boolean },
+	): Response | undefined;
+	websocket: {
+		open(ws: EventSocket): void;
+		message(ws: EventSocket, raw: string | Buffer): Promise<void>;
+		close(ws: EventSocket): void;
+		drain(): void;
+	};
+}
+
+/** The part of the server `Bun.serve` returns that this module uses. */
+interface EventServeServer {
+	port: number | undefined;
+	stop(force?: boolean): Promise<void>;
+}
+
+/**
+ * `Bun.serve` as startEventServer calls it. Bun's own function and the
+ * browser-mode host's (src/host/nodeServer.ts) are both checked against this: an
+ * option, an `srv` member or a server member that is not listed here does not
+ * compile in this file, and one that is listed has to exist in both.
+ */
+type EventServe = (options: EventServeOptions) => EventServeServer;
+
 export interface EventServerHandle {
 	port: number;
-	server: Server<WsData>;
+	server: EventServeServer;
 	stop(): Promise<void>;
 	setAllowlist(
 		nodeIds: string[],
@@ -82,6 +148,11 @@ export interface StartOptions {
 	 * with `internal_error` so transport is reachable end-to-end.
 	 */
 	onAgentRequest: (ws: ServerWebSocket<WsData>, request: AgentRequest) => void;
+	/**
+	 * The server factory, `Bun.serve` when omitted. The browser-mode host
+	 * (src/host) runs on plain Node and passes one built on node:http.
+	 */
+	serve?: EventServe;
 }
 
 type Version = {
@@ -213,7 +284,7 @@ export async function startEventServer(
 				(_, i) => opts.requestedPort + i,
 			);
 
-	let server: Server<WsData> | null = null;
+	let server: EventServeServer | null = null;
 	let boundPort = -1;
 	const attempted: number[] = [];
 
@@ -224,7 +295,8 @@ export async function startEventServer(
 			// (Bun surfaces bind failures synchronously). The error() handler below
 			// is the request-path error catcher — it fires for unhandled exceptions
 			// thrown inside fetch / websocket callbacks, NOT for server binding.
-			server = Bun.serve<WsData>({
+			const serve: EventServe = opts.serve ?? Bun.serve;
+			server = serve({
 				hostname: "127.0.0.1", // D-03 localhost boundary
 				port,
 				error(err: Error) {

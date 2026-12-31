@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { stopHost } from "./embeddedHost";
 import { detectInstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 import {
@@ -8,6 +9,7 @@ import {
 	createNodeCallback,
 	findNodesCallback,
 	getRoadmapCallback,
+	pathToolCallback,
 	updateNodesCallback,
 } from "./tools/agentToolCallback";
 import {
@@ -63,7 +65,7 @@ server.registerTool(
 	{
 		title: "Check RoadRaven Event API",
 		description:
-			"Returns the current Event API URL, PID, and startedAt — or an error if the app is not running.",
+			'Returns the current Event API URL, PID, and startedAt — or an error if the app is not running. When RoadRaven runs in the browser instead of the desktop app, also mode "browser" and browserUrl, the address that shows the roadmap.',
 		inputSchema: z.object({}),
 	},
 	async () => {
@@ -293,7 +295,7 @@ server.registerTool(
 			"Save the loaded roadmap to a new file path. Path must satisfy the same allowlist as user actions (within the loaded directory, or previously user-picked).",
 		inputSchema: SaveFileAsInputSchema,
 	},
-	agentToolCallback("saveFileAs", wsClient),
+	pathToolCallback("saveFileAs", wsClient),
 );
 
 server.registerTool(
@@ -304,7 +306,7 @@ server.registerTool(
 			"Flush any pending autosave, then load a roadmap file by path. Path must satisfy the path-allowlist (same as user actions). The agent may need to ask the user to open the target directory first.",
 		inputSchema: OpenFileInputSchema,
 	},
-	agentToolCallback("openFile", wsClient),
+	pathToolCallback("openFile", wsClient),
 );
 
 // -------- Viewport tools (Storytelling-Video Prereq 2) --------
@@ -335,10 +337,15 @@ server.registerTool(
 
 const shutdown = async () => {
 	await wsClient.close();
+	// Browser mode: stop the host this process may be running (embeddedHost.ts).
+	await stopHost();
 	process.exit(0);
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
+// The MCP client is gone. Without this the process lives on, and in browser
+// mode it would later take over as a host that no agent talks to.
+process.stdin.on("close", shutdown);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

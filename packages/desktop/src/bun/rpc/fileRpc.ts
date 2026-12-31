@@ -53,12 +53,33 @@ type SidecarUpdate = NonNullable<LoadFileResponse["sidecarUpdates"]>[number];
 export type AppRpc = ReturnType<typeof defineMainRpc<RoadmapRPCType>>;
 export type MainWindow = ReturnType<typeof createMainWindow<AppRpc>>;
 
+type RendererMessages = RoadmapRPCType["webview"]["messages"];
+
+/**
+ * The part of the main window these handlers use: the pushes they send to the
+ * renderer. The desktop app's window (MainWindow) and the browser-mode host's
+ * stand-in (src/host/index.ts) are both checked against it, so a push that is
+ * not listed here does not compile in this file, and one that is listed has to
+ * exist in both.
+ */
+interface FileRpcWindow {
+	webview: {
+		rpc?: {
+			send: {
+				[K in "pushOwnershipMap" | "pushFileChanged" | "pushEventLog"]: (
+					payload: RendererMessages[K],
+				) => void;
+			};
+		};
+	};
+}
+
 type RpcHandler<K extends keyof BunRequests> = (
 	params: BunRequests[K]["params"],
 ) => BunRequests[K]["response"] | Promise<BunRequests[K]["response"]>;
 
 export interface FileRpcContext {
-	getMainWindow: () => MainWindow;
+	getMainWindow: () => FileRpcWindow;
 	getEventServerHandle: () => EventServerHandle | null;
 }
 
@@ -243,7 +264,7 @@ async function resolveNodeRefs(
 }
 
 // Push ownership map to webview for optimistic cross-boundary detection
-function pushOwnershipMapSafely(mainWindow: MainWindow): void {
+function pushOwnershipMapSafely(mainWindow: FileRpcWindow): void {
 	try {
 		mainWindow.webview.rpc?.send.pushOwnershipMap({
 			entries: [...getOwnership().entries()],
@@ -251,6 +272,21 @@ function pushOwnershipMapSafely(mainWindow: MainWindow): void {
 	} catch (err) {
 		bunLogger.error`pushOwnershipMap failed: ${String(err)}`;
 	}
+}
+
+/** Tells the renderer that a file of the roadmap at `mainPath` changed on disk. */
+function fileChangeNotifier(
+	mainWindow: FileRpcWindow,
+	mainPath: string,
+): (changedPath: string) => void {
+	return (changedPath) => {
+		if (changedPath.endsWith(".bak.json")) return;
+		bunLogger.info`File changed: ${changedPath}`;
+		mainWindow.webview.rpc?.send.pushFileChanged({
+			path: changedPath,
+			mainPath,
+		});
+	};
 }
 
 /**
@@ -264,16 +300,9 @@ async function resolveRefs(
 	schemaData: RoadmapSchema,
 	filePath: string,
 	resolvedMain: string,
-	mainWindow: MainWindow,
+	mainWindow: FileRpcWindow,
 ): Promise<void> {
-	const fileChangeCallback = (changedPath: string) => {
-		if (changedPath.endsWith(".bak.json")) return;
-		bunLogger.info`File changed: ${changedPath}`;
-		mainWindow.webview.rpc?.send.pushFileChanged({
-			path: changedPath,
-			mainPath: resolvedMain,
-		});
-	};
+	const fileChangeCallback = fileChangeNotifier(mainWindow, resolvedMain);
 
 	// Stop existing watchers before resolveRefs sets up new $ref watchers
 	stopAllWatchers();
@@ -330,7 +359,7 @@ async function hydrateSidecarStatuses(
 	filePath: string,
 	schemaData: RoadmapSchema,
 	eventServerHandle: EventServerHandle | null,
-	mainWindow: MainWindow,
+	mainWindow: FileRpcWindow,
 ): Promise<SidecarUpdate[]> {
 	const sidecarPath = getEventSidecarPath(filePath);
 	eventServerHandle?.setSidecarPath(sidecarPath);
@@ -436,7 +465,7 @@ async function writeSavedFile(
 // -- resolveRef helper --------------------------------------------------------
 
 async function readRefNodes(absPath: string): Promise<RoadmapNode[]> {
-	const raw = await Bun.file(absPath).text();
+	const raw = await defaultReadFile(absPath);
 	const parsed = JSON.parse(raw);
 	return Array.isArray(parsed) ? parsed : (parsed.nodes ?? [parsed]);
 }
@@ -570,6 +599,12 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 				serialized.json,
 				ctx.getEventServerHandle(),
 			);
+			if (filePath) {
+				// The roadmap is one new file now: watch that one, as a load
+				// would, so a change another program makes to it is seen.
+				stopAllWatchers();
+				watchFile(filePath, fileChangeNotifier(ctx.getMainWindow(), filePath));
+			}
 			return { filePath, linkedFilesNotCopied };
 		},
 	};

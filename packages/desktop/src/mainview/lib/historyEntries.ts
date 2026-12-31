@@ -150,6 +150,24 @@ export function isApplicable(
 }
 
 /**
+ * The statuses running `entry` puts on nodes: the one a status edit writes,
+ * and those an inserted subtree carries. The roadmap's status list can change
+ * after the edit was made (browser mode: another tab's change), and a step
+ * that would bring back a status the list no longer has is stale too.
+ */
+export function statusesWrittenBy(entry: HistoryEntry): string[] {
+	if (entry.kind === "status") return [entry.after];
+	if (entry.kind !== "create") return [];
+	const found: string[] = [];
+	const walk = (node: RoadmapNode): void => {
+		found.push(node.status);
+		node.children?.forEach(walk);
+	};
+	walk(entry.subtree);
+	return found;
+}
+
+/**
  * The node to focus after running `entry`: the inserted node, the parent of a
  * removed one (null at root level), otherwise the node that changed.
  */
