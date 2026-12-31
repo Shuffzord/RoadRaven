@@ -36,8 +36,6 @@ const STATUSES = [OPEN, ACTIVE, BLOCKED, DEFERRED, SKIPPED, DONE];
 const NAME =
 	/^(.*[-_. ])?(todos?|tasks?|plans?|roadmap|checklist|backlog|milestones)([-_. ].*)?\.(md|markdown)$/i;
 /** Named outright: a plan even before it has a checkbox. */
-const PLAIN_NAME =
-	/(^|\/)(todos?|tasks?|plan|roadmap|checklist|backlog|milestones)\.(md|markdown)$/i;
 const PLAN_DIR =
 	/(^|\/)(plans|todos?)\/(?!(readme|index)\.)[^/]+\.(md|markdown)$/i;
 /** Templates, tool source and other tools' own folders are not anyone's plan. */
@@ -314,11 +312,10 @@ function outline(text: string): Draft {
  * Keep what tracks progress: boxed or emoji-marked lines and what leads to
  * them. With `all` (a file with none) the headings themselves are the plan.
  */
-function prune(node: Draft, all: boolean): Draft[] {
-	const children = node.children.flatMap((c) => prune(c, all));
+function prune(node: Draft): Draft[] {
+	const children = node.children.flatMap(prune);
 	const tracked = node.boxed || node.own !== undefined;
-	const listed = tracked || (all && node.kind === "heading");
-	if (!listed && children.length === 0) return [];
+	if (!tracked && children.length === 0) return [];
 	// A blank "- [ ]" is a placeholder, but its children still count.
 	if (!node.title) return children;
 	return [{ ...node, children }];
@@ -370,7 +367,7 @@ const tracks = (node: Draft): boolean =>
 function readFile({ path, text }: PlanFile): PlanNode[] {
 	const root = outline(text);
 	if (!tracks(root)) return [];
-	let top = root.children.flatMap((c) => prune(c, false));
+	let top = root.children.flatMap(prune);
 	// A lone top heading only names the file again.
 	if (
 		top.length === 1 &&
