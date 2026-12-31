@@ -59,6 +59,15 @@ describe("the approval question", () => {
 		expect(allow).toHaveBeenCalledOnce();
 	});
 
+	it("keeps every question of one request, however many", async () => {
+		const checks = Array.from({ length: 115 }, (_, i) => ({ run: [`c${i}`] }));
+		const { rpc } = handlers(checks);
+		const answers = (await rpc.askApproval(request)).map(({ id }) =>
+			rpc.allowChecks({ id }),
+		);
+		expect((await Promise.all(answers)).every((a) => a.ok)).toBe(true);
+	});
+
 	it("says that no command is allowed when git is only read", async () => {
 		const { rpc } = handlers([{ landedOn: "main" }]);
 		const [question] = await rpc.askApproval(request);

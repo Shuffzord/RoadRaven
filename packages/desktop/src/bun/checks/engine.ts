@@ -160,10 +160,12 @@ async function judge(
 /** What a result says now; undefined for a failure the project moved past. */
 async function verdict(
 	{ done, check }: CheckTarget,
-	{ ok, commit }: Proof,
+	{ ok, commit, settled }: Proof,
 	{ path, head }: Worktree,
 	ignored: string[],
 ): Promise<"passed" | "stale" | "failed" | undefined> {
+	// Work goes on under this check again, so all of it has to hold again.
+	if (settled && !done) return "stale";
 	const same = await sameContent(path, commit, head, ignored);
 	if (!ok) return same ? "failed" : undefined;
 	// What files changed or where a commit landed stays true for finished work;
@@ -376,6 +378,7 @@ export class CheckEngine {
 			commit: before.head,
 			at: new Date().toISOString(),
 			tries: triesAt(before.head, known),
+			settled,
 			...outcome,
 		});
 		return null;
@@ -521,7 +524,7 @@ async function sinceStartProblem(
 	const { files, pr, base } = target.check;
 	if (!files && !pr) return null;
 	if (!base)
-		return "the node was never set to an active status, so there is no commit to compare with";
+		return "the app has not noted a commit where work on the node started: set it to an active status in a saved roadmap";
 	if (!(await isAncestor(cwd, base, head)))
 		return `this commit does not build on ${base.slice(0, 7)}, where work on the node started`;
 	const problem = files ? await filesProblem(cwd, files, base, head) : null;

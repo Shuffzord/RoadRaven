@@ -403,6 +403,7 @@ describe("UnprovenDialog", () => {
 	it("Mark done anyway records your word and sets the status", async () => {
 		seed({ check: RUN });
 		await ask();
+		expect(screen.getByRole("dialog").textContent).toContain("Accepted by you");
 		click(DONE_ANYWAY_LABEL);
 		await waitFor(() => expect(node().status).toBe("completed"));
 		expect(request.acceptUnproven).toHaveBeenCalledOnce();
@@ -416,6 +417,9 @@ describe("UnprovenDialog", () => {
 		});
 		await ask("n2");
 		expect(screen.getByRole("listitem").textContent).toContain("Node: ");
+		expect(screen.getByRole("dialog").textContent).toContain(
+			"Done without proof",
+		);
 		click(DONE_ANYWAY_LABEL);
 		await waitFor(() => expect(node("n2").status).toBe("completed"));
 		expect(request.acceptUnproven).not.toHaveBeenCalled();

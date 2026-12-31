@@ -14,6 +14,11 @@ const SAFE = [
 	"core.fsmonitor=false",
 	"-c",
 	"core.hooksPath=/dev/null",
+	// Nor may it make git overlook a changed file.
+	"-c",
+	"core.trustctime=true",
+	"-c",
+	"core.checkStat=default",
 ];
 /** For diffs: no external program, and submodules whatever the config says. */
 const PLAIN_DIFF = [
@@ -36,6 +41,7 @@ export function capture(
 				...cleanEnv(),
 				GIT_TERMINAL_PROMPT: "0",
 				GIT_NO_LAZY_FETCH: "1",
+				GIT_NO_REPLACE_OBJECTS: "1",
 				...extraEnv,
 			},
 			stdio: ["ignore", "pipe", "ignore"],
@@ -191,9 +197,7 @@ async function ownFilters(cwd: string): Promise<string[]> {
 	const names = config.out.split("\0").flatMap((field, i, fields) => {
 		// Pairs of scope and "filter.<name>.<key>\n<value>".
 		const own = i % 2 === 1 && /^(local|worktree)$/.test(fields[i - 1]);
-		return (
-			(own && /^filter\.([\s\S]*)\.[^.\n]*(?:\n|$)/.exec(field)?.[1]) || []
-		);
+		return (own && /^filter\.(.*)\./.exec(field.split("\n", 1)[0])?.[1]) || [];
 	});
 	const submodules = files.out
 		.split("\0")

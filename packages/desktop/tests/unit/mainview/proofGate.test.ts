@@ -9,6 +9,7 @@ const main = vi.hoisted(() => ({
 	/** By node id; a check nobody set here has not run. */
 	states: {} as Record<string, string>,
 	asked: [] as unknown[],
+	commit: null as string | null,
 	whileAsked: () => undefined as unknown,
 	answer(request: unknown) {
 		main.asked.push(request);
@@ -28,7 +29,7 @@ vi.mock("../../../src/mainview/rpc", () => ({
 			request: {
 				getCheckStates: main.answer,
 				runChecks: main.answer,
-				currentCommit: () => Promise.resolve({ commit: "c".repeat(40) }),
+				currentCommit: () => Promise.resolve({ commit: main.commit }),
 			},
 		},
 	},
@@ -37,6 +38,7 @@ vi.mock("../../../src/mainview/rpc", () => ({
 import {
 	applyStatusEvents,
 	changeStatus,
+	noteLateStarts,
 } from "../../../src/mainview/lib/proofGate";
 import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
 import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
@@ -45,6 +47,7 @@ import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { useToastStore } from "../../../src/mainview/store/toastStore";
 
 const check = { run: ["bun", "run", "test"] };
+const makeCheck = () => ({ files: { unchanged: ["tests/**"] } });
 const makeSchema = (): RoadmapSchema => ({
 	version: "1.0",
 	title: "Plan",
@@ -69,7 +72,7 @@ const makeSchema = (): RoadmapSchema => ({
 					id: "files",
 					title: "Files",
 					status: "not-started",
-					check: { files: { unchanged: ["tests/**"] } },
+					check: makeCheck(),
 				},
 			],
 		},
@@ -87,6 +90,7 @@ const setDone = (nodeId: string) =>
 beforeEach(() => {
 	main.states = {};
 	main.asked = [];
+	main.commit = "c".repeat(40);
 	main.whileAsked = () => undefined;
 	store().loadSchema(makeSchema(), "/p/plan.json");
 });
@@ -220,15 +224,90 @@ describe("an agent that goes around the check", () => {
 		).toMatchObject(refused);
 	});
 
-	it("cannot finish a node elsewhere and move it back under the check", async () => {
-		await move("task", "free");
-		expect((await setDone("task")).ok).toBe(true);
-		expect(await move("task", "phase")).toMatchObject({
+	it("cannot take started work out from under its check", async () => {
+		const locked = { ok: false, code: "check_locked" };
+		expect(await move("task", "free")).toMatchObject(locked);
+		const weak = { updates: [{ nodeId: "task", check: { landedOn: "main" } }] };
+		expect(await call("updateNodes", weak)).toMatchObject(locked);
+		expect(node("task")?.check).toBeUndefined();
+	});
+
+	it("cannot move a finished node under an unproven check", async () => {
+		await setDone("free");
+		expect(await move("free", "phase")).toMatchObject({
 			...refused,
-			hint: expect.stringContaining('Set "Task" back'),
+			hint: expect.stringContaining('Set "Free" back'),
 		});
 		main.states.phase = "passed";
-		expect((await move("task", "phase")).ok).toBe(true);
+		expect((await move("free", "phase")).ok).toBe(true);
+	});
+
+	it("cannot rewrite a phase's check once a task under it has started", async () => {
+		await call("createNode", {
+			parentId: "files",
+			title: "First",
+			status: "in-progress",
+		});
+		expect(node("files")).toMatchObject({
+			status: "not-started",
+			check: { locked: true, base: "c".repeat(40) },
+		});
+		const updates = [{ nodeId: "files", check }];
+		expect((await call("updateNodes", { updates })).ok).toBe(false);
+		expect((await call("deleteNode", { nodeId: "files" })).ok).toBe(false);
+	});
+
+	it("cannot finish new work on the word for a phase that is done", async () => {
+		main.states.phase = "passed";
+		await setDone("phase");
+		main.asked = [];
+		main.states.phase = "stale";
+		expect(await setDone("task")).toMatchObject({
+			...refused,
+			hint: expect.stringContaining('"Phase" is done already'),
+		});
+		// Asked as if the phase were open: its result for finished work, or the
+		// user's word, is no answer.
+		expect(main.asked[0]).toMatchObject({
+			targets: [{ nodeId: "phase", done: false }],
+		});
+		main.asked = [];
+		await setDone("goal");
+		expect(main.asked[0]).toMatchObject({
+			targets: [
+				{ nodeId: "phase", done: true },
+				{ nodeId: "files", done: false },
+			],
+		});
+	});
+
+	it("cannot win with two writes at once", async () => {
+		const both = await Promise.all([setDone("free"), move("files", "free")]);
+		expect(both.map((r) => r.ok)).toEqual([true, false]);
+		store().loadSchema(makeSchema(), "/p/plan.json");
+		const other = await Promise.all([move("free", "phase"), setDone("free")]);
+		expect(other.map((r) => r.ok)).toEqual([true, false]);
+	});
+
+	it("cannot name a revision that another write is about to make", async () => {
+		const expectedRevision = store().agentRevision + 1;
+		const args = { nodeId: "phase", status: "completed", expectedRevision };
+		const [, result] = await Promise.all([
+			call("renameNode", { nodeId: "free", title: "New" }),
+			call("updateNodeStatus", args),
+		]);
+		expect(result.ok).toBe(false);
+		expect(statusOf("phase")).toBe("in-progress");
+	});
+
+	it("cannot hide the phase's check behind a second node with its id", async () => {
+		const schema = makeSchema();
+		schema.nodes.push({ id: "phase", title: "Decoy", status: "not-started" });
+		store().loadSchema(schema, "/p/plan.json");
+		expect(await setDone("task")).toMatchObject(refused);
+		expect(await call("checkNode", { nodeId: "task" })).toMatchObject({
+			data: { mayBeDone: false, checks: [{ state: "unavailable" }] },
+		});
 	});
 
 	it("cannot put an unproven check under a done node", async () => {
@@ -324,6 +403,31 @@ describe("an agent and the check itself", () => {
 				{ code: "check_locked" },
 			);
 		expect((await call("deleteNode", { nodeId: "task" })).ok).toBe(true);
+	});
+
+	it("does not lock it for a write that is refused", async () => {
+		const updates = [
+			{ nodeId: "files", status: "in-progress" },
+			{ nodeId: "nope", status: "in-progress" },
+		];
+		expect((await call("updateNodes", { updates })).ok).toBe(false);
+		await applyStatusEvents([
+			{ nodeId: "files", status: "completed", lastEventAt: 1 },
+		]);
+		expect(node("files")?.check).toEqual(makeCheck());
+	});
+
+	it("notes the commit later for work that started before the first save", async () => {
+		main.commit = null;
+		await update({ nodeId: "files", status: "in-progress" });
+		expect(node("files")?.check).toEqual({ ...makeCheck(), locked: true });
+		main.commit = "d".repeat(40);
+		await noteLateStarts();
+		expect(node("files")?.check?.base).toBe(main.commit);
+		// Not for a node that is still open or done, and never twice.
+		main.commit = "e".repeat(40);
+		await noteLateStarts();
+		expect(node("files")?.check?.base).toBe("d".repeat(40));
 	});
 
 	it("notes the starting commit once, when work starts", async () => {

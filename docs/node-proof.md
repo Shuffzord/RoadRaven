@@ -22,14 +22,16 @@ commands.
 Patterns are git's: `*`, `**`, `?` and `[abc]`, from the project folder. Braces
 and a leading `!` are refused.
 
-When the node first leaves an open status, the app writes `check.locked` and
-`check.base`, the commit it is at then. File and pull request conditions count
-from there.
+When work starts, on the node itself or on a task its check guards, the app
+writes `check.locked` and `check.base`, the commit it is at then. File and pull
+request conditions count from there.
 
 Agents set a check with `createNode` or `updateNodes` and run it with
 `checkNode`. **Once work on the node has started, no agent can change or remove
 its check,** and no agent can delete the node: only you can, in the side panel.
-Before that a plan can still be corrected.
+Before that a plan can still be corrected. Nor can an agent take a task that has
+started out from under its check, by moving it or by giving it a check of its
+own.
 
 ## What a move to done needs
 
@@ -47,6 +49,10 @@ For an agent the rule is about the result, not the tool: no write may leave a
 done node whose checks have not passed. So it cannot move a finished node under
 an unproven check, put one under a finished node, or turn a guarded node into a
 `uat` one.
+
+A phase that is done does not vouch for work finished under it later, whether
+its check passed or you accepted it. The phase goes back to an active status
+first, and then its whole check has to hold again.
 
 An agent's move is refused with `proof_required`, and the reason. You can
 always overrule: the app asks, and the card then says **Accepted by you**, not
@@ -109,9 +115,19 @@ download). So a command in a node is untrusted input.
   own scripts and tests, exactly as running it in your terminal does. An agent
   that can edit the tests can weaken them; add `files.unchanged` for tests that
   must not move.
+- **A repository rewired on purpose.** The app switches off what it knows of in
+  a repository's own git settings. Someone with a shell can still make git see
+  another project than the commit holds: a filter used once, a sparse checkout
+  without the failing test, a hand-made `origin/main`, ignored file modes, a file
+  swapped while the command runs and put back. Run what matters in CI too, and
+  ask for it with `pr: "checks-passed"`.
+- **A new task with a check of its own.** It counts instead of its phase's, so
+  an agent can plan a task with a weak one. The card shows it, and the phase
+  still needs its own check.
 - **Editing the roadmap file to remove a check.** Whoever can write the plan
   can rewrite the plan. Setting a node done in the file is caught (it shows as
-  done without proof); deleting its check there is visible only in the diff.
+  done without proof, or as accepted if you had accepted it before); deleting its
+  check there is visible only in the diff.
 - **Pointing a node at other work.** `git.branch` and `git.pr` are the agent's to
   set. A check then runs, honestly, on that branch or pull request; the card
   names it. Use `landedOn` when it matters where the work ended up.
@@ -143,12 +159,15 @@ download). So a command in a node is untrusted input.
    control, bidirectional or invisible characters are refused when the check is
    written, so what you read is what runs.
 4. **A project cannot swap the program.** Programs are looked up in the absolute
-   folders of `PATH`, never in the project, and library preload variables are
-   dropped (the app's own launcher sets one with a relative path).
+   folders of `PATH`, never in the project and never in a `node_modules/.bin`,
+   which `npx` puts there. Library preload variables are dropped (the app's own
+   launcher sets one with a relative path). So write `["npx", "vitest", "run"]`
+   or a script, not `["vitest", "run"]`.
 5. **Before a project is approved, git is only asked where it is.** `git status`
    and `git diff` can start programs named in a repository's own config, so they
    wait for the approval. After it, hooks, fsmonitor, external diff and the
-   repository's own clean and smudge filters stay off. Filters from your own git
+   repository's own clean and smudge filters stay off, and replaced commits and
+   looser file comparison are not honoured. Filters from your own git
    config (git lfs) work.
 6. **The app picks the folder.** Only worktrees registered in the approved
    repository count. `cwd` is relative and is resolved through symlinks; one
@@ -157,12 +176,16 @@ download). So a command in a node is untrusted input.
    readable by you alone), and are bound to project, roadmap file, node, the exact check and
    the commit. Nothing in a roadmap file or a message is read as proof.
 8. **Every way to done goes through the same gate:** the agent tools, the raw
-   event path, and the event log replayed on load. The answer must be about the
-   roadmap as it is when it arrives; if it changed meanwhile, the gate looks
-   again.
+   event path, and the event log replayed on load. Agent writes
+   take turns, and one is applied only to the very revision that was judged; if
+   the roadmap changed meanwhile, the gate looks again.
 9. **Requests that carry a browser `Origin` get no check tools.**
 10. **It fails closed.** Unreadable approvals mean nothing is approved. No git,
    no commit, a dirty tree, a timeout or a killed command mean no proof.
 11. **Bounded.** One run at a time per worktree, at most 100 checks per request, 10 minutes by default and 60
     at most, the whole process group is killed at the deadline, and only the end
-    of the output is kept.
+    of the output is kept. A program that detaches itself from its group outlives
+    the check.
+
+To take an approval back, delete the project's entry in `checks.json`, or the
+whole file: then every check asks again.

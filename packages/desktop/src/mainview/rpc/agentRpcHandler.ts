@@ -607,9 +607,12 @@ function mergeMetadataPatch(
 export async function handleAgentRequest(
 	tool: string,
 	args: Record<string, unknown>,
+	judged = false,
 ): Promise<AgentResult> {
-	const refused = await gateAgentWrite(tool, args, resolveStatus);
-	if (refused) return refused;
+	if (!judged)
+		return gateAgentWrite(tool, args, resolveStatus, (checked) =>
+			handleAgentRequest(tool, checked, true),
+		);
 	const { useRoadmapStore, hasUnsavedEdits } = await import(
 		"../store/roadmapStore"
 	);

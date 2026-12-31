@@ -35,6 +35,10 @@ function BlockerRow({ state }: { state: CheckState }) {
 	);
 }
 
+/** Your word is kept with a node's own check; a task without one has none. */
+const isOwn = ({ nodeId, blockers }: UnprovenMove) =>
+	blockers.some((b) => b.nodeId === nodeId);
+
 /** Your own move to done on a node whose checks have not passed. */
 export function UnprovenDialog() {
 	const pending = useProofStore((s) => s.pending);
@@ -54,9 +58,10 @@ export function UnprovenDialog() {
 		await changeStatus(nodeId, status);
 	};
 
-	const doneAnyway = async ({ nodeId, status, blockers }: UnprovenMove) => {
+	const doneAnyway = async (move: UnprovenMove) => {
+		const { nodeId, status } = move;
 		setPending(null);
-		if (blockers.some((b) => b.nodeId === nodeId)) await acceptUnproven(nodeId);
+		if (isOwn(move)) await acceptUnproven(nodeId);
 		useRoadmapStore.getState().updateNodeStatus(nodeId, status);
 		await refreshProof();
 	};
@@ -76,7 +81,11 @@ export function UnprovenDialog() {
 					</Dialog.Title>
 					<Dialog.Description style={dialogDescriptionStyle}>
 						A check has not passed for the current commit. Mark the node done
-						anyway and its card says “Accepted by you”.
+						anyway and its card says{" "}
+						{pending && isOwn(pending)
+							? "“Accepted by you”"
+							: "“Done without proof”"}
+						.
 					</Dialog.Description>
 					<ul className="mt-2 text-[12px] text-rv-text-secondary break-words">
 						{pending?.blockers.map((state) => (

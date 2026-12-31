@@ -23,7 +23,7 @@ type CheckRpcHandlers = {
 
 /** More would not be read, and nothing unread may be allowed. */
 const COMMANDS_PER_QUESTION = 5;
-/** Questions nobody answered are forgotten, oldest first. */
+/** Questions nobody answered are forgotten when there are more. */
 const MOST_OPEN = 20;
 
 /** The roadmap's own files: saving the plan is not a change of the project. */
@@ -78,11 +78,10 @@ export function createCheckRpcHandlers(
 		askApproval: async (request) => {
 			const pending = await engine.pending(request);
 			if (!pending || pending.checks.length === 0) return [];
+			if (asked.size > MOST_OPEN) asked.clear();
 			return pagesOf(pending.checks).map((checks) => {
 				const question = questionFor(pending.folder, checks);
 				asked.set(question.id, { project: pending.project, checks });
-				if (asked.size > MOST_OPEN)
-					asked.delete(asked.keys().next().value as string);
 				return question;
 			});
 		},

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { refreshProof } from "../lib/checks";
+import { noteLateStarts } from "../lib/proofGate";
 import { useRoadmapStore } from "../store/roadmapStore";
 
 /** A commit made outside the app shows up within this time. */
@@ -15,6 +16,7 @@ export function useProofWatch(): void {
 		const schedule = (ms: number) => {
 			clearTimeout(timer);
 			timer = setTimeout(async () => {
+				await noteLateStarts();
 				const states = await refreshProof();
 				const running = states.some((s) => s.state === "running");
 				if (!stopped) schedule(running ? RUNNING_MS : IDLE_MS);

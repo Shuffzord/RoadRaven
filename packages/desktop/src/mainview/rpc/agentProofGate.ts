@@ -3,6 +3,7 @@
 import {
 	checksGuarding,
 	doneClaims,
+	guardsIn,
 	HUMAN_TYPE,
 	type NodeCheck,
 } from "../../../../../packages/core/src/check";
@@ -17,17 +18,28 @@ import type {
 import { type CheckState, commandText } from "../../../../../shared/checks";
 import { isPlanView } from "../../planView";
 import {
+	checkStates,
 	type NodeChange,
 	refreshProof,
 	runChecks,
-	startedCheck,
 } from "../lib/checks";
-import { NEW_NODE, planAfter, planOf, type WriteItem } from "../lib/planAfter";
+import {
+	NEW_NODE,
+	type PlanNode,
+	planAfter,
+	planOf,
+	type WriteItem,
+} from "../lib/planAfter";
 import {
 	categoryIn,
+	guardAbove,
+	inTurn,
+	isUnderWay,
 	judgeCurrent,
-	startsWork,
+	noteLateStarts,
+	noteStart,
 	unprovenOf,
+	writeCheckInPlace,
 } from "../lib/proofGate";
 import { useEventLogStore } from "../store/eventLogStore";
 import { useRoadmapStore } from "../store/roadmapStore";
@@ -36,6 +48,7 @@ import type { AgentResult } from "./agentRpcHandler";
 type Refusal = Extract<AgentResult, { ok: false }>;
 type ResolveStatus = (input: string) => string | undefined;
 type StatusSource = Pick<RoadmapSchema, "statusConfig">;
+type ResolveIn = (schema: StatusSource, input: string) => string | undefined;
 type Item = WriteItem & { git?: GitLinkPatch | null };
 
 /** Under the MCP server's 30 s request limit. */
@@ -72,7 +85,15 @@ function reported(state: CheckState) {
 	};
 }
 
-function nextStep(states: CheckState[]): string {
+/** `nodeId`: the node that is to be done. */
+function nextStep(nodeId: string, states: CheckState[]): string {
+	const finished = states.find(
+		(s) =>
+			guardAbove(nodeId).has(s.nodeId) &&
+			categoryIn(nodeOf(s.nodeId)?.status ?? "") === "done",
+	);
+	if (finished)
+		return `"${titleOf(finished.nodeId)}" is done already, and that does not cover work finished under it later. Set it back to an active status, call checkNode, and finish both.`;
 	const names = new Set(states.map((s) => s.state));
 	if (names.has("needs-approval"))
 		return "The human has to allow this check first: ask them to press Allow on the node in RoadRaven, then call checkNode again.";
@@ -100,14 +121,14 @@ function refusal(nodeId: string, states: CheckState[]): Refusal {
 				ok: false,
 				error: `"${title}" is done, and this write would leave it without proof: ${why}.`,
 				code,
-				hint: `Set "${title}" back to an active status first. ${nextStep(states)}`,
+				hint: `Set "${title}" back to an active status first. ${nextStep(nodeId, states)}`,
 				data,
 			}
 		: {
 				ok: false,
 				error: `"${title}" cannot be done yet: ${why}.`,
 				code,
-				hint: nextStep(states),
+				hint: nextStep(nodeId, states),
 				data,
 			};
 }
@@ -179,7 +200,7 @@ function lockedItems(items: Item[]): Set<Item> {
 }
 
 /** A done node the write would add, and the checks it needs for that. */
-type Claim = { nodeId: string; checkIds: string[] };
+type Claim = { nodeId: string; checkIds: string[]; above?: string };
 
 /**
  * The one rule: a write may not make a node done, or put an unproven check
@@ -197,10 +218,12 @@ function newClaims(
 	const isDone = (node: { status: string }) =>
 		categoryIn(node.status) === "done";
 	const before = doneClaims(planOf(nodes), isDone);
+	const guards = guardsIn(plan);
 	return [...doneClaims(plan, isDone)]
 		.map(([nodeId, checkIds]) => ({
 			nodeId,
 			checkIds: [...checkIds].filter((id) => !before.get(nodeId)?.has(id)),
+			above: guards.get(nodeId) === nodeId ? undefined : guards.get(nodeId),
 		}))
 		.filter((claim) => claim.checkIds.length > 0);
 }
@@ -214,6 +237,7 @@ async function unbacked(
 	const ids = [...new Set(claims.flatMap((claim) => claim.checkIds))];
 	const unproven = await unprovenOf(
 		ids.filter((id) => id !== NEW_NODE),
+		new Set(claims.flatMap(({ above }) => above ?? [])),
 		changes,
 	);
 	for (const { nodeId, checkIds } of claims) {
@@ -224,58 +248,6 @@ async function unbacked(
 		if (states.length > 0) refusals.set(nodeId, refusal(nodeId, states));
 	}
 	return refusals;
-}
-
-const branchOf = (git: Item["git"], node?: RoadmapNode) =>
-	(git?.branch ?? node?.git?.branch) as string | undefined;
-
-/** The status each named node ends in; "" for a new one that names none. */
-function finalStatuses(items: Item[], resolveStatus: ResolveStatus) {
-	const statuses = new Map(
-		items.map(({ nodeId }) => [nodeId, nodeOf(nodeId)?.status ?? ""]),
-	);
-	for (const { nodeId, status } of items)
-		if (status) statuses.set(nodeId, resolveStatus(status) ?? "");
-	return statuses;
-}
-
-/** The check that work starts on with this item, if any. */
-function checkToStart(item: Item, status: string): NodeCheck | undefined {
-	// A new node without a status starts open.
-	if (status === "" || categoryIn(status) === "open") return undefined;
-	if (item.check) return item.check;
-	return startsWork(item.nodeId, status)
-		? nodeOf(item.nodeId)?.check
-		: undefined;
-}
-
-/**
- * Lock the checks of nodes that this write starts work on, with the commit
- * they start at. Answers the writes to do once the gate has let it through.
- */
-async function startedChecks(
-	items: Item[],
-	resolveStatus: ResolveStatus,
-): Promise<(() => void)[]> {
-	const statuses = finalStatuses(items, resolveStatus);
-	return Promise.all(
-		items.map(async (item) => {
-			const node = nodeOf(item.nodeId);
-			// The same check sent again must not drop what the app noted on it.
-			if (item.check && node && isLocked(node))
-				return () => {
-					item.check = node.check;
-				};
-			const check = checkToStart(item, statuses.get(item.nodeId) ?? "");
-			if (!check) return () => undefined;
-			const started = await startedCheck(check, branchOf(item.git, node));
-			return () => {
-				if (item.check) item.check = started;
-				// In place, as the status write that follows is: it saves both.
-				else if (node) node.check = started;
-			};
-		}),
-	);
 }
 
 const RETRY: Refusal = {
@@ -312,6 +284,27 @@ function batchRefusal(items: Item[], refusals: (Refusal | null)[]): Refusal {
 		hint: [...hints].join(" "),
 		data: { failures },
 	};
+}
+
+/**
+ * A node that work has started on and that this write would take out from
+ * under the check that guards it: moved away, or given another one.
+ */
+function escapes(plan: PlanNode[] | undefined): Refusal | undefined {
+	if (!plan) return undefined;
+	const nodes = useRoadmapStore.getState().schema?.nodes ?? [];
+	const after = guardsIn(plan);
+	for (const [nodeId, guard] of guardsIn(nodes)) {
+		if (!guard || guard === after.get(nodeId)) continue;
+		if (!isUnderWay(nodeOf(nodeId)?.status)) continue;
+		return {
+			...locked(guard),
+			error: `Work on "${titleOf(nodeId)}" has started under the check on "${titleOf(guard)}", so an agent cannot take it out from under that check.`,
+			hint: "Finish it where it is, or tell the human what has to change.",
+			data: { nodeId },
+		};
+	}
+	return undefined;
 }
 
 /** Writes that would get around a check without any move to done. */
@@ -366,7 +359,7 @@ function answer(
 	const lockedOnes = lockedItems(items);
 	const [first] = [...refusals.values()];
 	if (tool !== "updateNodes") {
-		const nodeId = String(args.nodeId ?? args.parentId);
+		const nodeId = targetOf(args);
 		return logRefusal(tool, first ?? locked(nodeId), nodeId);
 	}
 	const perItem: (Refusal | null)[] = items.map((item) =>
@@ -379,38 +372,89 @@ function answer(
 	return batchRefusal(items, perItem);
 }
 
-/**
- * The refusal of an agent's write that checks forbid, or null. A write that
- * is wrong for another reason passes: the dispatcher answers that one.
- */
-export async function gateAgentWrite(
+/** A revision no roadmap has: the write is answered with stale_write. */
+const NO_REVISION = -1;
+
+/** The refusal of an agent's write that checks forbid, or the revision it is for. */
+async function judged(
 	tool: string,
 	args: Record<string, unknown>,
-	resolveIn: (schema: StatusSource, input: string) => string | undefined,
-): Promise<AgentResult | null> {
+	resolveIn: ResolveIn,
+): Promise<Refusal | number> {
 	const { agentRevision, schema } = useRoadmapStore.getState();
-	const expected = args.expectedRevision;
-	if (!schema || (typeof expected === "number" && expected !== agentRevision))
-		return null;
-	const no = forbidden(tool, args);
-	if (no) return logRefusal(tool, no, String(args.nodeId ?? args.parentId));
+	if (!schema) return agentRevision;
+	if ((args.expectedRevision ?? agentRevision) !== agentRevision)
+		return NO_REVISION;
 	const resolveStatus = (input: string) => resolveIn(schema, input);
-	const items = (args.updates ?? [args]) as Item[];
+	const no =
+		forbidden(tool, args) ??
+		escapes(planAfter(tool, args, schema.nodes, resolveStatus));
+	if (no) return logRefusal(tool, no, targetOf(args));
+	const items = itemsOf(args);
 	const changes = changesOf(items);
-	const verdict = await judgeCurrent(async () => ({
-		starts: STARTS_WORK.has(tool)
-			? await startedChecks(items, resolveStatus)
-			: [],
-		refusals: await unbacked(newClaims(tool, args, resolveStatus), changes),
-	}));
-	if (!verdict) return RETRY;
-	if (verdict.refusals.size > 0 || lockedItems(items).size > 0)
-		return answer(tool, args, items, verdict.refusals);
-	for (const write of verdict.starts) write();
-	return null;
+	const current = await judgeCurrent(() =>
+		unbacked(newClaims(tool, args, resolveStatus), changes),
+	);
+	if (!current) return RETRY;
+	return current.verdict.size > 0 || lockedItems(items).size > 0
+		? answer(tool, args, items, current.verdict)
+		: current.revision;
 }
 
-const STARTS_WORK = new Set(["createNode", "updateNodeStatus", "updateNodes"]);
+/** The node a refusal is logged on. */
+const targetOf = (args: Record<string, unknown>) =>
+	String(args.nodeId ?? args.parentId);
+
+const itemsOf = (args: Record<string, unknown>) =>
+	(args.updates ?? [args]) as Item[];
+
+/** The same check sent again must not drop what the app noted on it. */
+function keepNotes(items: Item[]): void {
+	for (const item of items) {
+		const node = nodeOf(item.nodeId);
+		if (item.check && node && isLocked(node)) item.check = node.check;
+	}
+}
+
+/** The tools that can start work, finish it, or move it under another check. */
+const GATED = new Set([
+	"createNode",
+	"updateNodeStatus",
+	"updateNodes",
+	"updateNodeType",
+	"moveNode",
+	"deleteNode",
+]);
+
+/**
+ * An agent's write, behind the checks. One that is wrong for another reason
+ * gets through to `write`, which answers that. `write` gets the revision that
+ * was judged as expectedRevision, so it writes to no other.
+ */
+export function gateAgentWrite(
+	tool: string,
+	args: Record<string, unknown>,
+	resolveIn: ResolveIn,
+	write: (args: Record<string, unknown>) => Promise<AgentResult>,
+): Promise<AgentResult> {
+	if (tool === "saveFileAs") return write(args).finally(noteLateStarts);
+	if (!GATED.has(tool)) return write(args);
+	return inTurn(async () => {
+		const verdict = await judged(tool, args, resolveIn);
+		if (typeof verdict !== "number") return verdict;
+		const items = itemsOf(args);
+		keepNotes(items);
+		const result = await write({ ...args, expectedRevision: verdict });
+		if (result.ok) await noteStarts(tool, items, result.data);
+		return result;
+	});
+}
+
+async function noteStarts(tool: string, items: Item[], data: unknown) {
+	const made = (data as { nodeId?: string } | undefined)?.nodeId;
+	const ids = tool === "createNode" ? [made] : items.map((i) => i.nodeId);
+	for (const id of new Set(ids)) if (id) await noteStart(id, writeCheckInPlace);
+}
 
 /** The checkNode tool: run what guards the node and say where it stands. */
 export async function checkNodeTool(
@@ -436,7 +480,8 @@ export async function checkNodeTool(
 				next: "No check guards this node, so done would be a claim without proof. Give it one with updateNodes({ updates: [{ nodeId, check }] }).",
 			},
 		};
-	const states = await runChecks(checkIds, WAIT_MS, args.again === true);
+	await runChecks(checkIds, WAIT_MS, args.again === true);
+	const states = await checkStates(checkIds, [], guardAbove(nodeId));
 	void refreshProof();
 	const unproven = states.filter(
 		(s) => s.state !== "passed" && s.state !== "accepted",
@@ -449,8 +494,10 @@ export async function checkNodeTool(
 			checks: states.map(reported),
 			next:
 				unproven.length > 0
-					? nextStep(unproven)
-					: "Every check passed for the current commit: the node may be done.",
+					? nextStep(nodeId, unproven)
+					: states.some((s) => s.state === "accepted")
+						? "The node may be done: every check passed, or the human accepted the node without."
+						: "Every check passed for the current commit: the node may be done.",
 		},
 	};
 }

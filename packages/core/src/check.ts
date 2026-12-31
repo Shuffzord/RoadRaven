@@ -97,11 +97,28 @@ export type CheckedNode = {
 const withFirst = (first: string | undefined, rest: string[]) =>
 	first === undefined ? rest : [first, ...rest];
 
+/** Whose check guards a node: its own, else the nearest above, not for `uat`. */
+const guardOf = (node: CheckedNode, above: string | undefined) =>
+	node.check ? node.id : node.type === HUMAN_TYPE ? undefined : above;
+
+/** For every node of a plan, the id of the node whose check guards it. */
+export function guardsIn(
+	nodes: readonly CheckedNode[],
+): Map<string, string | undefined> {
+	const guards = new Map<string, string | undefined>();
+	const walk = (node: CheckedNode, above: string | undefined) => {
+		guards.set(node.id, guardOf(node, above));
+		for (const child of node.children ?? [])
+			walk(child, node.check ? node.id : above);
+	};
+	for (const node of nodes) walk(node, undefined);
+	return guards;
+}
+
 /**
  * What the done nodes of a plan claim: for each, the ids of the nodes whose
- * checks must have passed. That is its own check, else its nearest ancestor's
- * (not for a `uat` node), and every one below it. A node that nothing guards
- * claims nothing and has an empty set.
+ * checks must have passed. That is the one that guards it and every one below. A
+ * node that nothing guards claims nothing and has an empty set.
  */
 export function doneClaims<T extends CheckedNode>(
 	nodes: readonly T[],
@@ -114,10 +131,12 @@ export function doneClaims<T extends CheckedNode>(
 			walk(child, own ?? guard),
 		);
 		if (isDone(node)) {
-			const above = node.type === HUMAN_TYPE ? own : (own ?? guard);
 			// Two nodes with one id share their claims, so neither hides the other's.
 			const shared = claims.get(node.id) ?? [];
-			claims.set(node.id, new Set([...shared, ...withFirst(above, below)]));
+			claims.set(
+				node.id,
+				new Set([...shared, ...withFirst(guardOf(node, guard), below)]),
+			);
 		}
 		return withFirst(own, below);
 	};

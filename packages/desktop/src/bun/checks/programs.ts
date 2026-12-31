@@ -7,8 +7,14 @@ import { delimiter, isAbsolute, join } from "node:path";
 // own libraries by relative path, which a project folder could answer.
 const DROPPED = /^(GIT_|LD_|DYLD_)/i;
 
+// npx and `bun run` put the project's own node_modules/.bin on the PATH of
+// what they start, and with that of the app in browser mode.
+const FROM_A_PROJECT = /[/\\]node_modules[/\\]\.bin([/\\]|$)/;
+
 const pathDirs = () =>
-	(process.env.PATH ?? "").split(delimiter).filter((dir) => isAbsolute(dir));
+	(process.env.PATH ?? "")
+		.split(delimiter)
+		.filter((dir) => isAbsolute(dir) && !FROM_A_PROJECT.test(dir));
 
 /** The app's environment, safe to start a program with in a project folder. */
 export function cleanEnv(): NodeJS.ProcessEnv {

@@ -41,8 +41,16 @@ async function ask<K extends keyof CheckRpc>(
 export type NodeChange = Pick<RoadmapNode, "id"> &
 	Partial<Pick<RoadmapNode, "check" | "git">>;
 
-/** The request for these nodes' checks, with `changes` as if applied. */
-function requestFor(nodeIds: string[], changes: NodeChange[]): CheckRequest {
+/**
+ * The request for these nodes' checks, with `changes` as if applied. Those in
+ * `reopened` are asked about as if not done: what held when they were finished,
+ * or your word for them, does not cover work that is finished under them now.
+ */
+function requestFor(
+	nodeIds: string[],
+	changes: NodeChange[],
+	reopened: ReadonlySet<string> = new Set(),
+): CheckRequest {
 	const { nodeIndex, schema, filePath } = useRoadmapStore.getState();
 	const targets = nodeIds.flatMap((nodeId) => {
 		const node = nodeIndex.get(nodeId);
@@ -53,7 +61,7 @@ function requestFor(nodeIds: string[], changes: NodeChange[]): CheckRequest {
 		) as RoadmapNode;
 		if (!after.check) return [];
 		const { branch, repo, pr } = readGitLink(after) ?? {};
-		const done = isDone(schema ?? {}, node.status);
+		const done = isDone(schema ?? {}, node.status) && !reopened.has(nodeId);
 		return [{ nodeId, check: after.check, branch, repo, pr, done }];
 	});
 	return { filePath, targets };
@@ -63,17 +71,22 @@ function requestFor(nodeIds: string[], changes: NodeChange[]): CheckRequest {
 export async function checkStates(
 	nodeIds: string[],
 	changes: NodeChange[] = [],
+	reopened?: ReadonlySet<string>,
 ): Promise<CheckState[]> {
-	const request = requestFor(nodeIds, changes);
-	const states = await ask("getCheckStates", request);
-	return (
-		states ??
-		request.targets.map(({ nodeId }) => ({
-			nodeId,
-			state: "unavailable",
-			reason: "checks run in the RoadRaven app only",
-		}))
-	);
+	const request = requestFor(nodeIds, changes, reopened);
+	const states = (await ask("getCheckStates", request)) ?? [];
+	const known = new Set(states.map((s) => s.nodeId));
+	// Every id gets an answer: one that is left out would count as proven.
+	const missing = nodeIds
+		.filter((id) => !known.has(id))
+		.map((nodeId): CheckState => {
+			const asked = request.targets.some((t) => t.nodeId === nodeId);
+			const reason = asked
+				? "checks run in the RoadRaven app only"
+				: "its check was not found: is its id used twice?";
+			return { nodeId, state: "unavailable", reason };
+		});
+	return [...states, ...missing];
 }
 
 export async function runChecks(
@@ -122,11 +135,12 @@ export async function startedCheck(
 	check: NodeCheck,
 	branch: string | undefined,
 ): Promise<NodeCheck> {
-	if (check.locked) return check;
+	const locked = check.locked ? check : { ...check, locked: true as const };
+	if (check.base) return locked;
 	const { filePath } = useRoadmapStore.getState();
 	const answer = await ask("currentCommit", { filePath, branch });
-	const base = check.base ?? answer?.commit ?? undefined;
-	return base ? { ...check, locked: true, base } : { ...check, locked: true };
+	if (answer?.commit) return { ...check, locked: true, base: answer.commit };
+	return locked;
 }
 
 /** Ids of the open roadmap's nodes that have a check of their own. */

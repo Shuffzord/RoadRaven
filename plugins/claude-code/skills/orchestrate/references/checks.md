@@ -28,6 +28,7 @@ check: {
 
 - `run` should cover the acceptance tests **and** the existing suite. For
   several commands, use the project's own script that runs them all.
+  Name a tool of the project through its runner: `["npx", "vitest", "run"]`.
 - `files.changed` and `files.unchanged` take glob patterns and count from the
   commit at which the phase first left its open status.
 - `landedOn: "origin/main"` needs the commit to be on that branch;
@@ -52,6 +53,9 @@ and `git worktree`, and set `git.branch` on its node; the check then runs there.
 - **running:** call it again. **stale:** the project changed since; run again.
 - **needs-approval, unavailable:** tell the human what the reason says, and
   set the phase waiting only if nothing else can go on.
+
+Finish the tasks under a phase before the phase, or in the same `updateNodes()`
+call: a phase that is done does not cover work finished under it later.
 
 A passing check does not end your review: a requirement no test covers is
 still yours to verify. Where no command can judge, use a `uat` child.

@@ -1,6 +1,7 @@
 // Node checks against real git repositories (docs/node-proof.md).
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -169,6 +170,21 @@ describe("approval", () => {
 			delete process.env.LD_PRELOAD;
 		}
 		expect(existsSync(mark)).toBe(false);
+	});
+
+	it("ignores the folders npm puts on the PATH from a project", async () => {
+		const bin = join(repo, "node_modules", ".bin");
+		put("node_modules/.bin/node", "#!/bin/sh\nexit 0\n");
+		chmodSync(join(bin, "node"), 0o755);
+		commit({ ".gitignore": "runs.log\nnode_modules\n" });
+		await allow(DONE_SAYS_YES);
+		const path = process.env.PATH;
+		process.env.PATH = `${bin}:${path}`;
+		try {
+			expect((await run(target(DONE_SAYS_YES))).state).toBe("failed");
+		} finally {
+			process.env.PATH = path;
+		}
 	});
 
 	it("does not run a filter that came with the repository, submodules included", async () => {
@@ -476,6 +492,64 @@ describe("files", () => {
 		expect((await run(target(check, { done: true }))).state).toBe("passed");
 		commit({ "tests/more.test.ts": "1" });
 		expect((await run(target(check))).state).toBe("failed");
+	});
+});
+
+describe("a finished phase that work goes on under", () => {
+	it("has to hold in full again, not only its command", async () => {
+		await allow(DONE_SAYS_YES);
+		const check = {
+			...DONE_SAYS_YES,
+			files: { unchanged: ["tests/**"] },
+			base: git("rev-parse", "HEAD"),
+		};
+		commit({ "done.txt": "yes" });
+		expect((await run(target(check))).state).toBe("passed");
+		commit({ "tests/a.test.ts": "weaker" });
+		expect((await run(target(check, { done: true }))).state).toBe("passed");
+		expect((await state(target(check))).state).toBe("stale");
+		expect(await run(target(check))).toMatchObject({
+			state: "failed",
+			reason: expect.stringContaining("tests/a.test.ts changed"),
+		});
+	});
+});
+
+describe("a repository set up so that git looks away", () => {
+	it("cannot swap a commit with git replace", async () => {
+		const base = git("rev-parse", "HEAD");
+		const check = { files: { unchanged: ["tests/**"] }, base };
+		await allow(check);
+		const weaker = commit({ "tests/a.test.ts": "weaker" });
+		const swap = git("commit-tree", `${weaker}^{tree}`, "-m", "x");
+		git("replace", base, swap);
+		expect((await run(target(check))).state).toBe("failed");
+	});
+
+	it("cannot hide a change of the same size and time", async () => {
+		await allow(DONE_SAYS_YES);
+		commit({ "done.txt": "not" });
+		const past = new Date(2001, 0, 1);
+		utimesSync(join(repo, "done.txt"), past, past);
+		git("config", "core.trustctime", "false");
+		git("config", "core.checkStat", "minimal");
+		git("status");
+		// git compares the time of change by the second.
+		await new Promise((done) => setTimeout(done, 1100));
+		put("done.txt", "yes");
+		utimesSync(join(repo, "done.txt"), past, past);
+		expect(git("status", "--porcelain")).toBe(""); // git itself is fooled
+		expect(await run(target(DONE_SAYS_YES))).toMatchObject({
+			state: "not-run",
+			reason: expect.stringContaining("done.txt"),
+		});
+	});
+
+	it("still works with an honest filter of its own", async () => {
+		await allow(DONE_SAYS_YES);
+		commit({ "done.txt": "yes" });
+		git("config", "filter.strip.clean", '"/v/.venv/bin/python" -m strip');
+		expect((await run(target(DONE_SAYS_YES))).state).toBe("passed");
 	});
 });
 

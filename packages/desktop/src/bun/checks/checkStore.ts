@@ -13,6 +13,8 @@ const ProofSchema = z.object({
 	ok: z.boolean(),
 	/** Set when the user marked the node done without a passing check. */
 	accepted: z.boolean().optional(),
+	/** Only the command was run: the node was done, the rest held before. */
+	settled: z.boolean().optional(),
 	commit: z.string(),
 	at: z.string(),
 	reason: z.string().optional(),
