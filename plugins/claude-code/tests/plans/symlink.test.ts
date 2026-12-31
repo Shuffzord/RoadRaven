@@ -10,20 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followPlans } from "../../src/plans/follow";
+import { linksWork } from "./can-symlink";
 
-/** Windows refuses links without Developer Mode or admin rights. */
-function canSymlink(): boolean {
-	const dir = mkdtempSync(join(tmpdir(), "can-link-"));
-	try {
-		symlinkSync(dir, join(dir, "link"), "dir");
-		return true;
-	} catch {
-		return false;
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-}
-const linksWork = canSymlink();
 const NEEDS_LINKS = linksWork ? "" : " [skipped: cannot create symlinks here]";
 
 const OUTSIDE = '{"version":"1.0","title":"mine","statusConfig":[],"nodes":[]}';

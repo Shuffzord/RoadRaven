@@ -136,6 +136,15 @@ export function createPlanSync(
 	// Ids carry over only from a view of this folder: another's is not read.
 	const found = previousRoadmap(out);
 	let previous = from(found) === source ? found : null;
+	/** Said once, when a shared --out is taken over from another folder. */
+	let replaced: PlanProblem | undefined =
+		from(found) && !previous
+			? {
+					path: out,
+					message: `held "${found?.title}", the view of another folder; it now holds this one`,
+					notice: true,
+				}
+			: undefined;
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
 
 	/** What this process last read of each file; never written anywhere. */
@@ -184,6 +193,8 @@ export function createPlanSync(
 				writeFileSync(join(dirname(out), ".gitignore"), "*\n");
 		}
 		writeInPlace(out, json);
+		if (replaced) problems.push(replaced);
+		replaced = undefined;
 		written = json;
 		previous = roadmap;
 		return { written: true, files: paths.length, problems };

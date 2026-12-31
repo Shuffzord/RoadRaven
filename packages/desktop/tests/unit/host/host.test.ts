@@ -313,6 +313,13 @@ describe("status events and a view of plan files", () => {
 		await agent.close();
 	};
 
+	it("keeps no backup of the view outside the project", async () => {
+		await start({ bootFile: path });
+		const backups = join(getUserDataDir(), "backups");
+		const names = existsSync(backups) ? readdirSync(backups) : [];
+		expect(names.filter((n) => n.startsWith("plans."))).toEqual([]);
+	});
+
 	it("ignores a status frame and writes no events file", async () => {
 		await start({ bootFile: path });
 		await sendStatus();

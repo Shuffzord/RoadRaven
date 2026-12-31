@@ -141,8 +141,15 @@ installed instead of Playwright's.
 - Only checkboxes and status marks count. A section of plain bullets is left
   out, so a file whose `## Done` section is all ticked and whose `## Next`
   section is plain bullets shows as done.
-- A node keeps its id when its line is moved, ticked or reworded. A line that is
-  rewritten beyond recognition and moved at the same time counts as a new node.
+- A node keeps its id when its line is moved, ticked or reworded. A line
+  that is rewritten beyond recognition and moved at the same time counts as
+  a new node. The one exception: a card you had moved or reworded, and the
+  cards under it, in a file that a restart or `--once` run could not read,
+  comes back with a new id. The same holds for a file a slow save left empty
+  for a moment. Unchanged cards keep their ids.
+- Give each folder its own `--out` file. A view written by another folder is
+  replaced, and the command says so; two folders sharing one file overwrite
+  each other.
 - When the command creates `.roadraven/`, it puts a `.gitignore` in it, so the
   folder stays out of `git status`. A `.roadraven/` that was already there is
   left as it is: add the view to your own ignore rules if you need to.
@@ -156,7 +163,6 @@ installed instead of Playwright's.
   one with the conflict in its front matter. A conflict in the body of a
   markdown file is shown as it stands, with the cards from both sides. The other
   files are read as usual, and a left-out file's cards come back once it can be
-  read. A card you had moved or reworded in that file may come back as a new
-  card.
+  read.
 - RoadRaven keeps no copy of your plan files. Their text is in the view it
   writes (`.roadraven/`, or your `--out` file) and nowhere else on disk.

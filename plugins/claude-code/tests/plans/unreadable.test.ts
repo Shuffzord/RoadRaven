@@ -18,6 +18,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanRoadmapNode } from "../../src/plans/build";
 import { readers } from "../../src/plans/readers/index";
 import { createPlanSync } from "../../src/plans/watch";
+import { linksWork } from "./can-symlink";
+
+/** A file the system will not open, without needing permission bits. */
+const locked = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs", async (original) => {
+	const real = await original<typeof import("node:fs")>();
+	const readFileSync = (path: unknown, options?: unknown) => {
+		if (path === locked.path)
+			throw Object.assign(new Error("locked"), { code: "EACCES" });
+		return real.readFileSync(path as string, options as "utf-8");
+	};
+	return { ...real, readFileSync, default: { ...real, readFileSync } };
+});
 
 let top: string;
 let dir: string;
@@ -45,6 +58,7 @@ beforeEach(() => {
 	mkdirSync(dir);
 });
 afterEach(() => {
+	locked.path = "";
 	vi.useRealTimers();
 	rmSync(top, { recursive: true, force: true });
 });
@@ -96,7 +110,19 @@ describe("two projects sharing one --out", () => {
 		const { problems } = run(b, out);
 		expect(nodes(out)).toEqual(alone(b));
 		expect(ids(out)["write the new release notes"]).not.toBe(carried);
-		expect(problems.map((p) => p.path)).toEqual(["TODO.md"]);
+		expect(problems.map((p) => p.path)).toEqual(
+			remove ? ["TODO.md"] : ["TODO.md", out],
+		);
+	});
+
+	it("says once that --out held another folder's view", () => {
+		const out = join(top, "shared.json");
+		projectA(out);
+		const b = projectB();
+		expect(run(b, out).problems.at(-1)?.message).toBe(
+			'held "proj plans", the view of another folder; it now holds this one',
+		);
+		expect(run(b, out).problems.map((p) => p.path)).toEqual(["TODO.md"]);
 	});
 
 	it("B's view holds nothing of A's while A's watcher runs", () => {
@@ -168,7 +194,21 @@ describe("an unreadable file", () => {
 		expect(problems).toEqual([expect.objectContaining({ path: "PLAN.md" })]);
 	});
 
-	it("has the same ids once it is readable again", () => {
+	it("that cannot be opened keeps its cards only while watched", () => {
+		const a = watching();
+		locked.path = join(dir, "PLAN.md");
+		put("TODO.md", "- [x] first\n");
+		a.look();
+		a.stop();
+		expect(cards()).toContain("big card: not-started");
+		const { problems } = run();
+		expect(cards().join()).not.toContain("big card");
+		expect(problems).toEqual([
+			{ path: "PLAN.md", message: "cannot be read (EACCES)" },
+		]);
+	});
+
+	it("has unchanged cards keep their ids once it is readable again", () => {
 		run();
 		const before = ids();
 		grow("PLAN.md");
@@ -176,6 +216,20 @@ describe("an unreadable file", () => {
 		put("PLAN.md", "- [ ] big card\n");
 		run();
 		expect(ids()).toEqual(before);
+	});
+
+	it("may give a moved card a new id once it is readable again", () => {
+		put("PLAN.md", "## A\n- [ ] ship it\n## B\n- [ ] other\n");
+		run();
+		put("PLAN.md", "## A\n## B\n- [ ] other\n- [ ] ship it\n");
+		run();
+		const moved = ids();
+		grow("PLAN.md");
+		run();
+		put("PLAN.md", "## A\n## B\n- [ ] other\n- [ ] ship it\n");
+		run();
+		expect(ids()["ship it"]).not.toBe(moved["ship it"]);
+		expect(ids().other).toBe(moved.other);
 	});
 
 	it("leaves no copy of any plan text outside the project", () => {
@@ -330,19 +384,22 @@ describe("front matter and fences in damaged files", () => {
 });
 
 describe("what a watcher remembers", () => {
-	it("is forgotten when a link takes the file's place", () => {
-		put("TODO.md", "- [ ] old card\n");
-		put("PLAN.md", "- [ ] other card\n");
-		const a = watching();
-		rmSync(join(dir, "TODO.md"));
-		symlinkSync(join(dir, "PLAN.md"), join(dir, "TODO.md"));
-		a.look();
-		rmSync(join(dir, "TODO.md"));
-		grow("TODO.md");
-		a.look();
-		a.stop();
-		expect(cards().join()).not.toContain("old card");
-	});
+	it.skipIf(!linksWork)(
+		"is forgotten when a link takes the file's place",
+		() => {
+			put("TODO.md", "- [ ] old card\n");
+			put("PLAN.md", "- [ ] other card\n");
+			const a = watching();
+			rmSync(join(dir, "TODO.md"));
+			symlinkSync(join(dir, "PLAN.md"), join(dir, "TODO.md"));
+			a.look();
+			rmSync(join(dir, "TODO.md"));
+			grow("TODO.md");
+			a.look();
+			a.stop();
+			expect(cards().join()).not.toContain("old card");
+		},
+	);
 
 	it("covers a legacy tasks.json caught half written", () => {
 		const path = "tasks/tasks.json";
@@ -354,5 +411,25 @@ describe("what a watcher remembers", () => {
 		a.stop();
 		expect(cards()).toEqual(before);
 		expect(a.problems()).toEqual([expect.objectContaining({ path })]);
+	});
+});
+
+describe("a Backlog.md subtask", () => {
+	const file = (id: string, title: string, more = "") =>
+		`---\nid: ${id}\ntitle: ${title}\nstatus: To Do\n${more}---\n`;
+	const child = "backlog/tasks/task-3 - Child.md";
+
+	it("keeps its id when moved to another parent, and when it has none", () => {
+		put("backlog/tasks/task-1 - One.md", file("task-1", "One"));
+		put("backlog/tasks/task-2 - Two.md", file("task-2", "Two"));
+		put(child, file("task-3", "Child", "parent_task_id: task-1\n"));
+		run();
+		const { Child } = ids();
+		put(child, file("task-3", "Child", "parent_task_id: task-2\n"));
+		run();
+		expect(ids().Child).toBe(Child);
+		put(child, file("task-3", "Child"));
+		run();
+		expect(ids().Child).toBe(Child);
 	});
 });
