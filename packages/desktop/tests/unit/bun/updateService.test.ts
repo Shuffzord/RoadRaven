@@ -530,4 +530,15 @@ describe("updateService", () => {
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(fakeUpdater.checkForUpdate).not.toHaveBeenCalled();
 	});
+
+	it("closing asks again when the approved restart did not happen", async () => {
+		const quitIsOff = vi.fn();
+		fakeUpdater.applyUpdate.mockRejectedValue(new Error("swap failed"));
+		const service = createUpdateService({
+			flushPending: noFlush,
+			approveQuit: () => quitIsOff,
+		});
+		await service.apply();
+		expect(quitIsOff).toHaveBeenCalledTimes(1);
+	});
 });

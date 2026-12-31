@@ -27,14 +27,17 @@ import {
 	refreshInstalledMcpServer,
 } from "./mcpInstaller";
 import { onBeforeQuit } from "./platform/lifecycle";
+import { setMacMenu } from "./platform/menu";
 import { showNotification } from "./platform/notifications";
 import { installDefaultCa } from "./platform/tlsRoots";
 import { getReleaseChannel } from "./platform/updater";
 import {
+	activateMainWindow,
 	closeMainWindow,
 	createMainWindow,
 	defineMainRpc,
 	onWillClose,
+	type WillCloseEvent,
 } from "./platform/window";
 import { createCheckRpcHandlers } from "./rpc/checkRpc";
 import { createDialogRpcHandlers } from "./rpc/dialogRpc";
@@ -49,6 +52,7 @@ import { createUpdateRpcHandlers } from "./rpc/updateRpc";
 import { createWindowRpcHandlers } from "./rpc/windowRpc";
 import { deleteSentinel, writeSentinel } from "./sentinel";
 import { loadSettings, saveSettings } from "./settings";
+import { claimSingleInstance } from "./singleInstance";
 import { startThemeWatcher } from "./themeWatcher";
 import { createUpdateService } from "./updater/updateService";
 
@@ -58,7 +62,13 @@ export type { RoadmapRPCType };
 // the app entry rather than reaching into the saveFile module directly.
 export { flushPending, pushDialogAllowlistPath };
 
-// Initialize logging before anything else (D-21)
+// Before anything else, logging included: a second start must not rotate the
+// running app's log or write its sentinel.
+let showWindow = (): void => undefined; // set once there is a window
+if (!(await claimSingleInstance(await getReleaseChannel(), () => showWindow())))
+	process.exit(0);
+
+// Initialize logging first (D-21)
 await setupBunLogging();
 bunLogger.info("Bun process starting");
 
@@ -229,7 +239,23 @@ async function getMainViewUrl(): Promise<string> {
 // before-quit emit) cannot tear an atomicWrite mid-rename — the SIGINT
 // handler's process.exit(0) waits for the same promise the before-quit
 // handler is awaiting.
-onBeforeQuit(async () => {
+const closeGuard = createCloseGuard({
+	confirmClose: () =>
+		mainWindow.webview.rpc?.request.confirmClose({}) ??
+		Promise.resolve({ allow: true }),
+	closeWindow: () => closeMainWindow(mainWindow),
+});
+
+// macOS asks the app, not its window, to quit from the Dock and at logout.
+// Elsewhere every way out closes the window, which has asked already.
+function mayQuit(event: WillCloseEvent): boolean {
+	if (process.platform !== "darwin" || !mainWindow) return true;
+	closeGuard.onCloseRequest(event);
+	return event.response.allow;
+}
+
+onBeforeQuit(async (event) => {
+	if (!mayQuit(event)) return;
 	if (eventServerHandle) {
 		await eventServerHandle.stop();
 	}
@@ -271,7 +297,10 @@ installDefaultCa();
 // v0.8.5: self-update service. Created before the RPC table because its
 // handlers close over it; the push subscription and launch check are wired
 // after the window exists (below).
-const updateService = createUpdateService({ flushPending });
+const updateService = createUpdateService({
+	flushPending,
+	approveQuit: closeGuard.approve,
+});
 
 // Define RPC handlers before creating the window (Electrobun pattern)
 const rpc = defineMainRpc<RoadmapRPCType>({
@@ -327,6 +356,8 @@ const rpc = defineMainRpc<RoadmapRPCType>({
 	},
 });
 
+setMacMenu();
+
 // Create the main application window
 const url = await getMainViewUrl();
 
@@ -342,21 +373,15 @@ mainWindow = createMainWindow<AppRpc>({
 	},
 });
 
+showWindow = () => activateMainWindow(mainWindow);
+
 export { mainWindow };
 
 // v0.8.2 A1: window close guard — the renderer gets to flush autosave / prompt
 // for untitled edits before the window goes. See closeGuard.ts for why this
 // is a deny-then-close-programmatically round trip rather than an awaited
 // handler.
-onWillClose(
-	mainWindow,
-	createCloseGuard({
-		confirmClose: () =>
-			mainWindow.webview.rpc?.request.confirmClose({}) ??
-			Promise.resolve({ allow: true }),
-		closeWindow: () => closeMainWindow(mainWindow),
-	}),
-);
+onWillClose(mainWindow, closeGuard.onCloseRequest);
 
 showNotification({
 	title: "RoadRaven",

@@ -269,6 +269,18 @@ function errorDetail(frame: EventFrame, validStatusIds?: string[]): string {
 		: frame.nodeId;
 }
 
+/**
+ * A browser puts an Origin on every WebSocket handshake and does not hold
+ * WebSockets to the same-origin policy, so being bound to 127.0.0.1 keeps no
+ * page out: any site the user has open could drive the agent API. Agents'
+ * clients send no Origin. The browser-mode host passes its own `serve`, whose
+ * front (src/host/httpFront.ts) has applied its own rules, which let its own
+ * pages in.
+ */
+function isFromWebPage(req: Request): boolean {
+	return req.headers.get("origin") !== null;
+}
+
 export async function startEventServer(
 	opts: StartOptions,
 ): Promise<
@@ -309,6 +321,11 @@ export async function startEventServer(
 					return new Response("internal error", { status: 500 });
 				},
 				fetch(req, srv) {
+					if (!opts.serve && isFromWebPage(req)) {
+						return new Response("Forbidden: web pages cannot connect.", {
+							status: 403,
+						});
+					}
 					const url = new URL(req.url);
 					if (
 						url.pathname === "/" &&

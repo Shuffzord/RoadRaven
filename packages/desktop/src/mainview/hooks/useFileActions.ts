@@ -4,6 +4,7 @@ import type { RoadmapRPCType } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { basename, dirname } from "../lib/filePath";
 import { applyStatusEvents } from "../lib/proofGate";
+import { reportFailedSaveAs } from "../lib/saveAsFailure";
 // Cycle useFileActions → rpc → rpcHandlers → useFileActions: rpc reaches back
 // here only via dynamic import() at call time, so there is no runtime init
 // cycle. Suppression anchored to this static edge (the only one fallow can match).
@@ -400,6 +401,7 @@ async function saveAsSerialized(
 		schema: state.schema,
 		...saveAsDefaults(state.filePath),
 	});
+	reportFailedSaveAs(result);
 	if (!result?.filePath) return result;
 	useRoadmapStore.setState({
 		filePath: result.filePath,

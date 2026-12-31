@@ -1,0 +1,132 @@
+name: macOS
+
+# Builds the unsigned macOS app and exercises it on real Mac runners.
+on:
+  pull_request:
+    # What ends up in the app, and what installs and tests it.
+    paths:
+      - 'packages/desktop/**'
+      - 'packages/core/src/**'
+      - 'shared/**'
+      - 'plugins/claude-code/src/**'
+      - 'bun.lock'
+      - 'install.sh'
+      - 'scripts/macos/**'
+      - '.github/workflows/macos.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'packages/desktop/**'
+      - 'packages/core/src/**'
+      - 'shared/**'
+      - 'plugins/claude-code/src/**'
+      - 'bun.lock'
+      - 'install.sh'
+      - 'scripts/macos/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          # The last Intel image GitHub offers; it goes away in fall 2027.
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.hutch
+          key: ${{ runner.os }}-${{ runner.arch }}-hutch-${{ hashFiles('**/bun.lock') }}
+      - run: bun install
+      - run: bun run --cwd packages/desktop build
+      - run: bun run --cwd packages/desktop build:mcp
+      - name: Build the app (stable channel), then once more at a higher version
+        # The second build is what the update check updates to.
+        env:
+          # A local update server instead of the GitHub release: it skips the
+          # delta patch and lets the update check serve its own release.
+          ROADRAVEN_UPDATE_BASE_URL: http://127.0.0.1:8765
+          # Ad-hoc signing; see SIGNING in packages/desktop/electrobun.config.ts.
+          ELECTROBUN_DEVELOPER_ID: '-'
+        run: |
+          bunx electrobun build --env=stable
+          mkdir -p "$RUNNER_TEMP/out/next"
+          mv artifacts "$RUNNER_TEMP/out/release"
+          mv build "$RUNNER_TEMP/build"
+          sed -i '' 's/"version": ".*"/"version": "99.0.0"/' package.json
+          bun run build
+          bunx electrobun build --env=stable
+          mv artifacts/stable-* "$RUNNER_TEMP/out/next/"
+        working-directory: packages/desktop
+      - name: Show what was built
+        if: ${{ !cancelled() }}
+        run: |
+          ls -la "$RUNNER_TEMP"/out/*
+          app=$(ls -d "$RUNNER_TEMP"/build/*/*.app | head -1)
+          cat "$app/Contents/Info.plist"
+          codesign -dv --verbose=4 "$app" || true
+          codesign --verify --deep --strict --verbose=2 "$app" || true
+          for f in "$app"/Contents/MacOS/*; do file "$f"; codesign -dv "$f" 2>&1 | grep -i "signature\|flags\|not signed" || true; done
+          spctl -a -vv "$app" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  exercise:
+    name: Install and use (${{ matrix.runner }})
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: arm64, runner: macos-26 }
+          - { arch: x64, runner: macos-15-intel }
+    # A fresh machine: nothing from the build is on it but the artifacts.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/built
+      - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/built" "$RUNNER_TEMP/exercise"
+      - name: Look at the installed app
+        if: ${{ !cancelled() }}
+        run: |
+          cd /Applications/RoadRaven.app/Contents && find . -maxdepth 2 | head -60
+          codesign --verify --deep --strict --verbose=2 /Applications/RoadRaven.app || true
+          xattr -lr /Applications/RoadRaven.app | head -5
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/* "$RUNNER_TEMP/exercise/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: exercise-${{ matrix.runner }}
+          path: ${{ runner.temp }}/exercise/
+          retention-days: 30

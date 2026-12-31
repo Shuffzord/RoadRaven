@@ -1,11 +1,11 @@
 /**
  * Native save-file dialog via shell-out to the OS-provided dialog tool:
  *   - Windows → PowerShell + System.Windows.Forms.SaveFileDialog
- *   - macOS   → osascript + `choose file name`
+ *   - macOS   → osascript + NSSavePanel
  *   - Linux   → zenity --file-selection --save
  *
  * These are the standard documented invocation patterns from each platform's
- * own docs (Microsoft System.Windows.Forms, Apple AppleScript, GNOME zenity).
+ * own docs (Microsoft System.Windows.Forms, Apple AppKit, GNOME zenity).
  * Pattern referenced from nativefiledialog-for-bun's script fallbacks
  * (https://github.com/Catharacta/nativefiledialog-for-bun) when designing this
  * module; no code copied.
@@ -103,29 +103,49 @@ function formatWindowsFilter(filters?: FileFilter[]): string {
 async function saveFileMacOS(
 	options: SaveDialogOptions,
 ): Promise<string | null> {
-	const promptArg = options.title
-		? ` with prompt "${escapeAS(options.title)}"`
-		: "";
-	const defaultNameArg = options.defaultName
-		? ` default name "${escapeAS(options.defaultName)}"`
-		: "";
-	const defaultLocationArg = options.defaultPath
-		? ` default location "${escapeAS(options.defaultPath)}"`
-		: "";
+	return runDialog([
+		"osascript",
+		"-l",
+		"JavaScript",
+		"-e",
+		macSaveScript(options),
+	]);
+}
 
-	// AppleScript `choose file name` returns a file reference; POSIX path
-	// converts it to a /usr/style path. Wrap in try/on error to map cancel
-	// (error -128) to an empty string instead of a non-zero exit.
-	const script = [
-		"try",
-		`  set f to choose file name${promptArg}${defaultNameArg}${defaultLocationArg}`,
-		"  return POSIX path of f",
-		"on error",
-		'  return ""',
-		"end try",
-	].join("\n");
-
-	return runDialog(["osascript", "-e", script]);
+/**
+ * Opens an NSSavePanel and returns the chosen path, "" on cancel. Exported for
+ * tests.
+ *
+ * Not AppleScript's `choose file name`: on macOS 15 and 26 its window opens
+ * without the keyboard, so what the user types lands in the roadmap behind it.
+ */
+export function macSaveScript(options: SaveDialogOptions): string {
+	const extensions = options.filters?.flatMap((f) => f.extensions) ?? [];
+	// JSON is valid JavaScript, so no value can end its string.
+	const js = JSON.stringify;
+	return [
+		'ObjC.import("AppKit");',
+		"const app = $.NSApplication.sharedApplication;",
+		"app.setActivationPolicy(1);", // accessory: may take the keyboard, no Dock icon
+		// Cmd+X/C/V/A work only through a menu, also in a process that shows none.
+		"const edit = $.NSMenu.alloc.initWithTitle('Edit');",
+		"for (const [name, action, key] of [['Cut', 'cut:', 'x'], ['Copy', 'copy:', 'c'], ['Paste', 'paste:', 'v'], ['Select All', 'selectAll:', 'a']]) edit.addItemWithTitleActionKeyEquivalent(name, action, key);",
+		"const bar = $.NSMenu.alloc.init;",
+		"bar.addItem($.NSMenuItem.alloc.init);",
+		"bar.itemAtIndex(0).submenu = edit;",
+		"app.mainMenu = bar;",
+		"const panel = $.NSSavePanel.savePanel;",
+		options.title && `panel.message = ${js(options.title)};`,
+		options.defaultName &&
+			`panel.nameFieldStringValue = ${js(options.defaultName)};`,
+		options.defaultPath &&
+			`panel.directoryURL = $.NSURL.fileURLWithPath(${js(options.defaultPath)});`,
+		extensions.length > 0 && `panel.allowedFileTypes = $(${js(extensions)});`,
+		"app.activateIgnoringOtherApps(true);",
+		'panel.runModal == 1 ? panel.URL.path.js : "";',
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 // ─── Linux ────────────────────────────────────────────────────────────────────
@@ -153,9 +173,12 @@ async function runDialog(cmd: string[]): Promise<string | null> {
 		const proc = spawn(cmd, { stdout: "pipe", stderr: "pipe" });
 		const exitCode = await proc.exited;
 		const output = (await new Response(proc.stdout).text()).trim();
-		// Non-zero exit on cancel is normal for zenity (1 = cancel) and may
-		// also occur for AppleScript user-cancel — treat empty output as null
-		// regardless of exit code.
+		// Non-zero exit on cancel is normal for zenity (1 = cancel), so empty
+		// output is a cancel whatever the exit code. osascript exits 0 on cancel:
+		// a non-zero exit there is a broken script.
+		if (!output && exitCode !== 0 && cmd[0] === "osascript") {
+			throw new Error((await new Response(proc.stderr).text()).trim());
+		}
 		if (!output) return null;
 		// Successful dialogs always return the path on stdout; if exit was
 		// non-zero AND we got output, log but still return the path.
@@ -177,8 +200,4 @@ async function runDialog(cmd: string[]): Promise<string | null> {
 
 function escapePs(str: string): string {
 	return str.replace(/'/g, "''");
-}
-
-function escapeAS(str: string): string {
-	return str.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }

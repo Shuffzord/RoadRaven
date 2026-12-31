@@ -1,0 +1,111 @@
+name: Release rehearsal
+
+# Builds a whole release at a made-up version, installs it on clean machines
+# with the README's one-line commands, and walks through `bun run release`.
+# It cannot publish: the token of every job here is read-only, and it has no
+# npm or MCP Registry credentials.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Made-up version, higher than the current one'
+        default: '99.0.0'
+        type: string
+  # A change to the release itself is rehearsed in its pull request.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-build.yml
+      - .github/workflows/release-rehearsal.yml
+      - scripts/release*.ts
+      - scripts/install-trial.ts
+      - install.*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: ${{ inputs.version || '99.0.0' }}
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/release-build.yml
+    with:
+      version: ${{ inputs.version || '99.0.0' }}
+
+  install:
+    name: Install on ${{ matrix.runner }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, ubuntu-24.04, macos-15, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      - name: Install the libraries a Linux desktop has
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libwebkit2gtk-4.1-0 libayatana-appindicator3-1
+      - name: Install and use the app
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun scripts/install-trial.ts "$RUNNER_TEMP/release" "$VERSION"
+
+  release-command:
+    name: Rehearse the release command (${{ matrix.runner }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Where the command is run from: it is a script for the owner's own machine.
+        runner: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The rehearsal upgrades from the previous tag.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.hutch
+          key: ${{ runner.os }}-${{ runner.arch }}-hutch-${{ hashFiles('**/bun.lock') }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      - name: Install Claude Code (the plugin checks use its CLI)
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"
+            cygpath -w "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            curl -fsSL https://claude.ai/install.sh | bash
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+      - run: bun install
+      - run: bun run release "$VERSION" --rehearse --artifacts "$RUNNER_TEMP/release"
+        env:
+          # The Windows runner's own TEMP is spelled C:\Users\RUNNER~1\..., and the
+          # browser-mode tests compare paths with their long spelling.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

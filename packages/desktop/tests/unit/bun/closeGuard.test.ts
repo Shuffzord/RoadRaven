@@ -36,7 +36,7 @@ describe("createCloseGuard", () => {
 	it("denies the first will-close, then closes programmatically when the renderer allows", async () => {
 		const answer = deferred<{ allow: boolean }>();
 		const closeWindow = vi.fn();
-		const guard = createCloseGuard({
+		const { onCloseRequest: guard } = createCloseGuard({
 			confirmClose: () => answer.promise,
 			closeWindow,
 		});
@@ -59,7 +59,10 @@ describe("createCloseGuard", () => {
 	it("keeps the window open when the renderer denies, and asks again on the next will-close", async () => {
 		const confirmClose = vi.fn(async () => ({ allow: false }));
 		const closeWindow = vi.fn();
-		const guard = createCloseGuard({ confirmClose, closeWindow });
+		const { onCloseRequest: guard } = createCloseGuard({
+			confirmClose,
+			closeWindow,
+		});
 
 		const first = makeEvent();
 		guard(first);
@@ -73,9 +76,29 @@ describe("createCloseGuard", () => {
 		expect(confirmClose).toHaveBeenCalledTimes(2);
 	});
 
+	it("waits for as long as the user takes to answer the unsaved-work question", async () => {
+		let verdict: { allow: boolean; asking?: boolean } = {
+			allow: false,
+			asking: true,
+		};
+		const closeWindow = vi.fn();
+		const { onCloseRequest: guard } = createCloseGuard({
+			confirmClose: () =>
+				new Promise((resolve) => setTimeout(() => resolve(verdict), 1000)),
+			closeWindow,
+		});
+		guard(makeEvent());
+		await vi.advanceTimersByTimeAsync(CONFIRM_CLOSE_TIMEOUT_MS * 20);
+		expect(closeWindow).not.toHaveBeenCalled();
+
+		verdict = { allow: true };
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(closeWindow).toHaveBeenCalledTimes(1);
+	});
+
 	it("treats a silent renderer as allow after the timeout", async () => {
 		const closeWindow = vi.fn();
-		const guard = createCloseGuard({
+		const { onCloseRequest: guard } = createCloseGuard({
 			confirmClose: () =>
 				new Promise(() => {
 					/* never settles */
@@ -92,7 +115,7 @@ describe("createCloseGuard", () => {
 
 	it("treats a failing confirmClose request as allow", async () => {
 		const closeWindow = vi.fn();
-		const guard = createCloseGuard({
+		const { onCloseRequest: guard } = createCloseGuard({
 			confirmClose: () => Promise.reject(new Error("renderer gone")),
 			closeWindow,
 		});
@@ -109,12 +132,34 @@ describe("createCloseGuard", () => {
 					/* never settles */
 				}),
 		);
-		const guard = createCloseGuard({ confirmClose, closeWindow: vi.fn() });
+		const { onCloseRequest: guard } = createCloseGuard({
+			confirmClose,
+			closeWindow: vi.fn(),
+		});
 
 		guard(makeEvent());
 		const second = makeEvent();
 		guard(second);
 		expect(second.response).toEqual({ allow: false });
+		expect(confirmClose).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets an update restart without a question, until the restart is off", () => {
+		const confirmClose = vi.fn(async () => ({ allow: false }));
+		const { onCloseRequest, approve } = createCloseGuard({
+			confirmClose,
+			closeWindow: vi.fn(),
+		});
+		const quitIsOff = approve();
+		const during = makeEvent();
+		onCloseRequest(during);
+		expect(during.response).toEqual({ allow: true });
+		expect(confirmClose).not.toHaveBeenCalled();
+
+		quitIsOff();
+		const after = makeEvent();
+		onCloseRequest(after);
+		expect(after.response).toEqual({ allow: false });
 		expect(confirmClose).toHaveBeenCalledTimes(1);
 	});
 });

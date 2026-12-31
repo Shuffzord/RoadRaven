@@ -6,7 +6,7 @@ work happens. The plan that watches itself.
 
 [![Latest release](https://img.shields.io/github/v/release/Shuffzord/RoadRaven?label=release&color=blue)](https://github.com/Shuffzord/RoadRaven/releases/latest)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg)](#license)
-[![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue.svg)](#install)
+[![Platform: macOS | Windows | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue.svg)](#install)
 [![MCP server on npm](https://img.shields.io/npm/v/%40roadraven%2Fmcp?label=%40roadraven%2Fmcp)](https://www.npmjs.com/package/@roadraven/mcp)
 
 **[Watch it run in your browser](https://shuffzord.github.io/RoadRaven/demo/)**: a scripted agent run on the real canvas, nothing to install.
@@ -68,7 +68,7 @@ roadmap at a time. Details, limits and the security model:
 **Keep it open.** The desktop app runs without an agent session, updates
 itself, and sets up Claude Code and OpenCode in one click.
 
-**1. Install** (Windows and Linux today; macOS is [next](#status)).
+**1. Install.**
 
 Windows x64, PowerShell. Downloads the latest release, verifies it against the
 release's `SHA256SUMS`, runs the installer:
@@ -77,14 +77,16 @@ release's `SHA256SUMS`, runs the installer:
 irm https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.ps1 | iex
 ```
 
-Linux x86_64:
+macOS 14 or newer (Apple Silicon and Intel) and Linux x86_64:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.sh | sh
 ```
 
-The alpha is unsigned, so on the Windows SmartScreen prompt choose
-**More info**, then **Run anyway**. Manual downloads, version pinning, and
+The alpha is unsigned. On the Windows SmartScreen prompt choose **More info**,
+then **Run anyway**. On a Mac the line above needs nothing more; RoadRaven has
+no paid Apple developer account, so only a
+[browser download needs one extra step](#macos). Manual downloads, version pinning, and
 checksum steps: [Install details](#install).
 
 **2. Connect Claude Code.** Launch RoadRaven. The first-run **Setup Wizard**
@@ -235,6 +237,20 @@ RoadRaven renders through the system WebView2 runtime on Windows, so the
 download carries no bundled browser engine. Pin a version with
 `$env:ROADRAVEN_VERSION = 'v0.9.5'` before the one-liner.
 
+<a id="macos"></a>**macOS 14 or newer.** The one-liner above puts `RoadRaven.app` in
+Applications and starts it, without a warning. By hand:
+
+1. Download `macos-arm64-RoadRaven.dmg` (Apple Silicon) or
+   `macos-x64-RoadRaven.dmg` (Intel), open it and copy RoadRaven to
+   Applications.
+2. macOS says it could not verify the app, because RoadRaven has no paid Apple
+   developer account. Click **Done**, then either open **System Settings →
+   Privacy & Security** and click **Open Anyway** next to RoadRaven, or run
+   `xattr -dr com.apple.quarantine /Applications/RoadRaven.app`.
+
+Chromium (CEF) ships bundled. Pin a version with `ROADRAVEN_VERSION=` in front
+of `sh`, as on Linux.
+
 **Linux x86_64.** The one-liner above, or by hand:
 
 ```bash
@@ -259,14 +275,14 @@ downloading one.
 
 | Shipped as of v0.9.5 | Next |
 |---|---|
-| Browser mode: `npx @roadraven/mcp` runs RoadRaven in a browser tab with no desktop app (measured on Linux; macOS and Windows not yet) | macOS installer |
-| Tree canvas, keyboard editor, side-panel markdown notes and metadata | Code signing |
-| Atomic autosave, `$ref` split files, File menu, Outline navigator | Drag-and-drop reparenting |
-| Event API over WebSocket, agent-safe writes (optimistic locking, batch updates) | `@roadraven/core` and `@roadraven/react` on npm |
-| MCP server on npm, Setup Wizard, Claude Code plugin with orchestrate and work-node skills and the HUD mod | `.deb` packaging |
+| Browser mode: `npx @roadraven/mcp` runs RoadRaven in a browser tab with no desktop app (measured on Linux; macOS and Windows not yet) | Code signing |
+| Tree canvas, keyboard editor, side-panel markdown notes and metadata | Drag-and-drop reparenting |
+| Atomic autosave, `$ref` split files, File menu, Outline navigator | `@roadraven/core` and `@roadraven/react` on npm |
+| Event API over WebSocket, agent-safe writes (optimistic locking, batch updates) | `.deb` packaging |
+| MCP server on npm, Setup Wizard, Claude Code plugin with orchestrate and work-node skills and the HUD mod | |
 | 8 themes with WCAG contrast gates, user theme files, in-app theme editor | |
 | In-app updates: checks on launch, asks before downloading, restart to install | |
-| Windows and Linux installers with verified checksums | |
+| macOS, Windows and Linux installers with verified checksums | |
 | Undo / redo, status ribbons, per-file layout knobs, draggable custom layout, persistent collapse | |
 
 Full feature list and keyboard reference: [docs/features.md](docs/features.md).

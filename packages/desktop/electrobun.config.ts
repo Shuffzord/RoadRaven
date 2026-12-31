@@ -10,6 +10,12 @@ const renderer = process.env.ROADRAVEN_RENDERER;
 const bundleCEF = renderer !== "webkit";
 const bundleCEFWin = renderer === "cef";
 
+// The bundled Chromium allows one process per profile. When the app is started
+// while it is already running, the second process passes its command line to the
+// first, which then opens a plain Chromium browser window. This flag, passed on
+// with it, says not to.
+const chromiumFlags = { "no-startup-window": true };
+
 // Local update UAT builds: ROADRAVEN_UPDATE_BASE_URL points the packaged app's
 // updater at a local static server (e.g. http://127.0.0.1:8765) and skips the
 // delta-patch fetch against the real previous release. Unset for real releases.
@@ -42,8 +48,26 @@ export default {
 			"assets/mcp/index.js": "mcp/index.js",
 		},
 		watchIgnore: ["dist/**"],
-		mac: { bundleCEF },
-		linux: { bundleCEF, icon: "assets/icon.png" },
+		mac: {
+			bundleCEF,
+			// macOS keeps using WKWebView unless told otherwise, even with CEF in
+			// the bundle, and WKWebView draws every card in the canvas corner.
+			defaultRenderer: bundleCEF ? "cef" : "native",
+			chromiumFlags,
+			icons: "assets/icon.iconset",
+			// The .dmg holds the app itself, not a wrapper that unpacks on first
+			// start and replaces itself: that breaks the signature and fails when
+			// macOS runs a browser download from a read-only copy.
+			bundleMode: "expanded",
+			// SIGNING. The macOS jobs set ELECTROBUN_DEVELOPER_ID to "-", which is
+			// ad-hoc signing: no Apple account, and Apple Silicon can start the app.
+			// To sign for real, set it to the "Developer ID Application" identity
+			// and add the ELECTROBUN_APPLEAPIKEY, _APPLEAPIISSUER and
+			// _APPLEAPIKEYPATH secrets, which also turns on notarization.
+			codesign: !!process.env.ELECTROBUN_DEVELOPER_ID,
+			notarize: !!process.env.ELECTROBUN_APPLEAPIKEY,
+		},
+		linux: { bundleCEF, icon: "assets/icon.png", chromiumFlags },
 		win: { bundleCEF: bundleCEFWin, icon: "assets/icon.ico" },
 	},
 	release: updateBaseUrl

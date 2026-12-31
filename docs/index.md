@@ -34,7 +34,6 @@ A keyboard-first desktop editor for visual roadmap trees. Built on
 
 ## What's NOT in v1 (deferred to v1.1+)
 
-- macOS `.dmg` installer
 - Canary release channel
 - `@roadraven/react` component package
 - Smart-adapter Plugin System (the in-app `RoadmapPlugin` host)
