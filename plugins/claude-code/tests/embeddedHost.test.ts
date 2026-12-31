@@ -215,6 +215,29 @@ describe("ensureHost", () => {
 		await election.stopHost();
 	});
 
+	it("shares one stop between overlapping callers: the second waits for the first to finish", async () => {
+		const host = fakeHost();
+		let stopped = false;
+		vi.mocked(host.handle.stop).mockImplementation(async () => {
+			// Writing the last edits takes a moment.
+			await new Promise((r) => setTimeout(r, 80));
+			stopped = true;
+		});
+		const election = createHostElection(host.source, silent);
+		await election.ensureHost();
+
+		// SIGTERM, and the MCP client closing stdin right after it.
+		const first = election.stopHost();
+		const second = election.stopHost();
+		await second;
+
+		expect(stopped).toBe(true);
+		expect(host.handle.stop).toHaveBeenCalledTimes(1);
+		// The lock goes only once the host has stopped.
+		expect(existsSync(lockFile())).toBe(false);
+		await first;
+	});
+
 	it("does not trust a sentinel whose port answers nothing, though its pid is alive (kill -9, then a reused pid)", async () => {
 		writeSentinel(process.pid);
 		vi.stubGlobal("fetch", async () => {

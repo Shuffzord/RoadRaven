@@ -304,15 +304,26 @@ export function createHostElection(
 		return true;
 	}
 
-	async function stopHost(): Promise<void> {
-		await inFlight;
-		const running = handle;
-		handle = null;
-		try {
-			await running?.stop();
-		} finally {
-			release();
-		}
+	// One stop at a time, shared by every caller: SIGTERM and the MCP client
+	// closing stdin often arrive together, and a second caller that found the
+	// handle already cleared would give up the lock and let the process exit
+	// while the first was still writing the last edits.
+	let stopping: Promise<void> | null = null;
+
+	function stopHost(): Promise<void> {
+		stopping ??= (async () => {
+			await inFlight;
+			const running = handle;
+			handle = null;
+			try {
+				await running?.stop();
+			} finally {
+				release();
+			}
+		})().finally(() => {
+			stopping = null;
+		});
+		return stopping;
 	}
 
 	// The sentinel says who answers the Event API. When it names another live
