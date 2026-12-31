@@ -26,6 +26,7 @@ import {
 	refreshInstalledMcpServer,
 } from "./mcpInstaller";
 import { onBeforeQuit } from "./platform/lifecycle";
+import { setMacMenu } from "./platform/menu";
 import { showNotification } from "./platform/notifications";
 import { installDefaultCa } from "./platform/tlsRoots";
 import { getReleaseChannel } from "./platform/updater";
@@ -326,6 +327,8 @@ const rpc = defineMainRpc<RoadmapRPCType>({
 		messages: {},
 	},
 });
+
+setMacMenu();
 
 // Create the main application window
 const url = await getMainViewUrl();

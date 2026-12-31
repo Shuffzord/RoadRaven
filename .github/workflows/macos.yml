@@ -38,23 +38,30 @@ jobs:
       - run: bun install
       - run: bun run --cwd packages/desktop build
       - run: bun run --cwd packages/desktop build:mcp
-      - name: Build the app (stable channel)
-        # A local update server instead of the GitHub release: it skips the
-        # delta patch and lets the update test serve its own release.
+      - name: Build the app (stable channel), then once more at a higher version
+        # The second build is what the update check updates to.
         env:
+          # A local update server instead of the GitHub release: it skips the
+          # delta patch and lets the update check serve its own release.
           ROADRAVEN_UPDATE_BASE_URL: http://127.0.0.1:8765
           # Ad-hoc signing; see SIGNING in packages/desktop/electrobun.config.ts.
           ELECTROBUN_DEVELOPER_ID: '-'
-        run: bunx electrobun build --env=stable
+        run: |
+          bunx electrobun build --env=stable
+          mkdir -p "$RUNNER_TEMP/out/next"
+          mv artifacts "$RUNNER_TEMP/out/release"
+          mv build "$RUNNER_TEMP/build"
+          sed -i '' 's/"version": ".*"/"version": "99.0.0"/' package.json
+          bun run build
+          bunx electrobun build --env=stable
+          mv artifacts/stable-* "$RUNNER_TEMP/out/next/"
         working-directory: packages/desktop
       - name: Show what was built
         if: ${{ !cancelled() }}
         run: |
-          ls -la packages/desktop/artifacts packages/desktop/build/*
-          cat packages/desktop/artifacts/*.json
-          app=$(ls -d packages/desktop/build/*/*.app | head -1)
+          ls -la "$RUNNER_TEMP"/out/*
+          app=$(ls -d "$RUNNER_TEMP"/build/*/*.app | head -1)
           cat "$app/Contents/Info.plist"
-          find "$app" -maxdepth 4 | head -60
           codesign -dv --verbose=4 "$app" || true
           codesign --verify --deep --strict --verbose=2 "$app" || true
           for f in "$app"/Contents/MacOS/*; do file "$f"; codesign -dv "$f" 2>&1 | grep -i "signature\|flags\|not signed" || true; done
@@ -62,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: packages/desktop/artifacts/
+          path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 7
 
@@ -79,7 +86,7 @@ jobs:
           - { arch: x64, runner: macos-15-intel }
     # A fresh machine: nothing from the build is on it but the artifacts.
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -88,8 +95,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: ${{ runner.temp }}/release
-      - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/release" "$RUNNER_TEMP/exercise"
+          path: ${{ runner.temp }}/built
+      - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/built" "$RUNNER_TEMP/exercise"
       # TEMPORARY, remove before merge: the session that builds this branch can
       # read job logs but not download artifacts.
       - name: Print the screenshots

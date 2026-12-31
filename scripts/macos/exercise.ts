@@ -1,5 +1,7 @@
 // scripts/macos/exercise.ts
 // Usage: bun scripts/macos/exercise.ts <artifacts dir> <output dir>
+// The artifacts dir holds release/ (the build under test) and next/ (the same
+// app at a higher version, for the update check).
 //
 // Runs on a GitHub Mac runner (.github/workflows/macos.yml), because nobody on
 // the project has a Mac. It installs the built app the way a user does
@@ -15,6 +17,7 @@ const HOME = homedir();
 const APP = "/Applications/RoadRaven.app";
 const LOG = join(HOME, "Library/Logs/RoadRaven/roadraven.log");
 const USER_DATA = join(HOME, "Library/Application Support/RoadRaven");
+const VERSION_JSON = `${APP}/Contents/Resources/version.json`;
 const RELEASE_URL = "http://127.0.0.1:8765";
 const EVENT_API = "127.0.0.1:47921";
 const ROADMAP = join(HOME, "hello.json");
@@ -39,7 +42,13 @@ const type = async (text: string) => {
 	systemEvents(`keystroke "${text}"`);
 	await sleep(500);
 };
-const frontmost = () => systemEvents("get name of first process whose frontmost is true");
+const frontmost = () => {
+	try {
+		return systemEvents("get name of first process whose frontmost is true");
+	} catch {
+		return "nothing";
+	}
+};
 
 async function until<T>(what: string, seconds: number, probe: () => T | Promise<T>): Promise<NonNullable<T>> {
 	const attempt = () => Promise.resolve().then(probe).catch(() => null);
@@ -77,6 +86,9 @@ async function eventApi(method = "getRoadmap", params: object = {}, event?: obje
 
 const appVersion: string = JSON.parse(readFileSync("packages/desktop/package.json", "utf8")).version;
 
+/** No wizard, no update question: they would cover the window. */
+const QUIET = { setup: { completed: true }, updates: { autoCheck: false } };
+
 const results: { name: string; ok: boolean; detail: string }[] = [];
 let shots = 0;
 function shot(name: string): void {
@@ -112,25 +124,31 @@ mkdirSync(out, { recursive: true });
 writeFileSync(ROADMAP, readFileSync("samples/hello-world.json"));
 
 // The release: what the CI build produced, plus SHA256SUMS and install.sh.
-sh(["sh", "-c", 'cp install.sh "$0" && cd "$0" && shasum -a 256 *.dmg *.zst *.json > SHA256SUMS', artifacts]);
+sh(["sh", "-c", 'cp install.sh "$0" && cd "$0" && shasum -a 256 *.dmg *.zst *.json > SHA256SUMS', join(artifacts, "release")]);
+let served = "release";
 const server = Bun.serve({
 	port: 8765,
 	hostname: "127.0.0.1",
 	fetch: async (req) => {
-		const file = Bun.file(join(artifacts, new URL(req.url).pathname));
+		const file = Bun.file(join(artifacts, served, new URL(req.url).pathname));
 		return (await file.exists()) ? new Response(file) : new Response("not found", { status: 404 });
 	},
 });
-const recording = Bun.spawn(["screencapture", "-v", "-V", "170", "-x", join(out, "recording.mov")], { stdin: "ignore" });
+const recording = Bun.spawn(["screencapture", "-v", "-V", "400", "-x", join(out, "recording.mov")], { stdin: "ignore" });
 
-await check("Install with one command", async () => {
+async function install(): Promise<string> {
 	const p = Bun.spawn(["sh", "-c", `curl -fsSL ${RELEASE_URL}/install.sh | sh`], {
 		env: { ...process.env, ROADRAVEN_BASE_URL: RELEASE_URL },
 		stdout: "pipe",
 		stderr: "pipe",
 	});
-	const text = (await new Response(p.stdout).text()) + (await new Response(p.stderr).text());
-	if ((await p.exited) !== 0) throw new Error(text.slice(-600));
+	const [text, errors] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+	if ((await p.exited) !== 0) throw new Error(errors.slice(-600));
+	return text;
+}
+
+await check("Install with one command", async () => {
+	await install();
 	await until("the app to start", 120, appUp);
 	await sleep(4000);
 	return `installed ${APP}; it started by itself`;
@@ -148,12 +166,16 @@ await check("Quit with Cmd+Q", async () => {
 	return "the app quit";
 });
 
-if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
-await until("the app to be gone", 20, appDown).catch(() => {});
-await sleep(1500);
+async function stop(): Promise<void> {
+	if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
+	await until("the app to be gone", 20, appDown).catch(() => {});
+	await sleep(2000);
+}
+
+await stop();
 
 await check("Second start", async () => {
-	await start({ setup: { completed: true }, updates: { autoCheck: false } });
+	await start(QUIET);
 	return "started with an empty window";
 });
 
@@ -169,6 +191,12 @@ await check("Open a file (Cmd+O, native dialog)", async () => {
 	await until("Hello World in the app", 15, async () => (await eventApi()).includes("Hello World"));
 	return `the app shows ${ROADMAP}`;
 });
+
+// Later checks need the roadmap even when the dialog check failed.
+if (!(await eventApi()).includes("Hello World")) {
+	await stop();
+	await start({ ...QUIET, recentFiles: [ROADMAP] });
+}
 
 await check("Status change through the Event API", async () => {
 	const answer = await eventApi("getNode", { nodeId: SECOND_STEP }, { nodeId: SECOND_STEP, status: "in-progress" });
@@ -188,6 +216,23 @@ await check("Copy and paste in a text field", async () => {
 	return "Cmd+A and Cmd+C copied the search text";
 });
 await press("escape");
+
+/** Clicks a card: the outline and the canvas are web content, so by position in the window. */
+const clickInWindow = (x: number, y: number) =>
+	systemEvents(`tell (first process whose frontmost is true) to click at {(item 1 of (get position of window 1)) + ${x}, (item 2 of (get position of window 1)) + ${y}}`);
+
+await check("Copy and paste a node on the canvas", async () => {
+	const count = async () => (await eventApi()).split('"title":"First Step"').length - 1;
+	const before = await count();
+	clickInWindow(385, 235);
+	await sleep(500);
+	await press("c", "command");
+	await press("v", "command");
+	await sleep(1000);
+	const after = await count();
+	if (after !== before + 1) throw new Error(`"First Step" is there ${after} times, was ${before}`);
+	return "Cmd+C and Cmd+V on a card made a copy of it";
+});
 
 const saveAs = async (name: string, confirm: "return" | "escape") => {
 	await press("s", "command", "shift");
@@ -241,13 +286,67 @@ await check("Close guard holds a window with unsaved work", async () => {
 });
 
 writeFileSync(join(out, "roadraven.log"), log());
+await stop();
+
 await check("Close button quits a saved window", async () => {
-	if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
-	await sleep(3000);
-	await start({ setup: { completed: true }, updates: { autoCheck: false }, recentFiles: [ROADMAP] });
+	await start({ ...QUIET, recentFiles: [ROADMAP] });
 	closeButton();
 	await until("the app to quit", 15, appDown);
 	return "the app quit";
+});
+await stop();
+
+await check("The app updates itself", async () => {
+	served = "next";
+	const next = JSON.parse(readFileSync(join(artifacts, "next", `stable-macos-${process.arch}-update.json`), "utf8")).version;
+	await start({ setup: { completed: true }, recentFiles: [ROADMAP] });
+	await until("the update offer", 30, () => log().includes("-> 'available'"));
+	await sleep(1000);
+	shot("update-offer");
+	await press("return");
+	await until("the download", 180, () => log().includes("-> 'ready'"));
+	await sleep(1000);
+	shot("update-ready");
+	await press("return");
+	await until("the new version on disk", 90, () => JSON.parse(readFileSync(VERSION_JSON, "utf8")).version === next);
+	await until("the new version to start", 90, appUp);
+	await sleep(4000);
+	sh(["codesign", "--verify", "--deep", "--strict", APP]);
+	return `${appVersion} became ${next} and restarted; its signature is valid`;
+});
+
+await check("The installer refuses while the app runs", async () => {
+	served = "release";
+	const refusal = await install().then(() => "", (e: Error) => e.message);
+	if (!refusal.includes("Quit it")) throw new Error(`it said: ${refusal || "nothing, it went on"}`);
+	return refusal.trim();
+});
+await stop();
+
+await check("Install over an existing copy", async () => {
+	await install();
+	await until("the app to start", 120, appUp);
+	await sleep(3000);
+	const { version } = JSON.parse(readFileSync(VERSION_JSON, "utf8"));
+	if (version !== appVersion) throw new Error(`${VERSION_JSON} says ${version}`);
+	return `version ${version} is back`;
+});
+await stop();
+
+// What a browser does: it marks the .dmg, and everything copied out of it.
+sh(["xattr", "-w", "-r", "com.apple.quarantine", `0081;${Math.floor(Date.now() / 1000).toString(16)};Safari;`, APP]);
+await check("macOS blocks a browser download", async () => {
+	Bun.spawnSync(["open", APP], { timeout: 20_000 });
+	await sleep(8000);
+	if (await appUp()) throw new Error("it started: the kit's text about the warning is wrong");
+	return "macOS shows its warning and does not start the app";
+});
+await press("escape").catch(() => {});
+
+await check("The way past the block works", async () => {
+	sh(["xattr", "-dr", "com.apple.quarantine", APP]);
+	await start(QUIET);
+	return "after `xattr -dr com.apple.quarantine /Applications/RoadRaven.app` it starts";
 });
 
 recording.kill("SIGINT");
