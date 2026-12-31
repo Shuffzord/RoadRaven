@@ -112,6 +112,7 @@ function tooLarge(
 const MIN_APP_VERSION: Record<string, string> = {
 	updateNodes: "0.8.0",
 	revealNode: "0.9.0",
+	checkNode: "0.9.6",
 };
 // The first app release that names its version in getOpenFile and that knows
 // updateNodes' notesMode. An older app cannot say how old it is.
