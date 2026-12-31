@@ -14,6 +14,17 @@ export interface CloseGuardDeps {
 	timeoutMs?: number;
 }
 
+export interface CloseGuard {
+	/** Handler for a request to close the window or quit the app. */
+	onCloseRequest: (event: WillCloseEvent) => void;
+	/**
+	 * Asks before something else ends the app (an update's restart). Null: the
+	 * user said no. Otherwise closing is approved until the returned function
+	 * is called, for a restart that did not happen.
+	 */
+	confirm: () => Promise<(() => void) | null>;
+}
+
 /**
  * Window close guard (v0.8.2 A1).
  *
@@ -32,27 +43,31 @@ export interface CloseGuardDeps {
  * not for the user: while its dialog is open the renderer answers `asking`,
  * and it is asked again until there is a verdict.
  */
-export function createCloseGuard(
-	deps: CloseGuardDeps,
-): (event: WillCloseEvent) => void {
+export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
 	const timeoutMs = deps.timeoutMs ?? CONFIRM_CLOSE_TIMEOUT_MS;
 	let closeApproved = false;
 	let confirmInFlight = false;
 
-	return (event) => {
-		if (closeApproved) {
-			event.response = { allow: true };
-			return;
-		}
-		event.response = { allow: false };
-		if (confirmInFlight) return;
+	async function confirm(): Promise<(() => void) | null> {
+		if (confirmInFlight) return null;
 		confirmInFlight = true;
-		void askUntilDecided(deps.confirmClose, timeoutMs).then((allow) => {
-			confirmInFlight = false;
-			if (!allow) return;
-			closeApproved = true;
-			deps.closeWindow();
-		});
+		closeApproved = await askUntilDecided(deps.confirmClose, timeoutMs);
+		confirmInFlight = false;
+		if (!closeApproved) return null;
+		return () => {
+			closeApproved = false;
+		};
+	}
+
+	return {
+		confirm,
+		onCloseRequest: (event) => {
+			event.response = { allow: closeApproved };
+			if (closeApproved) return;
+			void confirm().then((approved) => {
+				if (approved) deps.closeWindow();
+			});
+		},
 	};
 }
 

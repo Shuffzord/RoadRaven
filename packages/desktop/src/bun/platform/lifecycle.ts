@@ -1,5 +1,6 @@
 // Platform seam — see window.ts for the allow-listed-import rationale.
 import Electrobun from "electrobun/bun";
+import type { WillCloseEvent } from "./window";
 
 /**
  * Wraps Electrobun.events.on("before-quit", handler) — the Electrobun-native
@@ -17,7 +18,11 @@ import Electrobun from "electrobun/bun";
  *
  * Node's own process.on("SIGTERM"|"SIGINT"|"exit") handlers are a separate,
  * Bun-native path (see index.ts) and are unaffected by this wrapper.
+ *
+ * The event takes a synchronous `response = { allow: false }` to stay open.
  */
-export function onBeforeQuit(handler: () => void | Promise<void>): void {
-	Electrobun.events.on("before-quit", handler);
+export function onBeforeQuit(
+	handler: (event: WillCloseEvent) => void | Promise<void>,
+): void {
+	Electrobun.events.on("before-quit", handler as (event: unknown) => void);
 }
