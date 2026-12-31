@@ -29,17 +29,32 @@ function isFile(path: string): boolean {
 }
 
 /**
- * The full path of a program named without a folder, from PATH only: Windows
- * looks in the working directory first. The name itself when there is none.
+ * The file names a program can have. On Windows npm lies next to npm.cmd, and
+ * the one without an ending is a script for another system.
  */
-export function findProgram(name: string): string {
-	if (/[/\\]/.test(name)) return name;
-	const endings =
-		process.platform === "win32"
-			? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";")]
-			: [""];
-	const candidates = pathDirs().flatMap((dir) =>
-		endings.map((ending) => join(dir, name + ending)),
-	);
-	return candidates.find(isFile) ?? name;
+export function fileNames(
+	name: string,
+	platform: NodeJS.Platform = process.platform,
+	endings = (process.env.PATHEXT || ".EXE;.CMD;.BAT").toLowerCase().split(";"),
+): string[] {
+	if (platform !== "win32" || endings.some((e) => e && name.endsWith(e)))
+		return [name];
+	return endings.map((ending) => name + ending);
 }
+
+/**
+ * The full path of a program named without a folder, from PATH only: Windows
+ * itself looks in the working directory first. Null when there is none.
+ */
+export function findProgram(name: string): string | null {
+	if (/[/\\]/.test(name)) return name;
+	const names = fileNames(name);
+	const candidates = pathDirs().flatMap((dir) =>
+		names.map((file) => join(dir, file)),
+	);
+	return candidates.find(isFile) ?? null;
+}
+
+/** A program that comes with Windows, by its full path for the same reason. */
+export const windowsProgram = (file: string) =>
+	`${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\${file}`;

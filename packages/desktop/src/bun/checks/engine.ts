@@ -1,6 +1,6 @@
 // Decides and runs node checks. The rules are in docs/node-proof.md.
 import { realpathSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { NodeCheck } from "../../../../../packages/core/src/check";
 import type {
 	CheckRequest,
@@ -89,8 +89,10 @@ async function locate(
 	const root = repo.home.path;
 	const inProject = (path: string) => {
 		try {
-			const real = join(realpathSync(dirname(path)), basenameOf(path));
-			return relative(root, real).split(sep).join("/");
+			const folder = realpathSync.native(dirname(path));
+			const inside = relative(root, join(folder, basenameOf(path)));
+			// Another Windows drive has no relative path.
+			return isAbsolute(inside) ? ".." : inside.split(sep).join("/");
 		} catch {
 			return "..";
 		}
@@ -480,7 +482,7 @@ async function runIn(root: string, check: NodeCheck): Promise<CommandResult> {
 	});
 	let folder: string;
 	try {
-		folder = realpathSync(resolve(root, check.cwd ?? "."));
+		folder = realpathSync.native(resolve(root, check.cwd ?? "."));
 	} catch {
 		return failed(`there is no folder ${check.cwd}`);
 	}

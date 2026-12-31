@@ -36,7 +36,9 @@ let nodeId: string;
 
 const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: sandbox.workspace });
-const check = { run: ["grep", "-q", "yes", "done.txt"] };
+const saysYes =
+	"process.exit(require('fs').readFileSync('done.txt','utf8').includes('yes')?0:1)";
+const check = { run: ["node", "-e", saysYes] };
 const done = () =>
 	agent.request("updateNodeStatus", { nodeId, status: "completed" });
 
@@ -97,7 +99,7 @@ afterEach(async () => {
 it("refuses done until the tab allowed the command and it passed", async () => {
 	expect((await done()).error?.code).toBe("proof_required");
 	const [question] = await tab.call("askApproval", asTab());
-	expect(question.commands).toEqual(["grep -q yes done.txt"]);
+	expect(question.commands).toEqual([`node -e "${saysYes}"`]);
 	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
 		checks: [{ state: "needs-approval" }],
 	});

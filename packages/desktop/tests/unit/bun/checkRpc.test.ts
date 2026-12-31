@@ -15,7 +15,8 @@ vi.mock("../../../src/bun/platform/window", () => ({
 
 import { agentRequestHandler } from "../../../src/bun/agentRequestHandler";
 import type { CheckEngine } from "../../../src/bun/checks/engine";
-import { platformArgv } from "../../../src/bun/checks/runCommand";
+import { fileNames } from "../../../src/bun/checks/programs";
+import { launchOf } from "../../../src/bun/checks/runCommand";
 import { createCheckRpcHandlers } from "../../../src/bun/rpc/checkRpc";
 
 const request = { filePath: "/p/plan.json", targets: [] };
@@ -97,17 +98,37 @@ describe("a check that would not be what it looks like", () => {
 	])("is refused: %s", (_, check) => {
 		expect(NodeCheckSchema.safeParse(check).success).toBe(false);
 	});
+});
 
-	it("is not handed to cmd.exe, which would read it differently", () => {
-		const shim = () => "C:\\npm.cmd";
-		expect(platformArgv(["npm", "t & calc"], "win32", shim)).toBeNull();
-		expect(platformArgv(["npm", "test"], "win32", shim)).toEqual([
-			"cmd.exe",
-			"/d",
-			"/c",
-			"C:\\npm.cmd",
-			"test",
-		]);
+describe("a command on Windows", () => {
+	const shim = () => "C:\\Program Files\\nodejs\\npm.cmd";
+
+	it("is not handed to cmd.exe when that would read it differently", () => {
+		expect(launchOf(["npm", "t & calc"], "win32", shim)).toContain("misread");
+	});
+
+	it("keeps its quotes when npm needs cmd.exe, which comes from Windows", () => {
+		expect(launchOf(["npm", "run", "a b\\"], "win32", shim)).toEqual({
+			bin: expect.stringMatching(/^[A-Z]:\\.*\\System32\\cmd\.exe$/i),
+			args: [
+				"/d",
+				"/s",
+				"/c",
+				'""C:\\Program Files\\nodejs\\npm.cmd" "run" "a b\\\\""',
+			],
+			verbatim: true,
+		});
+	});
+
+	it("is npm.cmd, not the script for other systems next to it", () => {
+		const endings = [".exe", ".cmd"];
+		expect(fileNames("npm", "win32", endings)).toEqual(["npm.exe", "npm.cmd"]);
+		expect(fileNames("node.exe", "win32", endings)).toEqual(["node.exe"]);
+		expect(fileNames("npm", "linux", endings)).toEqual(["npm"]);
+	});
+
+	it("does not start when it is not on the PATH: Windows would look in the project", () => {
+		expect(launchOf(["gone"], "win32", () => null)).toContain("no program");
 	});
 });
 

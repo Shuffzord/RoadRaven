@@ -140,8 +140,9 @@ download). So a command in a node is untrusted input.
   a repository's own git settings. Someone with a shell can still make git see
   another project than the commit holds: a filter used once, a sparse checkout
   without the failing test, a hand-made `origin/main`, ignored file modes, a file
-  swapped while the command runs and put back. Run what matters in CI too, and
-  ask for it with `pr: "checks-passed"`.
+  swapped while the command runs and put back; on Windows also a change that
+  keeps a file's size and has its old time set back. Run what matters in CI too,
+  and ask for it with `pr: "checks-passed"`.
 - **An orchestrator that excuses its own test.** It wrote the tests, and it
   decides when one was wrong. It can be mistaken, and RoadRaven cannot tell it
   from its sub-agents, which use the same connection: that only it answers is an
@@ -185,7 +186,8 @@ download). So a command in a node is untrusted input.
    written, so what you read is what runs.
 4. **A project cannot swap the program.** Programs are looked up in the absolute
    folders of `PATH`, never in the project and never in a `node_modules/.bin`,
-   which `npx` puts there. Library preload variables are dropped (the app's own
+   which `npx` puts there. One that is not there does not start: Windows
+   itself would look in the project next. Library preload variables are dropped (the app's own
    launcher sets one with a relative path). So write `["npx", "vitest", "run"]`
    or a script, not `["vitest", "run"]`.
 5. **Before a project is approved, git is only asked where it is.** `git status`

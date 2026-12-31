@@ -13,17 +13,22 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NodeCheck } from "../../../../../../packages/core/src/check";
 import type { CheckTarget } from "../../../../../../shared/checks";
 import { CheckEngine } from "../../../../src/bun/checks/engine";
+import { getUserDataDir } from "../../../../src/bun/settings";
+import { canSymlink } from "../../host/hostHarness";
 
 let home: string;
 let repo: string;
 let roadmap: string;
 let engine: CheckEngine;
-const xdg = process.env.XDG_CONFIG_HOME;
+/** Scripts with a #! line, and a time of change that nobody can set back. */
+const isPosix = process.platform !== "win32";
+/** A path as a shell in a git setting reads it. */
+const inShell = (path: string) => path.replaceAll("\\", "/");
 // A commit hook sets these, and they would send this file's git elsewhere.
 for (const key of Object.keys(process.env))
 	if (key.startsWith("GIT_")) delete process.env[key];
@@ -71,8 +76,10 @@ const state = async (t: CheckTarget) =>
 	(await engine.states({ filePath: roadmap, targets: [t] }))[0];
 
 beforeEach(() => {
-	home = realpathSync(mkdtempSync(join(tmpdir(), "rr-checks-")));
-	process.env.XDG_CONFIG_HOME = join(home, "config");
+	home = realpathSync.native(mkdtempSync(join(tmpdir(), "rr-checks-")));
+	// Where getUserDataDir looks, on every platform.
+	for (const name of ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_CONFIG_HOME"])
+		vi.stubEnv(name, join(home, "config"));
 	repo = join(home, "repo");
 	mkdirSync(repo);
 	git("init", "-q", "-b", "main");
@@ -88,9 +95,8 @@ beforeEach(() => {
 	engine = new CheckEngine(() => [roadmap]);
 });
 afterEach(() => {
-	if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
-	else process.env.XDG_CONFIG_HOME = xdg;
-	rmSync(home, { recursive: true, force: true });
+	vi.unstubAllEnvs();
+	rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe("approval", () => {
@@ -147,45 +153,51 @@ describe("approval", () => {
 
 	it("is empty when the store is damaged", async () => {
 		await allow(DONE_SAYS_YES);
-		writeFileSync(join(home, "config", "RoadRaven", "checks.json"), "{oops");
+		writeFileSync(join(getUserDataDir(), "checks.json"), "{oops");
 		expect((await state(target(DONE_SAYS_YES))).state).toBe("needs-approval");
 	});
 
-	it("lets no file of the project stand in for a program or a library", async () => {
-		const mark = join(home, "ran");
-		const fake = `#!/bin/sh\ntouch ${mark}\n`;
-		for (const name of ["git", "node", "gh"])
-			writeFileSync(join(repo, name), fake, { mode: 0o755 });
-		commit({});
-		const { PATH } = process.env;
-		process.env.PATH = `.:${PATH}`;
-		process.env.LD_PRELOAD = "./libcef.so";
-		try {
-			await allow(DONE_SAYS_YES);
-			const answer = await run(target(DONE_SAYS_YES));
-			expect(answer).toMatchObject({ state: "failed", exitCode: 3 });
-			expect(answer.output).toBe("");
-		} finally {
-			process.env.PATH = PATH;
-			delete process.env.LD_PRELOAD;
-		}
-		expect(existsSync(mark)).toBe(false);
-	});
+	it.skipIf(!isPosix)(
+		"lets no file of the project stand in for a program or a library",
+		async () => {
+			const mark = join(home, "ran");
+			const fake = `#!/bin/sh\ntouch ${mark}\n`;
+			for (const name of ["git", "node", "gh"])
+				writeFileSync(join(repo, name), fake, { mode: 0o755 });
+			commit({});
+			const { PATH } = process.env;
+			process.env.PATH = `.${delimiter}${PATH}`;
+			process.env.LD_PRELOAD = "./libcef.so";
+			try {
+				await allow(DONE_SAYS_YES);
+				const answer = await run(target(DONE_SAYS_YES));
+				expect(answer).toMatchObject({ state: "failed", exitCode: 3 });
+				expect(answer.output).toBe("");
+			} finally {
+				process.env.PATH = PATH;
+				delete process.env.LD_PRELOAD;
+			}
+			expect(existsSync(mark)).toBe(false);
+		},
+	);
 
-	it("ignores the folders npm puts on the PATH from a project", async () => {
-		const bin = join(repo, "node_modules", ".bin");
-		put("node_modules/.bin/node", "#!/bin/sh\nexit 0\n");
-		chmodSync(join(bin, "node"), 0o755);
-		commit({ ".gitignore": "runs.log\nnode_modules\n" });
-		await allow(DONE_SAYS_YES);
-		const path = process.env.PATH;
-		process.env.PATH = `${bin}:${path}`;
-		try {
-			expect((await run(target(DONE_SAYS_YES))).state).toBe("failed");
-		} finally {
-			process.env.PATH = path;
-		}
-	});
+	it.skipIf(!isPosix)(
+		"ignores the folders npm puts on the PATH from a project",
+		async () => {
+			const bin = join(repo, "node_modules", ".bin");
+			put("node_modules/.bin/node", "#!/bin/sh\nexit 0\n");
+			chmodSync(join(bin, "node"), 0o755);
+			commit({ ".gitignore": "runs.log\nnode_modules\n" });
+			await allow(DONE_SAYS_YES);
+			const path = process.env.PATH;
+			process.env.PATH = `${bin}${delimiter}${path}`;
+			try {
+				expect((await run(target(DONE_SAYS_YES))).state).toBe("failed");
+			} finally {
+				process.env.PATH = path;
+			}
+		},
+	);
 
 	it("does not run a filter that came with the repository, submodules included", async () => {
 		const mark = join(home, "ran");
@@ -195,7 +207,7 @@ describe("approval", () => {
 			writeFileSync(join(cwd, ".gitattributes"), "* filter=x");
 			run("add", "-A");
 			run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
-			run("config", "filter.x.clean", `sh -c 'touch ${mark}; cat'`);
+			run("config", "filter.x.clean", `sh -c 'touch ${inShell(mark)}; cat'`);
 			// Same size, new time: git has to read the file to be sure.
 			for (const file of ["done.txt"]) {
 				const past = new Date(2001, 0, 1);
@@ -218,7 +230,7 @@ describe("approval", () => {
 			"add",
 			"-q",
 		];
-		git(...clone, part, "part");
+		git(...clone, inShell(part), "part");
 		git("commit", "-qm", "part");
 		filtered(join(repo, "part"));
 		git("commit", "-qam", "part moved");
@@ -238,8 +250,8 @@ describe("approval", () => {
 
 	it("does not start a program the repository's config names", async () => {
 		const mark = join(home, "ran");
-		git("config", "core.fsmonitor", `touch ${mark}`);
-		git("config", "diff.external", `touch ${mark}`);
+		git("config", "core.fsmonitor", `touch ${inShell(mark)}`);
+		git("config", "diff.external", `touch ${inShell(mark)}`);
 		await run(target(DONE_SAYS_YES));
 		await allow(DONE_SAYS_YES);
 		await run(target(DONE_SAYS_YES));
@@ -557,24 +569,27 @@ describe("a repository set up so that git looks away", () => {
 		expect((await run(target(check))).state).toBe("failed");
 	});
 
-	it("cannot hide a change of the same size and time", async () => {
-		await allow(DONE_SAYS_YES);
-		commit({ "done.txt": "not" });
-		const past = new Date(2001, 0, 1);
-		utimesSync(join(repo, "done.txt"), past, past);
-		git("config", "core.trustctime", "false");
-		git("config", "core.checkStat", "minimal");
-		git("status");
-		// git compares the time of change by the second.
-		await new Promise((done) => setTimeout(done, 1100));
-		put("done.txt", "yes");
-		utimesSync(join(repo, "done.txt"), past, past);
-		expect(git("status", "--porcelain")).toBe(""); // git itself is fooled
-		expect(await run(target(DONE_SAYS_YES))).toMatchObject({
-			state: "not-run",
-			reason: expect.stringContaining("done.txt"),
-		});
-	});
+	it.skipIf(!isPosix)(
+		"cannot hide a change of the same size and time",
+		async () => {
+			await allow(DONE_SAYS_YES);
+			commit({ "done.txt": "not" });
+			const past = new Date(2001, 0, 1);
+			utimesSync(join(repo, "done.txt"), past, past);
+			git("config", "core.trustctime", "false");
+			git("config", "core.checkStat", "minimal");
+			git("status");
+			// git compares the time of change by the second.
+			await new Promise((done) => setTimeout(done, 1100));
+			put("done.txt", "yes");
+			utimesSync(join(repo, "done.txt"), past, past);
+			expect(git("status", "--porcelain")).toBe(""); // git itself is fooled
+			expect(await run(target(DONE_SAYS_YES))).toMatchObject({
+				state: "not-run",
+				reason: expect.stringContaining("done.txt"),
+			});
+		},
+	);
 
 	it("still works with an honest filter of its own", async () => {
 		await allow(DONE_SAYS_YES);
@@ -600,16 +615,19 @@ describe("where", () => {
 		expect((await state(onBranch)).state).toBe("passed");
 	});
 
-	it("keeps cwd inside the project, also through a link", async () => {
-		symlinkSync(home, join(repo, "out"));
-		commit({});
-		const check = { ...DONE_SAYS_YES, cwd: "out" };
-		await allow(check);
-		expect(await run(target(check))).toMatchObject({
-			state: "failed",
-			output: expect.stringContaining("leads out"),
-		});
-	});
+	it.skipIf(!canSymlink)(
+		"keeps cwd inside the project, also through a link",
+		async () => {
+			symlinkSync(home, join(repo, "out"));
+			commit({});
+			const check = { ...DONE_SAYS_YES, cwd: "out" };
+			await allow(check);
+			expect(await run(target(check))).toMatchObject({
+				state: "failed",
+				output: expect.stringContaining("leads out"),
+			});
+		},
+	);
 
 	it("is unavailable outside git and for an unsaved roadmap", async () => {
 		const ask = async (filePath: string | null) =>
@@ -685,7 +703,7 @@ describe("the command", () => {
 		await allow(check);
 		expect(await run(target(check))).toMatchObject({
 			state: "failed",
-			reason: expect.stringContaining("ENOENT"),
+			reason: expect.stringContaining("no program no-such-program-here"),
 		});
 	});
 });

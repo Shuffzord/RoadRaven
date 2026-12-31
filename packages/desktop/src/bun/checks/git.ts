@@ -34,8 +34,10 @@ export function capture(
 	cwd: string,
 	extraEnv: Record<string, string> = {},
 ): Promise<{ code: number; out: string }> {
+	const program = findProgram(bin);
+	if (!program) return Promise.resolve({ code: -1, out: "" });
 	return new Promise((resolve) => {
-		const child = spawn(findProgram(bin), args, {
+		const child = spawn(program, args, {
 			cwd,
 			env: {
 				...cleanEnv(),
@@ -74,9 +76,10 @@ export interface Repository {
 	worktrees: Worktree[];
 }
 
-function real(path: string): string {
+/** As the file system has it: on Windows without 8.3 short names, as git says. */
+export function real(path: string): string {
 	try {
-		return realpathSync(path);
+		return realpathSync.native(path);
 	} catch {
 		return path;
 	}
