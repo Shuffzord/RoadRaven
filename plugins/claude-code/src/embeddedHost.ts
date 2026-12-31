@@ -36,7 +36,7 @@ import { PACKAGE_VERSION } from "./version";
 
 // What `startHost` of host.js takes and returns. Types only: host.js itself
 // is loaded at run time (see defaultHostSource), never bundled.
-export type { HostHandle, HostOptions as HostStartOptions };
+export type { HostHandle, HostStartOptions };
 
 interface HostModule {
 	startHost(opts: HostStartOptions): Promise<HostHandle>;
