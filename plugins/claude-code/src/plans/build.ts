@@ -68,6 +68,12 @@ export function claimFiles(
 	return claimed;
 }
 
+/** How the app and the next run know this tree is generated (desktop planView). */
+const marked = (root: PlanRoadmapNode): PlanRoadmapNode => ({
+	...root,
+	metadata: { ...root.metadata, planView: true },
+});
+
 /** A format's files, for the nodes its reader gives no file of their own. */
 const listed = (paths: string[]) =>
 	paths.length > 3 ? `${paths.slice(0, 3).join(", ")}, …` : paths.join(", ");
@@ -196,7 +202,7 @@ export function buildRoadmap(
 			version: "1.0",
 			title,
 			statusConfig: [...statuses.values()],
-			nodes: [emit(root)],
+			nodes: [marked(emit(root))],
 		},
 		problems,
 	};

@@ -10,7 +10,12 @@ export interface PreviousNode {
 	id: string;
 	title: string;
 	children?: PreviousNode[];
-	metadata?: { key?: string; stableKey?: string };
+	metadata?: {
+		key?: string;
+		stableKey?: string;
+		source?: string;
+		planView?: boolean;
+	};
 }
 
 interface Entry<T> {

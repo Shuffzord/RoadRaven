@@ -3,7 +3,7 @@
  * an agent's edit to it would be undone: refuse it and name the file to edit.
  */
 import { readFileSync } from "node:fs";
-import { isPlanView } from "../planView";
+import { isGeneratedView } from "../planView";
 
 const EDITS = new Set([
 	"updateNodeStatus",
@@ -37,14 +37,13 @@ function find(nodes: ViewNode[], id: unknown): ViewNode | undefined {
 	return undefined;
 }
 
-function sourceOf(path: string, id: unknown): string | undefined {
+/** The roadmap at `path` when the command generated it, else null. */
+function readView(path: string): { nodes: ViewNode[] } | null {
 	try {
-		const view = JSON.parse(readFileSync(path, "utf-8")) as {
-			nodes: ViewNode[];
-		};
-		return find(view.nodes, id)?.metadata?.source;
+		const doc = JSON.parse(readFileSync(path, "utf-8"));
+		return isGeneratedView(doc) ? doc : null;
 	} catch {
-		return undefined;
+		return null;
 	}
 }
 
@@ -54,7 +53,11 @@ export function planViewRefusal(
 	args: Record<string, unknown>,
 	path: string | null,
 ): string | null {
-	if (!path || !EDITS.has(method) || !isPlanView(path)) return null;
-	const source = sourceOf(path, targetOf(args)) ?? "the plan file it came from";
+	if (!path || !EDITS.has(method)) return null;
+	const view = readView(path);
+	if (!view) return null;
+	const source =
+		find(view.nodes, targetOf(args))?.metadata?.source ??
+		"the plan file it came from";
 	return `This roadmap is a view of other tools' plan files and follows them, so this edit would not stay. Edit ${source} instead.`;
 }

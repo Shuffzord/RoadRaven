@@ -2,7 +2,13 @@
 // 6 tests, anti-sprawl: one per gate, plus happy-path. Cross-ref-boundary gate
 // exists in source but is asserted by grep (not test); rationale: scaffold flow
 // never crosses $ref boundaries — UAT in 06-06 covers it.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -698,7 +704,15 @@ describe("agentRequestHandler — a view of other tools' plan files", () => {
 		writeFileSync(
 			view,
 			JSON.stringify({
-				nodes: [{ id: "n1", metadata: { source: "specs/001-a/tasks.md" } }],
+				nodes: [
+					{
+						id: "root",
+						metadata: { planView: true },
+						children: [
+							{ id: "n1", metadata: { source: "specs/001-a/tasks.md" } },
+						],
+					},
+				],
 			}),
 		);
 		vi.mocked(getCachedMainPath).mockReturnValue(view);
@@ -729,6 +743,28 @@ describe("agentRequestHandler — a view of other tools' plan files", () => {
 			expect(env.error.message).toContain("specs/001-a/tasks.md");
 			expect(forward).not.toHaveBeenCalled();
 		}
+	});
+
+	it("gates a view written elsewhere with --out, by its mark", async () => {
+		const elsewhere = join(dir, "board.roadmap.json");
+		renameSync(view, elsewhere);
+		vi.mocked(getCachedMainPath).mockReturnValue(elsewhere);
+		const { env } = await ask("updateNodeStatus", {
+			nodeId: "n1",
+			status: "completed",
+		});
+		expect(env.error.code).toBe("plan_view_read_only");
+	});
+
+	it("leaves a person's own roadmap in .roadraven editable", async () => {
+		const own = join(dir, ".roadraven", "own.roadmap.json");
+		writeFileSync(own, JSON.stringify({ nodes: [{ id: "n1" }] }));
+		vi.mocked(getCachedMainPath).mockReturnValue(own);
+		const { forward } = await ask("updateNodeStatus", {
+			nodeId: "n1",
+			status: "completed",
+		});
+		expect(forward).toHaveBeenCalled();
 	});
 
 	it("still answers a read", async () => {

@@ -91,7 +91,22 @@ describe("useAutosave — debounce timers", () => {
 	});
 
 	it("1c. the periodic sweep leaves an unedited plan view alone", async () => {
-		useRoadmapStore.setState({ filePath: "/r/.roadraven/plans.roadmap.json" });
+		// Marked as generated, wherever --out put it.
+		useRoadmapStore.getState().loadSchema(
+			{
+				version: "1.0",
+				title: "T",
+				nodes: [
+					{
+						id: NODE_ID,
+						title: "Root",
+						status: "not-started",
+						metadata: { planView: true },
+					},
+				],
+			},
+			"/r/board.roadmap.json",
+		);
 		renderHook(() => useAutosave());
 		await vi.advanceTimersByTimeAsync(31_000);
 		expect(saveFileMock).not.toHaveBeenCalled();
