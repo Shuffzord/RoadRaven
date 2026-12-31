@@ -166,13 +166,33 @@ function scanner(): (line: string) => string | undefined {
 	};
 }
 
+const UNDERLINE = /^ {0,3}(=+|-{2,})\s*$/;
+/** A line that can be a heading's text: not a list, quote, table or heading. */
+const PARAGRAPH = /^ {0,3}(?![-*+>|#\s]|\d+[.)])\S/;
+
+/** "Title" underlined with === or --- reads as "#" or "##". */
+function underlined(lines: string[]): string[] {
+	const out: string[] = [];
+	for (const line of lines) {
+		const mark = UNDERLINE.exec(line)?.[1];
+		const above = out.at(-1) ?? "";
+		if (mark && PARAGRAPH.test(above))
+			out[out.length - 1] =
+				`${mark.startsWith("=") ? "#" : "##"} ${above.trim()}`;
+		else out.push(line);
+	}
+	return out;
+}
+
 /** The lines outside code fences, HTML comments and frontmatter. */
 function visibleLines(text: string): string[] {
 	const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-	return body
-		.split(/\r?\n/)
-		.map(scanner())
-		.filter((line) => line !== undefined);
+	return underlined(
+		body
+			.split(/\r?\n/)
+			.map(scanner())
+			.filter((line) => line !== undefined),
+	);
 }
 
 /** `line` without its comments, and whether one is still open at its end. */
@@ -214,7 +234,8 @@ function parseLine(line: string): Raw {
 	const box = BOX.exec(item[3]);
 	return {
 		kind: "item",
-		depth: depth(item[2]),
+		// The space after ">" is the quote's, not the item's indent.
+		depth: depth(item[1].includes(">") ? item[2].slice(1) : item[2]),
 		text: box ? box[2] : item[3],
 		mark: box?.[1],
 	};

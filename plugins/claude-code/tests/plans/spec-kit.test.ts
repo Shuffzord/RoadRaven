@@ -123,3 +123,13 @@ describe("spec-kit titles without a task number", () => {
 		]);
 	});
 });
+
+describe("spec-kit code fences", () => {
+	it("skips a task inside a four-backtick fence", () => {
+		const text =
+			"## Phase 1\n\n````md\n```\n- [ ] T009 example\n```\n````\n- [ ] T001 real\n";
+		const all = lines(read({ "specs/001-a/tasks.md": text })).join("\n");
+		expect(all).toContain("T001 real");
+		expect(all).not.toContain("example");
+	});
+});

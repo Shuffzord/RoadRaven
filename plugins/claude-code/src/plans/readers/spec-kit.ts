@@ -126,8 +126,10 @@ function prose(text: string): string[] {
 	const out: string[] = [];
 	let fence = "";
 	for (const line of stripSpans(text, "<!--", "-->").split(/\r?\n/)) {
-		const mark = /^\s*(```|~~~)/.exec(line)?.[1];
-		if (mark && (!fence || fence === mark)) fence = fence ? "" : mark;
+		// A fence closes on its own character, at least as many of them.
+		const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (mark && !fence) fence = mark;
+		else if (mark?.startsWith(fence)) fence = "";
 		else if (!fence) out.push(line);
 	}
 	return out;

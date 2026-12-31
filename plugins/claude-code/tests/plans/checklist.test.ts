@@ -128,3 +128,28 @@ describe("checklist titles", () => {
 		expect(nodes[0].children?.map((n) => n.title)).toEqual(titles);
 	});
 });
+
+describe("checklist blocks", () => {
+	const tree = (text: string) =>
+		lines(checklistReader.read([{ path: "TODO.md", text }]).nodes);
+
+	it("does not nest a quoted item under the one before", () => {
+		expect(tree("- [ ] one\n> - [ ] quoted\n").slice(1)).toEqual([
+			"  not-started one",
+			"  not-started quoted",
+		]);
+	});
+
+	it("reads underlined headings", () => {
+		const all = tree(
+			"Release\n=======\n\nDocs\n----\n- [ ] one\n\nTests\n-----\n- [ ] two\n\n---\n",
+		);
+		expect(all.map((l) => l.trim().replace(/^\S+ /, ""))).toEqual([
+			"TODO.md",
+			"Docs",
+			"one",
+			"Tests",
+			"two",
+		]);
+	});
+});
