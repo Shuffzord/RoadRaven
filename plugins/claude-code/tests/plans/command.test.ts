@@ -48,7 +48,9 @@ describe("a plan-named file with no task in it", () => {
 			"# Plan readers\n\nProse.\n",
 		);
 		writeFileSync(join(dir, "TODO.md"), "# Later\n\nNothing yet.\n");
-		expect(followPlans(dir, vi.fn())).toBeNull();
+		const following = followPlans(dir, vi.fn());
+		following?.stop();
+		expect(following?.out).toBeUndefined();
 		runPlans([dir, "--once"]);
 		expect(existsSync(join(dir, ".roadraven"))).toBe(false);
 	});

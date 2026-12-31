@@ -28,6 +28,9 @@ export function inner(
 }
 
 const LINE_LIMIT = 1000;
+const TOO_LONG = new RegExp(`^[^\\n]{${LINE_LIMIT + 1}}`, "m");
+
+export const hasLongLine = (text: string): boolean => TOO_LONG.test(text);
 const LONG_LINE = new RegExp(`^([^\\n]{${LINE_LIMIT}})[^\\n]+`, "gm");
 
 /** Lines and runs of spaces cut short, so no line pattern can stall on one. */

@@ -55,7 +55,7 @@ export function readPlanFiles(
 		try {
 			const full = join(root, path);
 			if (statSync(full).size > MAX_BYTES) {
-				problems.push({ path, message: "too large to be a plan file" });
+				problems.push({ path, message: "over 2.5 MB: not read" });
 				continue;
 			}
 			const text = readFileSync(full, "utf-8").replace(/^\uFEFF/, "");

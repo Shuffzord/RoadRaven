@@ -5,7 +5,7 @@ import type { PlanProblem } from "./types";
 import { createPlanSync } from "./watch";
 
 function report(problems: PlanProblem[]): void {
-	for (const p of problems) console.error(`  skipped ${p.path}: ${p.message}`);
+	for (const p of problems) console.error(`  ${p.path}: ${p.message}`);
 }
 
 const USAGE = `Usage: roadraven-mcp plans [dir] [--once] [--out <file.json>]
@@ -32,26 +32,27 @@ function parse(args: string[]): Options | null {
 
 function nothingFound(root: string): void {
 	console.error(
-		`No plan files found under ${root}. Looked for spec-kit, GSD, BMAD, Task Master, Backlog.md and markdown checklists.`,
+		`No plan tasks found under ${root}. Looked for spec-kit, GSD, BMAD, Task Master, Backlog.md and markdown checklists.`,
 	);
-	process.exitCode = 1;
 }
 
 function start({ root, out, once }: Options): void {
 	const plans = createPlanSync(root, readers, out);
 	const first = plans.sync();
-	if (first.files === 0) {
-		nothingFound(root);
+	report(first.problems);
+	if (first.files === 0) nothingFound(root);
+	else console.log(`${first.files} plan files -> ${plans.out}`);
+	if (once) {
+		if (first.files === 0) process.exitCode = 1;
 		return;
 	}
-	console.log(`${first.files} plan files -> ${plans.out}`);
-	report(first.problems);
-	if (once) return;
 	console.log(
-		"Open that file in RoadRaven. Watching the plan files; Ctrl+C stops.",
+		first.files === 0
+			? `Watching for the first task; then open ${plans.out} in RoadRaven. Ctrl+C stops.`
+			: "Open that file in RoadRaven. Watching the plan files; Ctrl+C stops.",
 	);
-	plans.watch((problems) => {
-		console.log(`${new Date().toLocaleTimeString()} updated`);
+	plans.watch((problems, written) => {
+		if (written) console.log(`${new Date().toLocaleTimeString()} updated`);
 		report(problems);
 	});
 }

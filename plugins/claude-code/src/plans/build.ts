@@ -1,7 +1,7 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
 
 import { assignIds, type PreviousNode, shownTitle } from "./identity";
-import { boundLines } from "./text";
+import { boundLines, hasLongLine } from "./text";
 import type {
 	PlanFile,
 	PlanNode,
@@ -99,6 +99,13 @@ function readGroups(
 			f.path.endsWith(".json") ? f : { ...f, text: boundLines(f.text) },
 		]),
 	);
+	for (const f of files)
+		if (!f.path.endsWith(".json") && hasLongLine(f.text))
+			problems.push({
+				path: f.path,
+				message: "lines over 1,000 characters are cut",
+				notice: true,
+			});
 	const claimed = claimFiles(readers, [...byPath.keys()]);
 	const groups: Group[] = [];
 	for (const reader of readers) {
@@ -221,7 +228,9 @@ export function buildKeepingLastGood(
 	lastGood: Map<string, string>,
 ): ReturnType<typeof buildRoadmap> {
 	const first = buildRoadmap(title, readers, files, previous);
-	const broken = new Set(first.problems.map((p) => p.path));
+	const broken = new Set(
+		first.problems.filter((p) => !p.notice).map((p) => p.path),
+	);
 	for (const f of files) if (!broken.has(f.path)) lastGood.set(f.path, f.text);
 	if (!files.some((f) => broken.has(f.path) && lastGood.has(f.path)))
 		return first;
