@@ -290,6 +290,16 @@ await check("Update hint for a newer agent", async () => {
 const closeButton = () =>
 	systemEvents("tell (first process whose frontmost is true) to click button 1 of window 1");
 
+/** An untitled roadmap with edits asks for a file every 30 seconds: cancel that first. */
+const closeWindow = async () => {
+	if (saveDialog()) {
+		await sleep(1500);
+		await press("escape");
+		await until("the save dialog to close", 8, () => !saveDialog());
+	}
+	closeButton();
+};
+
 await check("Close guard holds a window with unsaved work", async () => {
 	await press("n", "command");
 	await until("a new roadmap", 8, async () => !(await eventApi()).includes("Hello World"));
@@ -297,17 +307,14 @@ await check("Close guard holds a window with unsaved work", async () => {
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
 	// The first edit of an untitled roadmap asks where to save it. Not now.
 	await until("the save dialog of the first edit", 8, saveDialog);
-	await sleep(1500);
-	await press("escape");
-	await until("that dialog to close", 8, () => !saveDialog());
-	closeButton();
+	await closeWindow();
 	await sleep(10_000);
 	shot("close-guard-question");
 	if (!(await appUp())) throw new Error("the app closed while its question was open");
 	await press("escape");
 	await sleep(4000);
 	if (!(await eventApi()).includes("Unsaved node")) throw new Error("the work is gone after Cancel");
-	closeButton();
+	await closeWindow();
 	await sleep(2000);
 	// From "Save As...", which has the focus, back over "Cancel" to "Don't save".
 	await press("tab", "shift");

@@ -104,3 +104,8 @@ jobs:
           fi
       - run: bun install
       - run: bun run release "$VERSION" --rehearse --artifacts "$RUNNER_TEMP/release"
+        env:
+          # The Windows runner's own TEMP is spelled C:\Users\RUNNER~1\..., and the
+          # browser-mode tests compare paths with their long spelling.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

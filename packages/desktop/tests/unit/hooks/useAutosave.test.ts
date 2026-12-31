@@ -335,4 +335,23 @@ describe("useAutosave — untitled documents (v0.8.2 F7)", () => {
 
 		expect(saveFileAsMock).not.toHaveBeenCalled();
 	});
+
+	it("opens no Save As dialog over the unsaved-work question of a close", async () => {
+		useRoadmapStore.getState().newUntitledSchema();
+		useRoadmapStore.setState((s) => ({
+			dataKey: `${s.dataKey}-edited`,
+			pendingDiscard: { resolve: () => undefined },
+		}));
+		renderHook(() => useAutosave());
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		await flushMicrotasks();
+		expect(saveFileAsMock).not.toHaveBeenCalled();
+
+		// Cancelled: the document asks for a file again.
+		useRoadmapStore.setState({ pendingDiscard: null });
+		await vi.advanceTimersByTimeAsync(30_000);
+		await flushMicrotasks();
+		expect(saveFileAsMock).toHaveBeenCalledTimes(1);
+	});
 });
