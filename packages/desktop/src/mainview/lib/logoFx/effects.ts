@@ -1,4 +1,4 @@
-import ravenLogo from "../../assets/raven-logo.svg";
+import ravenLogo from "../../assets/raven-logo.svg?inline";
 import ravenSvg from "../../assets/raven-logo.svg?raw";
 import { LOGO_FX_VARIANT, type LogoFxVariant } from "./constants";
 import type { LogoFxHandle } from "./player";
@@ -83,7 +83,7 @@ function masked(stage: HTMLElement, opacity: number): HTMLElement {
 		opacity: String(opacity),
 	});
 	for (const p of ["mask", "-webkit-mask"]) {
-		m.style.setProperty(`${p}-image`, `url(${ravenLogo})`);
+		m.style.setProperty(`${p}-image`, `url("${ravenLogo}")`);
 		m.style.setProperty(`${p}-size`, "contain");
 		m.style.setProperty(`${p}-repeat`, "no-repeat");
 		m.style.setProperty(`${p}-position`, "center");

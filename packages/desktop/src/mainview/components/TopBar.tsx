@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import ravenLogo from "../assets/raven-logo.svg";
+import ravenLogo from "../assets/raven-logo.svg?inline";
 import { electroview } from "../rpc";
 import { useEventLogStore } from "../store/eventLogStore";
 import { usePreferencesStore } from "../store/preferencesStore";
@@ -34,11 +34,11 @@ export function TopBar() {
 					aria-hidden="true"
 					className="w-[35px] h-[35px] bg-rv-accent"
 					style={{
-						maskImage: `url(${ravenLogo})`,
+						maskImage: `url("${ravenLogo}")`,
 						maskSize: "contain",
 						maskRepeat: "no-repeat",
 						maskPosition: "center",
-						WebkitMaskImage: `url(${ravenLogo})`,
+						WebkitMaskImage: `url("${ravenLogo}")`,
 						WebkitMaskSize: "contain",
 						WebkitMaskRepeat: "no-repeat",
 						WebkitMaskPosition: "center",
