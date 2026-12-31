@@ -28,7 +28,7 @@ import {
 	type Worktree,
 } from "./git";
 import { pullRequestProblem } from "./pullRequest";
-import { type CommandResult, runCommand } from "./runCommand";
+import { allowChecksToRun, type CommandResult, runCommand } from "./runCommand";
 
 const DEFAULT_TIMEOUT_SEC = 600;
 const SHOWN_FILES = 5;
@@ -236,7 +236,9 @@ export class CheckEngine {
 	/** One check at a time per worktree. */
 	private readonly queues = new Map<string, Promise<unknown>>();
 
-	constructor(private readonly ownFiles: OwnFiles) {}
+	constructor(private readonly ownFiles: OwnFiles) {
+		allowChecksToRun();
+	}
 
 	async states({ filePath, targets }: CheckRequest): Promise<CheckState[]> {
 		const place = await locate(filePath, this.ownFiles);

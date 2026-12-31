@@ -35,9 +35,21 @@ function killTree(child: ChildProcess): void {
 	}
 }
 
-/** The app is quitting: no check outlives it. */
+// By then a quit that did not happen, such as an update that failed, is over.
+const CLOSING_MS = 10_000;
+let closedAt = Number.NEGATIVE_INFINITY;
+const isClosing = () => Date.now() - closedAt < CLOSING_MS;
+const closing = () => new Error("RoadRaven was closing");
+
+/** The app is quitting: no check outlives it, and none in the queue starts. */
 export function killRunningChecks(): void {
+	closedAt = Date.now();
 	for (const child of running) killTree(child);
+}
+
+/** An app or a browser-mode host has started. */
+export function allowChecksToRun(): void {
+	closedAt = Number.NEGATIVE_INFINITY;
 }
 
 // cmd.exe reads these in a command line even inside quotes.
@@ -86,9 +98,10 @@ export function runCommand(
 		timedOut: false,
 		output,
 	});
+	if (isClosing()) return Promise.reject(closing());
 	const launch = launchOf(argv);
 	if (typeof launch === "string") return Promise.resolve(failed(launch));
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		const child = spawn(launch.bin, launch.args, {
 			cwd,
 			env: cleanEnv(),
@@ -113,7 +126,9 @@ export function runCommand(
 		const finish = (result: CommandResult) => {
 			clearTimeout(deadline);
 			running.delete(child);
-			resolve(result);
+			// That it was stopped says nothing about the work.
+			if (isClosing()) reject(closing());
+			else resolve(result);
 		};
 		child.on("error", (err) => finish(failed(err.message)));
 		child.on("exit", (exitCode) => {

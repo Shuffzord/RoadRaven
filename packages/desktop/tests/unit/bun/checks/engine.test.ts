@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NodeCheck } from "../../../../../../packages/core/src/check";
 import type { CheckTarget } from "../../../../../../shared/checks";
 import { CheckEngine } from "../../../../src/bun/checks/engine";
+import { killRunningChecks } from "../../../../src/bun/checks/runCommand";
 import { getUserDataDir } from "../../../../src/bun/settings";
 import { canSymlink } from "../../host/hostHarness";
 
@@ -760,6 +761,35 @@ describe("the command", () => {
 		expect((await run(target(check))).reason).toContain("stopped after 1 s");
 		await new Promise((done) => setTimeout(done, 2000));
 		expect(existsSync(mark)).toBe(false);
+	});
+
+	it("is stopped when the app quits, with those that wait, and that is no result", async () => {
+		const mark = (name: string) => join(home, name);
+		const late = (name: string) => ({
+			run: node(
+				`setTimeout(()=>require('fs').writeFileSync(${JSON.stringify(mark(name))},''),1200)`,
+			),
+		});
+		const checks = [late("running"), late("waiting")];
+		await allow(...checks);
+		const targets = checks.map((check, i) =>
+			target(check, { nodeId: `n${i}` }),
+		);
+		await engine.run({ filePath: roadmap, targets }, 300);
+		killRunningChecks();
+		await new Promise((done) => setTimeout(done, 1700));
+		for (const name of ["running", "waiting"])
+			expect(existsSync(mark(name))).toBe(false);
+		const not = {
+			state: "not-run",
+			reason: expect.stringContaining("was closing"),
+		};
+		expect(await engine.states({ filePath: roadmap, targets })).toMatchObject([
+			not,
+			not,
+		]);
+		engine = new CheckEngine(() => [roadmap]); // started again
+		expect((await run(targets[0])).state).toBe("passed");
 	});
 
 	it("says so when it does not exist", async () => {

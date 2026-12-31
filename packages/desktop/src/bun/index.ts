@@ -256,6 +256,8 @@ function mayQuit(event: WillCloseEvent): boolean {
 
 onBeforeQuit(async (event) => {
 	if (!mayQuit(event)) return;
+	// Before the first await: nothing after it is sure to run.
+	killRunningChecks();
 	if (eventServerHandle) {
 		await eventServerHandle.stop();
 	}
