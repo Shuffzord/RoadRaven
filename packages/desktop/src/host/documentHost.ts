@@ -457,14 +457,21 @@ export async function writeRecoveryFile(dir: string): Promise<string | null> {
 	return path;
 }
 
+/** `path` as the file system sees it, or null when that is not in the folder. */
+function inWorkspace(
+	path: string | undefined,
+	workspaceDir: string | null,
+): string | null {
+	if (!path || !workspaceDir) return null;
+	const resolved = canonicalPath(path, process.cwd());
+	return resolved.startsWith(resolve(workspaceDir) + sep) ? resolved : null;
+}
+
 function lastFileInWorkspace(workspaceDir: string | null): string | null {
 	if (!workspaceDir) return null;
 	const settings = loadSettings();
 	if (settings.reopenLastFile === false) return null;
-	const last = settings.recentFiles?.[0];
-	if (!last) return null;
-	const resolved = canonicalPath(last, process.cwd());
-	return resolved.startsWith(resolve(workspaceDir) + sep) ? resolved : null;
+	return inWorkspace(settings.recentFiles?.[0], workspaceDir);
 }
 
 /**
@@ -477,7 +484,10 @@ async function openBootFile(
 	fallback: string | undefined,
 ): Promise<void> {
 	const explicit = process.env.ROADRAVEN_FILE;
-	const named = explicit || lastFileInWorkspace(workspaceDir) || fallback;
+	const named =
+		explicit ||
+		lastFileInWorkspace(workspaceDir) ||
+		inWorkspace(fallback, workspaceDir);
 	if (!named) return;
 	const path = canonicalPath(named, process.cwd());
 	try {

@@ -12,6 +12,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { buildKeepingLastGood, type PlanRoadmap } from "./build";
 import { findPlanFiles, readPlanFiles } from "./files";
+import { assertSafeOutput, writeInPlace } from "./output";
 import type { PlanProblem, PlanReader } from "./types";
 
 const POLL_MS = 100;
@@ -50,8 +51,12 @@ function fingerprint(roadmap: PlanRoadmap | null): string {
 export function createPlanSync(
 	root: string,
 	readers: readonly PlanReader[],
-	out = join(root, ".roadraven", "plans.roadmap.json"),
+	chosen?: string,
 ): PlanSync {
+	const out = chosen ?? join(root, ".roadraven", "plans.roadmap.json");
+	// A path the user named may be anywhere; the default one stays in the folder.
+	const within = chosen ? null : root;
+	assertSafeOutput(out, within);
 	let paths = findPlanFiles(root, readers);
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
@@ -70,14 +75,14 @@ export function createPlanSync(
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		if (json === written)
 			return { written: false, files: paths.length, problems };
+		assertSafeOutput(out, within);
 		if (!existsSync(dirname(out))) {
 			mkdirSync(dirname(out), { recursive: true });
 			// The folder ignores itself, so the repo's git status stays clean.
 			if (basename(dirname(out)) === ".roadraven")
 				writeFileSync(join(dirname(out), ".gitignore"), "*\n");
 		}
-		// In place, not by rename: the app watches this very file.
-		writeFileSync(out, json);
+		writeInPlace(out, json);
 		written = json;
 		previous = roadmap;
 		return { written: true, files: paths.length, problems };
