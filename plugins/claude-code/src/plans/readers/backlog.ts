@@ -145,8 +145,10 @@ function item(file: PlanFile, problems: PlanProblem[]): Item | null {
 	const m = ENTRY.exec(file.path);
 	if (!m || !file.text.trim()) return null;
 	const { meta, body, broken } = split(file.text);
-	if (broken)
+	if (broken) {
 		problems.push({ path: file.path, message: "front matter is not closed" });
+		return null;
+	}
 	const name = fromName(m[3]);
 	const heading = /^#\s+(.+)$/m.exec(body)?.[1];
 	return {

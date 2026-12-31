@@ -60,7 +60,12 @@ in the tree is put back. Plan readers are in releases that list them in the
 [CHANGELOG](https://github.com/Shuffzord/RoadRaven/blob/master/CHANGELOG.md).
 
 Plain bullets without a checkbox are not read, some project layouts are not
-picked up, and a server your agent starts does not follow plan files.
+picked up, and a server your agent starts does not follow plan files. A file
+that cannot be read (too big, not permitted, broken or in a merge conflict)
+shows what it last said only while RoadRaven keeps running. Nothing is carried
+across a restart: the file is then left out and named, except that a conflicted
+checklist shows both sides. No copy of your plan files is kept outside the
+project.
 
 [How each tool's files become cards](https://github.com/Shuffzord/RoadRaven/blob/master/docs/plan-readers.md).
 
@@ -70,7 +75,7 @@ picked up, and a server your agent starts does not follow plan files.
 - **Reads one file:** `event-api.json` in RoadRaven's user-data folder (`~/.config/RoadRaven` on Linux, `%LOCALAPPDATA%\RoadRaven` on Windows), which the desktop app writes with its local port.
 - **Connects only to RoadRaven on this machine** (the desktop app, or the browser-mode host), over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
 - **In browser mode it listens on `127.0.0.1` only** and writes three files in the user-data folder: `event-api.json` (its port), `host.lock`, and `browser-token` (the secret every connection needs; readable by you only). It reads and writes roadmap files only where the agent or you open them.
-- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and a copy of their last readable text in the user-data folder (`plan-cache/`), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
+- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
 - The skills are instructions for Claude; they run nothing on their own.
 
 ## Install

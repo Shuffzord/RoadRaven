@@ -239,34 +239,82 @@ function hasConflict(text: string): boolean {
 	let found = 0;
 	let fenced = false;
 	for (const line of text.split("\n")) {
-		if (FENCE.test(line)) fenced = !fenced;
+		if (found === 0 && FENCE.test(line)) fenced = !fenced;
 		else if (!fenced && CONFLICT[found].test(line)) found++;
 		if (found === CONFLICT.length) return true;
 	}
 	return false;
 }
 
+/** Markdown still reads with markers in it, unless they are in its front matter. */
+function readsAsItStands({ path, text }: PlanFile): boolean {
+	if (!path.endsWith(".md")) return false;
+	const lines = text.split(/\r?\n/);
+	// What it starts with, markers and blank lines aside.
+	const [first, second] = lines.filter(
+		(l) => l.trim() !== "" && !CONFLICT.some((marker) => marker.test(l)),
+	);
+	// A rule alone is not front matter: that has a key under it.
+	if (first !== "---" || !/^[\w-]+:/.test(second ?? "")) return true;
+	const open = lines.indexOf("---");
+	const end = lines.indexOf("---", open + 1);
+	const marker = lines.findIndex((line) => CONFLICT[0].test(line));
+	return end >= 0 && end < marker;
+}
+
+/** JSON caught half written, or emptied: not all of them are reported. */
+function isUnparsedJson({ path, text }: PlanFile): boolean {
+	if (!path.endsWith(".json")) return false;
+	try {
+		JSON.parse(text);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
+/** What the command says of a conflicted file, and what was done with it. */
+function conflictProblem(path: string, done: string): PlanProblem {
+	const message = `has merge conflict markers: ${done}`;
+	return { path, message, notice: true };
+}
+
+/**
+ * A conflicted file with nothing remembered of it: read as it stands if that
+ * can be done honestly, and left out if not.
+ */
+function unremembered(file: PlanFile, problems: PlanProblem[]): PlanFile[] {
+	const stands = readsAsItStands(file);
+	const done = stands ? "read as it stands" : "left out";
+	problems.push(conflictProblem(file.path, done));
+	return stands ? [file] : [];
+}
+
 /**
  * The files a parser would take at their word but should not: one in conflict,
- * or JSON emptied by a save half done. Each is swapped for its last good text,
- * if there is one.
+ * or JSON that does not parse. Each is swapped for its last good text; JSON
+ * with none is left to its reader.
  */
 function restoreDamaged(files: PlanFile[], lastGood: TextMemory) {
 	const problems: PlanProblem[] = [];
 	const damaged = new Set<string>();
-	const restored = files.map((file) => {
+	const restored = files.flatMap((file) => {
 		const conflicted = hasConflict(file.text);
-		const blank = file.path.endsWith(".json") && file.text.trim() === "";
-		if (!conflicted && !blank) return file;
+		if (!conflicted && !isUnparsedJson(file)) return [file];
 		damaged.add(file.path);
 		const text = lastGood.get(file.path);
-		if (conflicted)
-			problems.push({
-				path: file.path,
-				message: `has merge conflict markers: read ${text === undefined ? "as it stands" : "as it last was"}`,
-				notice: true,
-			});
-		return text === undefined ? file : { ...file, text };
+		if (text === undefined)
+			return conflicted ? unremembered(file, problems) : [file];
+		problems.push(
+			conflicted
+				? conflictProblem(file.path, "showing what was last read")
+				: {
+						path: file.path,
+						message: "not valid JSON: showing what was last read",
+						notice: true,
+					},
+		);
+		return [{ ...file, text }];
 	});
 	return { restored, damaged, problems };
 }

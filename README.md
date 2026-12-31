@@ -117,7 +117,9 @@ Plan readers are in releases that list them in the [CHANGELOG](CHANGELOG.md).
 It reads **spec-kit**, **GSD**, **BMAD**, **Task Master**, **Backlog.md** and
 **markdown checklists**. Plain bullets without a checkbox are not read, some
 project layouts are not picked up, and a server your agent starts does not
-follow plan files: run the command yourself. Details, and pictures for all
+follow plan files: run the command yourself. A plan file that cannot be read
+keeps its cards only while RoadRaven keeps running, and no copy of your plan
+files is kept outside the project. Details, and pictures for all
 six: [Plan readers](docs/plan-readers.md).
 
 ![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](screenshots/plan-readers/bmad.png)

@@ -15,6 +15,7 @@ export interface PreviousNode {
 		stableKey?: string;
 		source?: string;
 		planView?: boolean;
+		planSource?: string;
 	};
 }
 

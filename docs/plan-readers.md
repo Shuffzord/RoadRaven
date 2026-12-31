@@ -142,12 +142,15 @@ installed instead of Playwright's.
   left as it is: add the view to your own ignore rules if you need to.
 - A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
   command says which file.
-- **When a plan file cannot be read** (over the size limit, not permitted, or
-  broken, such as by merge-conflict markers), it is read as it was the last time it could be,
-  while RoadRaven runs and after a restart alike. Every other file is read
-  afresh, so what exists, where it sits and which file wins are decided the same
-  way as always. A file that was never readable, or was renamed while it could
-  not be read, is left out, and the command names it; a file with conflict
-  markers that was never read before is shown as it stands.
-- For that, RoadRaven keeps a copy of each plan file's last readable text in its
-  own data folder (`plan-cache/`, readable by you only), never in your project.
+- **A plan file that cannot be read** (over 2.5 MB, not permitted, broken JSON,
+  or in a Git merge conflict) is named by the command. While RoadRaven keeps
+  running, the tree goes on showing what it last read of that file.
+- **Nothing is carried across a restart**, nor with `--once`. A file that is too
+  big or cannot be opened is left out. So is a conflicted JSON or YAML file, or
+  one with the conflict in its front matter. A conflict in the body of a
+  markdown file is shown as it stands, with the cards from both sides. The other
+  files are read as usual, and a left-out file's cards come back once it can be
+  read. A card you had moved or reworded in that file may come back as a new
+  card.
+- RoadRaven keeps no copy of your plan files. Their text is in the view it
+  writes (`.roadraven/`, or your `--out` file) and nowhere else on disk.
