@@ -1,0 +1,89 @@
+{
+	"master": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Product catalogue",
+				"status": "done",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Model bikes and sizes",
+						"status": "done"
+					},
+					{
+						"id": 2,
+						"title": "Listing page",
+						"status": "done"
+					},
+					{
+						"id": 3,
+						"title": "Size filter",
+						"status": "done"
+					}
+				]
+			},
+			{
+				"id": 2,
+				"title": "Basket",
+				"status": "done",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Add a bike to the basket",
+						"status": "done"
+					},
+					{
+						"id": 2,
+						"title": "Keep the basket between visits",
+						"status": "done"
+					}
+				]
+			},
+			{
+				"id": 3,
+				"title": "Card payments",
+				"status": "in-progress",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Connect the card provider",
+						"status": "done"
+					},
+					{
+						"id": 2,
+						"title": "Handle a declined card",
+						"status": "in-progress"
+					},
+					{
+						"id": 3,
+						"title": "Email the receipt",
+						"status": "pending"
+					}
+				]
+			},
+			{
+				"id": 4,
+				"title": "Customer accounts",
+				"status": "pending",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Sign in by email link",
+						"status": "pending"
+					},
+					{
+						"id": 2,
+						"title": "Show past orders",
+						"status": "pending"
+					}
+				]
+			},
+			{
+				"id": 5,
+				"title": "Spring launch checklist",
+				"status": "pending"
+			}
+		]
+	}
+}

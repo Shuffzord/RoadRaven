@@ -1,28 +1,80 @@
 # @roadraven/mcp — RoadRaven for Claude Code
 
 The MCP server and Claude Code plugin for [RoadRaven](https://github.com/Shuffzord/RoadRaven),
-a local desktop app that shows your project's plan as a tree and updates it
-live as the work happens. The server gives an agent 22 tools to read the open
+which shows your project's plan as a tree and updates it live as the work
+happens, in its desktop app or in a browser tab. The server gives an agent 22 tools to read the open
 roadmap, create, edit, move and delete nodes, and set their status. The
 plugin adds two skills that tell Claude how to use those tools to plan and
 run real work.
 
 Source-available, FSL-1.1-MIT.
 
-## The app must be running
+## Two ways to run it
 
-Every tool talks to the RoadRaven desktop app over a local connection on
-`127.0.0.1`. With the app closed, tools return `app_not_running`; with no
-roadmap open, `no_file_loaded`. The app only opens or saves files where you
-already work, so a request for another path returns `path_not_permitted`.
-Install the app first: see [Install](https://github.com/Shuffzord/RoadRaven#install).
+**Start now.** `npx @roadraven/mcp` opens RoadRaven in your browser. Nothing
+to install.
+
+```bash
+claude mcp add roadraven -- npx -y @roadraven/mcp
+```
+
+With no desktop app running, the server runs RoadRaven in its own process
+(browser mode). It holds the roadmap, saves it with the same checks as the
+app, and serves the canvas at `http://127.0.0.1:47921`. A browser tab opens
+on the first roadmap call; agents keep working with no tab open, so it also
+runs in cloud and CI sessions. Run `npx -y @roadraven/mcp` in a terminal to
+start it by hand (`--no-open`, `--port <n>`). macOS, Windows and Linux. It
+runs as long as that agent session or terminal does, and shows one roadmap
+at a time for the whole machine.
+
+**Keep it open.** The [desktop app](https://github.com/Shuffzord/RoadRaven#install)
+(Windows and Linux) runs without an agent session, updates itself, and sets
+up Claude Code and OpenCode in one click. When it is running, every tool
+talks to it over a local connection on `127.0.0.1` and no browser tab is
+used.
+
+In both: with no roadmap open, tools return `no_file_loaded`, and a request
+for a file outside the permitted folder returns `path_not_permitted`. In
+browser mode the permitted folder is the one the server was started in (or
+`ROADRAVEN_WORKSPACE`), and a new roadmap has no file until the agent calls
+`saveFileAs`. The Claude Code plugin below runs the copy of the server that
+the desktop app installs, which has no browser mode: with the app closed it
+returns `app_not_running`.
+
+Full description and security model:
+[Browser mode](https://github.com/Shuffzord/RoadRaven/blob/master/docs/mcp-install.md#browser-mode-no-desktop-app).
+
+## Already have a plan?
+
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/live.gif)
+
+In a folder with plan files from **spec-kit**, **GSD**, **BMAD**, **Task
+Master**, **Backlog.md** or **markdown checklists**, run:
+
+```bash
+npx -y @roadraven/mcp serve
+```
+
+The tree follows your plan files. Change the plan in its own file: an edit made
+in the tree is put back.
+
+Plain bullets without a checkbox are not read, some project layouts are not
+picked up, and a server your agent starts does not follow plan files. A file
+that cannot be read (too big, not permitted, broken or in a merge conflict)
+shows what it last said only while RoadRaven keeps running. Nothing is carried
+across a restart: the file is then left out and named, except that a conflicted
+checklist shows both sides. No copy of your plan files is kept outside the
+project.
+
+[How each tool's files become cards](https://github.com/Shuffzord/RoadRaven/blob/master/docs/plan-readers.md).
 
 ## What it does on your machine
 
 - **Runs the MCP server the RoadRaven app installed** (`mcp/roadraven-mcp.mjs` in RoadRaven's user-data folder) as a local stdio MCP server, through the plugin's `launcher.mjs`. The app updates that copy each time it starts, so the plugin always runs the app's own server version, even if the plugin itself is older. Without the app installed, the server exits with a message saying to install it.
 - **Reads one file:** `event-api.json` in RoadRaven's user-data folder (`~/.config/RoadRaven` on Linux, `%LOCALAPPDATA%\RoadRaven` on Windows), which the desktop app writes with its local port.
-- **Connects only to the RoadRaven desktop app**, over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
-- **Writes files only when you run `npx @roadraven/mcp init` yourself:** it offers to add a short RoadRaven section to a `CLAUDE.md`, and asks first.
+- **Connects only to RoadRaven on this machine** (the desktop app, or the browser-mode host), over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
+- **In browser mode it listens on `127.0.0.1` only** and writes three files in the user-data folder: `event-api.json` (its port), `host.lock`, and `browser-token` (the secret every connection needs; readable by you only). It reads and writes roadmap files only where the agent or you open them.
+- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
 - The skills are instructions for Claude; they run nothing on their own.
 
 ## Install
@@ -46,12 +98,12 @@ later, launched once. From inside Claude Code:
 your installed app (the app warns on a major.minor mismatch):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.4
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.5
 ```
 
 To add a short RoadRaven section to a `CLAUDE.md` (it asks whether to use
 the current project or `~/.claude/CLAUDE.md`), run
-`npx -y @roadraven/mcp@0.9.4 init`.
+`npx -y @roadraven/mcp@0.9.5 init`.
 
 ## Skills
 

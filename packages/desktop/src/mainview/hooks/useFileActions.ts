@@ -56,6 +56,21 @@ function applyLoadedFile(
 	return loadedPath;
 }
 
+/** The same file came back from disk: a selection that survived stays. */
+function reapplySameFile(
+	response: LoadFileResponse & { data: RoadmapSchema },
+	path: string,
+): void {
+	const { selectedNodeId, focusedNodeId } = useRoadmapStore.getState();
+	applyLoadedFile(response, path);
+	const { nodeIndex } = useRoadmapStore.getState();
+	const survives = (id: string | null) => (id && nodeIndex.has(id) ? id : null);
+	useRoadmapStore.setState({
+		selectedNodeId: survives(selectedNodeId),
+		focusedNodeId: survives(focusedNodeId),
+	});
+}
+
 interface LoadSnapshot {
 	agentRevision: number;
 	dataKey: string;
@@ -135,11 +150,16 @@ function publishReadError(errors: SchemaError[] = []): OpenFileOutcome {
 export async function requestAndApply(
 	path: string,
 	allowDirtySnapshot = false,
+	// The browser-mode host's own reason to keep the document, asked in the queue.
+	mustKeep?: () => boolean,
 ): Promise<OpenFileOutcome> {
 	// Load, conflict detection, and rollback are one atomic queued operation.
 	return serializeFileOperation(async () => {
 		const before = useRoadmapStore.getState();
-		if (!allowDirtySnapshot && before.schema && hasUnsavedEdits(before)) {
+		if (
+			mustKeep?.() ||
+			(!allowDirtySnapshot && before.schema && hasUnsavedEdits(before))
+		) {
 			return { ok: false, reason: "unsaved_edits" };
 		}
 		const snapshot = snapshotOf(before);
@@ -239,7 +259,7 @@ export async function handleExternalFileChange(payload: {
 				return;
 			}
 			if (response.data) {
-				applyLoadedFile({ ...response, data: response.data }, targetPath);
+				reapplySameFile({ ...response, data: response.data }, targetPath);
 			}
 			useRoadmapStore.getState().setSchemaErrors(response.errors ?? []);
 		});
@@ -339,7 +359,9 @@ async function promptDiscard(): Promise<boolean> {
  */
 export async function ensureSafeToDiscard(): Promise<boolean> {
 	const state = useRoadmapStore.getState();
-	if (!state.schema || !hasUnsavedEdits(state)) return true;
+	// hostUnsaved: browser mode, unsaved work in the host's untitled roadmap.
+	const unsaved = hasUnsavedEdits(state) || state.hostUnsaved;
+	if (!state.schema || !unsaved) return true;
 	if (state.filePath && !state.isUntitled) return flushUnsavedEdits();
 	return promptDiscard();
 }

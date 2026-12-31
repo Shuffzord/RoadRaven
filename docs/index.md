@@ -15,6 +15,7 @@ A keyboard-first desktop editor for visual roadmap trees. Built on
 |------|-------|
 | Install (Windows + Linux) | [README — install](https://github.com/Shuffzord/RoadRaven#install) |
 | **Connect an MCP host** (Claude Code, OpenCode, etc.) | [MCP install guide](mcp-install.html) |
+| Show spec-kit, GSD, BMAD, Task Master, Backlog.md or checklist plans | [Plan readers](plan-readers.html) |
 | Architecture overview | [Architecture](architecture-overview.html) |
 | Local development | [Development guide](development-guide.html) |
 | RPC contract reference | [RPC and IPC](rpc-and-ipc.html) |
@@ -45,7 +46,7 @@ for the full v1 vs. v1.1 split.
 ## Packages on npm
 
 > `@roadraven/mcp` is [on npm](https://www.npmjs.com/package/@roadraven/mcp)
-> (pin the version matching your app, e.g. `@roadraven/mcp@0.9.4`);
+> (pin the version matching your app, e.g. `@roadraven/mcp@0.9.5`);
 > `@roadraven/core` is not published yet — see the main README's
 > [Packages](https://github.com/Shuffzord/RoadRaven#packages-for-producers-and-library-consumers)
 > section.

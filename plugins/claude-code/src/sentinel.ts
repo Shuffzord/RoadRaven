@@ -1,12 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { getSentinelPath } from "./userData";
 
-export interface SentinelData {
-	port: number;
-	url: string;
-	startedAt: string;
-	pid: number;
-}
+// One declaration for this reader and the two writers (the desktop app and
+// the browser-mode host). A type only: nothing of it reaches the bundle.
+export type SentinelData = import("../../../shared/hostContract").Sentinel;
 
 const DEFAULT_RETRY_MS = 500;
 const DEFAULT_MAX_ATTEMPTS = 6; // 3s total per RESEARCH §6.4
@@ -38,10 +35,7 @@ export function isPidAlive(pid: number): boolean {
 export async function readSentinel(opts?: {
 	retryMs?: number;
 	maxAttempts?: number;
-}): Promise<
-	| { ok: true; port: number; url: string; startedAt: string; pid: number }
-	| { ok: false; error: string }
-> {
+}): Promise<({ ok: true } & SentinelData) | { ok: false; error: string }> {
 	const retryMs = opts?.retryMs ?? DEFAULT_RETRY_MS;
 	const maxAttempts = opts?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 

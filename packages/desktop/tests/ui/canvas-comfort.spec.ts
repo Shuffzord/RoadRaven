@@ -352,6 +352,87 @@ test.describe("Canvas comfort — Phase 2 layout knobs", () => {
 	});
 });
 
+// Cards grow with their content: a title that wraps to three or four lines
+// and a pull request line make a card taller than the 100px slot the layout
+// used for every tree, so siblings ran into each other in LR.
+const TALL_CARDS_SCHEMA = {
+	version: "1.0",
+	title: "Tall cards",
+	nodes: [
+		{
+			id: "tall-root",
+			title: "Stage 1 — Guardrails: machine checks that carry the review load",
+			status: "in-progress",
+			children: [
+				{
+					id: "tall-1",
+					title:
+						"Pull request #218: fallow 4 config for the Portal and an audit of staged changes in the commit hook",
+					status: "not-started",
+					git: { repo: "acme/portal", pr: 218 },
+				},
+				{
+					id: "tall-2",
+					title:
+						"CI additions: Landing build and tests, secret scan on pull requests, dependency audit, all behind the one gate job",
+					status: "not-started",
+					git: { repo: "acme/portal", pr: 219 },
+				},
+				{
+					id: "tall-3",
+					title:
+						"Browser smoke run in CI: sign in, open the main Portal pages at desktop and phone width, fail on an error",
+					status: "not-started",
+					git: { repo: "acme/portal", pr: 227 },
+				},
+				{
+					id: "tall-4",
+					title:
+						"Dependency bumps: clear the high and critical findings so the audit can join the gate",
+					status: "in-progress",
+					git: { repo: "acme/portal", pr: 225 },
+					children: [{ id: "tall-4a", title: "Bump", status: "not-started" }],
+				},
+			],
+		},
+	],
+};
+
+test.describe("Canvas comfort — tall cards", () => {
+	for (const layout of ["LR", "TB"] as const) {
+		test(`cards with long titles and a pull request line do not touch in ${layout}`, async ({
+			page,
+		}) => {
+			await seedSchema(page, TALL_CARDS_SCHEMA);
+			await expect(page.locator(`[${NODE_CARD_ATTR}]`)).toHaveCount(6);
+			await page
+				.getByRole("radiogroup", { name: "Tree layout direction" })
+				.getByRole("button", { name: layout })
+				.click();
+
+			await expect
+				.poll(async () => {
+					const boxes = Object.entries(await allCardBoxes(page));
+					const touching: string[] = [];
+					for (const [i, [a, p]] of boxes.entries()) {
+						for (const [b, q] of boxes.slice(i + 1)) {
+							if (
+								p.x < q.x + q.width &&
+								q.x < p.x + p.width &&
+								p.y < q.y + q.height &&
+								q.y < p.y + p.height
+							) {
+								touching.push(`${a}/${b}`);
+							}
+						}
+					}
+					return touching;
+				})
+				.toEqual([]);
+		});
+	}
+});
+
 // v0.8.4 Phase 3 — custom layout: with the popover's checkbox ticked, a card
 // can be dragged; the offset is view state only. Seeded untitled (the
 // __ROADRAVEN_TEST__ seam), so nothing here persists — persistence is pinned

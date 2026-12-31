@@ -10,6 +10,7 @@ import {
 } from "../lib/fileCommands";
 import { basename } from "../lib/filePath";
 import { trackMenuFocus } from "../lib/focusHandoff";
+import { useBrowserModeStore } from "../store/browserModeStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import {
 	HINT_CLASS,
@@ -63,6 +64,8 @@ function FileMenuItems() {
 	const item = (id: FileCommandId) => (
 		<CommandItem command={getFileCommand(id)} enabled={enabled[id]} />
 	);
+	// Browser mode only; always null in the desktop app (browserModeStore.ts).
+	const appLink = useBrowserModeStore((s) => s.appLink);
 	return (
 		<>
 			{item("new")}
@@ -76,6 +79,19 @@ function FileMenuItems() {
 			{item("copyPath")}
 			<DropdownMenu.Separator className={SEP_CLASS} />
 			{item("closeFile")}
+			{appLink && (
+				<>
+					<DropdownMenu.Separator className={SEP_CLASS} />
+					<DropdownMenu.Item
+						className={ITEM_CLASS}
+						onSelect={() => {
+							window.open(appLink, "_blank", "noopener,noreferrer");
+						}}
+					>
+						<span>Get the app</span>
+					</DropdownMenu.Item>
+				</>
+			)}
 		</>
 	);
 }

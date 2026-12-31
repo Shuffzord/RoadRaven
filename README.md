@@ -43,6 +43,31 @@ and the pane.
 
 ## 60-second start
 
+**Start now.** `npx @roadraven/mcp` opens RoadRaven in your browser. Nothing
+to install (macOS, Windows, Linux; needs Node.js >= 24). Register it with
+your agent:
+
+```bash
+claude mcp add roadraven -- npx -y @roadraven/mcp
+```
+
+With no desktop app running, that server runs RoadRaven itself: it holds the
+roadmap and serves the same canvas in a browser tab at
+`http://127.0.0.1:47921`. The tab opens on the agent's first roadmap call.
+To look first, run `npx -y @roadraven/mcp` in a terminal: it prints the
+link, opens the tab and stays up until Ctrl+C. Then tell your agent:
+
+```
+Create a RoadRaven roadmap for this task, save it as roadmap.json, then do the work and set each node's status as you go.
+```
+
+It runs as long as that agent session (or terminal) does, and shows one
+roadmap at a time. Details, limits and the security model:
+[Browser mode](docs/mcp-install.md#browser-mode-no-desktop-app).
+
+**Keep it open.** The desktop app runs without an agent session, updates
+itself, and sets up Claude Code and OpenCode in one click.
+
 **1. Install** (Windows and Linux today; macOS is [next](#status)).
 
 Windows x64, PowerShell. Downloads the latest release, verifies it against the
@@ -74,6 +99,29 @@ Read the open RoadRaven roadmap, pick the first todo node, do the work, and set 
 
 Nodes change colour on the canvas as the agent works. That is the whole idea.
 
+## Already have a plan?
+
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](screenshots/plan-readers/live.gif)
+
+The tree follows your plan files. Change the plan in its own file: an edit made
+in the tree is put back.
+
+In a folder that has plan files (Node.js >= 24):
+
+```bash
+npx -y @roadraven/mcp serve
+```
+
+It reads **spec-kit**, **GSD**, **BMAD**, **Task Master**, **Backlog.md** and
+**markdown checklists**. Plain bullets without a checkbox are not read, some
+project layouts are not picked up, and a server your agent starts does not
+follow plan files: run the command yourself. A plan file that cannot be read
+keeps its cards only while RoadRaven keeps running, and no copy of your plan
+files is kept outside the project. Details, and pictures for all
+six: [Plan readers](docs/plan-readers.md).
+
+![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](screenshots/plan-readers/bmad.png)
+
 ## Screenshots
 
 ![A delivery flow as one roadmap's own statuses: Backlog, Ready, In Development, Code Review, Testing, Awaiting Release, Released and Blocked, each in its own colour on a feature tree with pull request pills, and the Change Status menu listing the same eight](screenshots/sdlc-flow-dark.png)
@@ -91,8 +139,11 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 ## Connect an MCP host
 
-Three ways, easiest first. Every path needs the desktop app running: tools talk
-to it over the local Event API and return `app_not_running` otherwise.
+Three ways, easiest first. With the desktop app running, tools talk to it
+over the local Event API. Without it, a server started with
+`npx @roadraven/mcp` runs RoadRaven [in the browser](docs/mcp-install.md#browser-mode-no-desktop-app)
+instead; the Setup Wizard's and the plugin's copy of the server needs the app
+and returns `app_not_running` otherwise.
 
 **Setup Wizard (recommended).** Described in [60-second start](#60-second-start).
 Re-open it any time from the ⚙ button in the top bar. It writes to
@@ -121,7 +172,7 @@ the app.
 matches your installed app (the app warns when the versions differ):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.4
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.5
 ```
 
 **Tell Claude to use it.** Tools alone give Claude no reason to plan in the
@@ -130,7 +181,7 @@ whether to put it in the current project or in `~/.claude/CLAUDE.md` for every
 project. Safe to re-run; it updates its own block and touches nothing else:
 
 ```bash
-npx -y @roadraven/mcp@0.9.4 init
+npx -y @roadraven/mcp@0.9.5 init
 ```
 
 Cursor, Codex, Copilot, Gemini, OpenCode, version-mismatch handling, and a
@@ -180,7 +231,7 @@ Every release since v0.8.0 ships a `SHA256SUMS` file.
 
 RoadRaven renders through the system WebView2 runtime on Windows, so the
 download carries no bundled browser engine. Pin a version with
-`$env:ROADRAVEN_VERSION = 'v0.9.4'` before the one-liner.
+`$env:ROADRAVEN_VERSION = 'v0.9.5'` before the one-liner.
 
 **Linux x86_64.** The one-liner above, or by hand:
 
@@ -193,26 +244,27 @@ chmod +x ./installer
 
 The installer puts the app under `~/.local/share/` and creates a desktop
 shortcut. Chromium (CEF) ships bundled, so no system browser dependency. Pin
-a version with `ROADRAVEN_VERSION=v0.9.4` in front of `sh`.
+a version with `ROADRAVEN_VERSION=v0.9.5` in front of `sh`.
 
 Once installed, RoadRaven checks GitHub Releases for updates and asks before
 downloading one.
 
 ## Status
 
-> **Alpha (v0.9.4).** Core editing and the live Event API work today. The data
+> **Alpha (v0.9.5).** Core editing and the live Event API work today. The data
 > format, APIs, and packaging may still change before v1.0. Bug reports and
 > feature requests are very welcome via [Issues](https://github.com/Shuffzord/RoadRaven/issues).
 
-| Shipped as of v0.9.4 | Next |
+| Shipped as of v0.9.5 | Next |
 |---|---|
-| Tree canvas, keyboard editor, side-panel markdown notes and metadata | macOS installer |
-| Atomic autosave, `$ref` split files, File menu, Outline navigator | Code signing |
-| Event API over WebSocket, agent-safe writes (optimistic locking, batch updates) | Drag-and-drop reparenting |
-| MCP server on npm, Setup Wizard, Claude Code plugin with orchestrate and work-node skills and the HUD mod | `@roadraven/core` and `@roadraven/react` on npm |
+| Browser mode: `npx @roadraven/mcp` runs RoadRaven in a browser tab with no desktop app (measured on Linux; macOS and Windows not yet) | macOS installer |
+| Tree canvas, keyboard editor, side-panel markdown notes and metadata | Code signing |
+| Atomic autosave, `$ref` split files, File menu, Outline navigator | Drag-and-drop reparenting |
+| Event API over WebSocket, agent-safe writes (optimistic locking, batch updates) | `@roadraven/core` and `@roadraven/react` on npm |
+| MCP server on npm, Setup Wizard, Claude Code plugin with orchestrate and work-node skills and the HUD mod | `.deb` packaging |
 | 8 themes with WCAG contrast gates, user theme files, in-app theme editor | |
 | In-app updates: checks on launch, asks before downloading, restart to install | |
-| Windows and Linux installers with verified checksums | `.deb` packaging |
+| Windows and Linux installers with verified checksums | |
 | Undo / redo, status ribbons, per-file layout knobs, draggable custom layout, persistent collapse | |
 
 Full feature list and keyboard reference: [docs/features.md](docs/features.md).
@@ -222,6 +274,7 @@ Release history: [CHANGELOG.md](CHANGELOG.md).
 
 - [Features and keyboard reference](docs/features.md)
 - [MCP install guide](docs/mcp-install.md)
+- [Plan readers: other tools' plan files as a tree](docs/plan-readers.md)
 - [Plugin authoring guide](docs/plugin-authoring.md) (write your own Event Producer)
 - [Architecture overview](docs/architecture-overview.md)
 - [Development guide](docs/development-guide.md)

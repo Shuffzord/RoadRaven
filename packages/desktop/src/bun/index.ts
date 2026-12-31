@@ -15,8 +15,8 @@ export { atomicWrite, splitSchemaByOwnership };
 
 import { createCloseGuard } from "./closeGuard";
 import {
-	DEFAULT_PORT,
 	type EventServerHandle,
+	resolveEventPort,
 	startEventServer,
 } from "./eventServer";
 import { serverLogger } from "./logging";
@@ -66,16 +66,11 @@ const initialSettings = loadSettings();
 bunLogger.info`Loaded settings: ${JSON.stringify(initialSettings)}`;
 
 // Port precedence: env > settings > default (D-02)
-const envPortRaw = process.env.ROADRAVEN_EVENT_PORT;
-const envPortParsed = envPortRaw ? Number(envPortRaw) : null;
-if (envPortRaw && (envPortParsed === null || Number.isNaN(envPortParsed))) {
-	bunLogger.warn`ROADRAVEN_EVENT_PORT="${envPortRaw}" is not a number; ignoring`;
-}
-const envPort =
-	envPortParsed !== null && !Number.isNaN(envPortParsed) ? envPortParsed : null;
-const settingsPort = initialSettings.eventApi?.port ?? null;
-const requestedPort = envPort ?? settingsPort ?? DEFAULT_PORT;
-const isUserSpecified = envPort !== null || settingsPort !== null;
+const { port: requestedPort, isUserSpecified } = resolveEventPort(
+	process.env.ROADRAVEN_EVENT_PORT,
+	() => initialSettings.eventApi?.port,
+	bunLogger,
+);
 
 // eventServerHandle is declared here (before startEventServer and shutdown hooks)
 // so TypeScript can see the declaration before all uses.
