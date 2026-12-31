@@ -165,9 +165,12 @@ await check("Quit with Cmd+Q", async () => {
 	return "the app quit";
 });
 
+/** Ends whatever a failed check left running, so that the next one starts clean. */
 async function stop(): Promise<void> {
-	if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
-	await until("the app to be gone", 20, appDown).catch(() => {});
+	const signal = (name: string) => Bun.spawnSync(["pkill", name, "-f", `${APP}/Contents/|osascript -l JavaScript`]);
+	const gone = () => Bun.spawnSync(["pgrep", "-f", `${APP}/Contents/MacOS/`]).exitCode !== 0;
+	signal("-TERM");
+	await until("the app to be gone", 10, gone).catch(() => signal("-KILL"));
 	await sleep(2000);
 }
 
@@ -295,9 +298,12 @@ const closeButton = () =>
 /** An untitled roadmap with edits asks for a file again every 30 seconds. */
 const cancelSaveDialog = async () => {
 	if (!saveDialog()) return;
-	await sleep(1500);
-	await press("escape");
-	await until("the save dialog to close", 8, () => !saveDialog());
+	// More than once: a slow machine shows the dialog some time after its process.
+	await until("the save dialog to close", 20, async () => {
+		await sleep(1500);
+		if (saveDialog()) await press("escape");
+		return !saveDialog();
+	});
 };
 
 /** What the Dock's Quit and a logout send. */
@@ -331,8 +337,10 @@ const asksBeforeLosingWork = async (leave: () => unknown) => {
 
 await check("Close button asks about unsaved work", () => asksBeforeLosingWork(closeButton));
 await stop();
-await start({ ...QUIET, recentFiles: [ROADMAP] });
-await check("Quit from the Dock asks about unsaved work", () => asksBeforeLosingWork(quitEvent));
+await check("Quit from the Dock asks about unsaved work", async () => {
+	await start({ ...QUIET, recentFiles: [ROADMAP] });
+	return asksBeforeLosingWork(quitEvent);
+});
 await stop();
 
 await check("Quit from the Dock saves the last edit", async () => {
@@ -347,7 +355,8 @@ await check("Quit from the Dock saves the last edit", async () => {
 
 await check("Starting a second copy shows the first", async () => {
 	await start({ ...QUIET, recentFiles: [ROADMAP] });
-	sh(["open", "-a", "Finder"]);
+	sh(["open", "-a", "TextEdit"]);
+	await sleep(2000);
 	Bun.spawnSync(["open", "-n", APP], { timeout: 20_000 });
 	await sleep(9000);
 	const copies = sh(["ps", "-Axo", "command"]).split("\n").filter((c) => c.startsWith(`${APP}/Contents/MacOS/cottontail`)).length;

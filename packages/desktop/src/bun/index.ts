@@ -50,7 +50,7 @@ import { createUpdateRpcHandlers } from "./rpc/updateRpc";
 import { createWindowRpcHandlers } from "./rpc/windowRpc";
 import { deleteSentinel, writeSentinel } from "./sentinel";
 import { loadSettings, saveSettings } from "./settings";
-import { claimSingleInstance } from "./singleInstance";
+import { claimSingleInstance, showMacApp } from "./singleInstance";
 import { startThemeWatcher } from "./themeWatcher";
 import { createUpdateService } from "./updater/updateService";
 
@@ -368,7 +368,10 @@ mainWindow = createMainWindow<AppRpc>({
 	},
 });
 
-showWindow = () => activateMainWindow(mainWindow);
+showWindow =
+	process.platform === "darwin"
+		? showMacApp
+		: () => activateMainWindow(mainWindow);
 
 export { mainWindow };
 

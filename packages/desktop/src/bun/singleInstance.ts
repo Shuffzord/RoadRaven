@@ -1,6 +1,7 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { getUserDataDir } from "./settings";
 
 /**
@@ -34,6 +35,16 @@ export async function claimSingleInstance(
 		console.warn(`[singleInstance] not listening on ${path}:`, e);
 	}
 	return true;
+}
+
+/**
+ * macOS refuses an app that puts itself in front; `open` may do it for the user
+ * who has just started the app. After a moment, so that it finds this process
+ * and not the second one, which is ending.
+ */
+export function showMacApp(): void {
+	const bundle = join(dirname(process.execPath), "..", "..");
+	setTimeout(() => spawn("open", [bundle], { stdio: "ignore" }), 1000);
 }
 
 function canConnect(path: string): Promise<boolean> {
