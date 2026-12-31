@@ -137,6 +137,13 @@
     {
       "file": "plugins/roadraven-hud/hooks/roadmap.ts",
       "exports": ["STATUS_CATEGORIES", "categoryOf", "defaultStatusFor"]
+    },
+    // Node twins of src/bun/platform/*: the host bundle swaps one for the other
+    // by path (vite.host.config.ts), so every export has to exist in both under
+    // the same name. The `satisfies typeof Desktop` in the twin checks that.
+    {
+      "file": "packages/desktop/src/host/platform/*.ts",
+      "exports": ["*"]
     }
   ],
 

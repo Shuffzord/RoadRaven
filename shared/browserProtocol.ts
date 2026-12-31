@@ -110,6 +110,14 @@ export const BROWSER_REQUEST_ROUTES = {
 
 	importTheme: "dialog",
 
+	// Node checks (docs/node-proof.md). The host runs and judges them; the tab
+	// that asks to allow a command shows the question.
+	getCheckStates: "main",
+	runChecks: "main",
+	acceptUnproven: "main",
+	currentCommit: "main",
+	approveChecks: "dialog",
+
 	resolveRef: "main",
 	revealInFolder: "main",
 	logMessage: "main",
@@ -137,6 +145,9 @@ export const BROWSER_REQUEST_ROUTES = {
 	// In the contract, answered by neither the desktop app nor the host.
 	exportHtml: "unavailable",
 	exportPng: "unavailable",
+	// The tab's path dialog picks files, not folders. A roadmap here is in the
+	// project folder already.
+	pickCheckFolder: "unavailable",
 } as const satisfies Record<keyof MainRequests, BrowserRequestRoute>;
 
 type Routes = typeof BROWSER_REQUEST_ROUTES;
@@ -202,7 +213,7 @@ export interface BrowserHostRequests {
 	};
 }
 
-/** Requests the host sends to a tab. */
+/** Requests the host sends to a tab, for the person in front of it. */
 export interface BrowserTabRequests {
 	/** Stands in for the native open / save dialog. `path: null` = cancelled. */
 	"browser.pickPath": {
@@ -214,6 +225,17 @@ export interface BrowserTabRequests {
 			extensions?: string[];
 		};
 		response: { path: string | null };
+	};
+	/** Stands in for the native yes / no window. */
+	"browser.confirm": {
+		params: {
+			title: string;
+			message: string;
+			detail: string;
+			yes: string;
+			no: string;
+		};
+		response: { yes: boolean };
 	};
 }
 

@@ -2,14 +2,14 @@
  * How tall the tallest card of a roadmap is drawn, estimated from its content.
  *
  * A card grows with its title (which wraps, unclamped), a branch / pull
- * request line and a parent's progress line. The tree layout gave every card
+ * request line, a proof line and a parent's progress line. The tree layout gave every card
  * a fixed 100px slot, so cards with long titles ran into their siblings (LR)
  * or their children (TB). `treeLayoutFor` takes this height as the slot.
  *
  * Estimated from the data, not measured from the DOM: the figure is then the
  * same whether or not a card is mounted (collapsed subtrees), and costs the
  * canvas no layout read. The constants are the card's own CSS
- * (RoadmapNode.tsx, NodeGitChip.tsx), checked against rendered cards in
+ * (RoadmapNode.tsx, NodeGitChip.tsx, NodeProofBadge.tsx), checked against rendered cards in
  * tests/ui/canvas-comfort.spec.ts ("tall cards").
  */
 
@@ -23,6 +23,7 @@ const TITLE_LINE_HEIGHT = 17;
 /** Characters of ordinary text on one title line, on the safe side. */
 const TITLE_LINE_CHARS = 25;
 const PROGRESS_LINE_HEIGHT = 18;
+const PROOF_LINE_HEIGHT = 19;
 const PULL_REQUEST_LINE_HEIGHT = 27;
 const BRANCH_LINE_HEIGHT = 20;
 
@@ -61,20 +62,33 @@ function gitLineHeight(node: RoadmapNode): number {
 	return link?.branch ? BRANCH_LINE_HEIGHT : 0;
 }
 
-function cardHeight(node: RoadmapNode): number {
+/**
+ * A node with a check has a proof line. In a roadmap that uses checks a leaf
+ * without one can get "Done, not checked".
+ */
+function proofLineHeight(node: RoadmapNode, usesChecks: boolean): number {
+	const canShow = node.check || (usesChecks && !node.children?.length);
+	return canShow ? PROOF_LINE_HEIGHT : 0;
+}
+
+function cardHeight(node: RoadmapNode, usesChecks: boolean): number {
 	return (
 		CHROME_HEIGHT +
 		titleLines(node.title) * TITLE_LINE_HEIGHT +
 		gitLineHeight(node) +
+		proofLineHeight(node, usesChecks) +
 		(node.children?.length ? PROGRESS_LINE_HEIGHT : 0)
 	);
 }
 
 /** The tallest card among `nodes`; 0 for none. */
 export function tallestCardHeight(nodes: Iterable<RoadmapNode>): number {
-	let tallest = 0;
-	for (const node of nodes) tallest = Math.max(tallest, cardHeight(node));
-	return tallest;
+	const all = [...nodes];
+	const usesChecks = all.some((node) => node.check);
+	return all.reduce(
+		(tallest, node) => Math.max(tallest, cardHeight(node, usesChecks)),
+		0,
+	);
 }
 
 let cached: {

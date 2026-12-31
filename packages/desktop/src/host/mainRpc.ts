@@ -6,6 +6,7 @@
 
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
+import { createCheckRpcHandlers } from "../bun/rpc/checkRpc";
 import { createDialogRpcHandlers } from "../bun/rpc/dialogRpc";
 import { createEventApiRpcHandlers } from "../bun/rpc/eventApiRpc";
 import { createFileRpcHandlers, type FileRpcContext } from "../bun/rpc/fileRpc";
@@ -37,6 +38,7 @@ export function createMainHandlers(
 
 		...createFileRpcHandlers(ctx),
 		...createDialogRpcHandlers(),
+		...createCheckRpcHandlers(),
 		...createWindowRpcHandlers(ctx),
 		...createEventApiRpcHandlers({
 			getEventServerHandle: ctx.getEventServerHandle,
@@ -85,5 +87,6 @@ export function createMainHandlers(
 		// desktop app nor the host.
 		exportHtml: null,
 		exportPng: null,
+		pickCheckFolder: null,
 	};
 }

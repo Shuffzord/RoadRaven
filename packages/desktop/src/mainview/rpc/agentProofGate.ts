@@ -17,6 +17,7 @@ import type {
 } from "../../../../../packages/core/src/schema";
 import { categoryOf } from "../../../../../packages/core/src/statusCategory";
 import { type CheckState, commandText } from "../../../../../shared/checks";
+import { isPlanView } from "../../planView";
 import {
 	type NodeChange,
 	refreshProof,
@@ -109,6 +110,17 @@ const locked = (nodeId: string): Refusal => ({
 	hint: LOCKED_HINT,
 	data: { nodeId },
 });
+
+/** The open roadmap is a view another program keeps writing (planView.ts). */
+const inPlanView = () => isPlanView(useRoadmapStore.getState().filePath ?? "");
+
+const NOT_IN_A_VIEW: Refusal = {
+	ok: false,
+	error:
+		"This roadmap is a view of another tool's plan files, so a check on it would be lost the next time they change.",
+	code: "invalid_input",
+	hint: "Leave check out. To work with checks, plan in a roadmap of your own.",
+};
 
 /** A refused move is a caught claim: keep it in the event log. */
 function logRefusal(tool: string, refused: Refusal, nodeId: string): Refusal {
@@ -291,6 +303,8 @@ export async function gateAgentWrite(
 		return null;
 	const resolveStatus = (input: string) => resolveIn(schema, input);
 	const nodeId = String(args.nodeId);
+	const written = [args, ...((args.updates ?? []) as Item[])];
+	if (inPlanView() && written.some((item) => item.check)) return NOT_IN_A_VIEW;
 	switch (tool) {
 		case "createNode": {
 			const refused = await gateCreate(args, resolveStatus);

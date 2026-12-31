@@ -23,6 +23,7 @@ import type {
 } from "../../../../shared/hostContract.ts";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
 import { agentRequestHandler } from "../bun/agentRequestHandler";
+import { killRunningChecks } from "../bun/checks/runCommand";
 import type { AgentRequest } from "../bun/eventSchema";
 import {
 	type EventServerHandle,
@@ -271,6 +272,7 @@ async function shutdown(
 		// Servers first: no new edit can arrive while the last are written.
 		() => started.tabs?.stop(),
 		() => started.eventServer?.stop(),
+		killRunningChecks,
 		() => started.bound?.close(),
 		// The document's own pending edits, through its autosave; then the
 		// main half's last-saved copy, as the desktop app does on quit.

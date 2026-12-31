@@ -6,6 +6,7 @@ import {
 	isDone,
 } from "../../../../../packages/core/src/statusCategory";
 import { type CheckState, commandText } from "../../../../../shared/checks";
+import { isPlanView } from "../../planView";
 import { type CheckForm, checkToForm, formToCheck } from "../lib/checkForm";
 import {
 	approveChecks,
@@ -80,9 +81,15 @@ export function CheckSection({
 	node: RoadmapNode;
 	isEditing: boolean;
 }) {
+	const inView = useRoadmapStore((s) => isPlanView(s.filePath ?? ""));
 	return (
 		<section aria-label={CHECK_SECTION_LABEL} className="mb-4">
-			{isEditing ? (
+			{inView && !node.check ? (
+				<p className="text-[13px] text-rv-text-tertiary">
+					This is a view of another tool's plan files. A check cannot stay on
+					it.
+				</p>
+			) : isEditing ? (
 				<CheckEditor nodeId={node.id} check={node.check} />
 			) : node.check ? (
 				<CheckView node={node} check={node.check} />

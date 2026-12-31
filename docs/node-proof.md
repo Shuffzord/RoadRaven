@@ -63,6 +63,18 @@ that it passed.
 - A proof is stale when the project's content differs from the commit it was
   taken at. Commits that only touch the roadmap file do not make it stale.
 
+## Browser mode and plan views
+
+- **Browser mode** (`npx @roadraven/mcp`, no desktop app) works the same way:
+  the host runs and judges the checks. The question whether a command may run is
+  asked in the browser tab that you clicked in, because there is no native
+  window.
+- **A view of another tool's plan files** (`.roadraven/plans.roadmap.json`)
+  takes no checks. RoadRaven never writes to those files and rebuilds the view
+  when they change, so a check on it would vanish without a word. A ticked box
+  there is shown as the tool wrote it, without a proof line. To work with
+  checks, plan in a roadmap of your own.
+
 ## Threat model
 
 ### What is new
@@ -97,13 +109,18 @@ download). So a command in a node is untrusted input.
 - **Files that git ignores.** They are not part of the commit and do not make
   the tree dirty, so a check may pass because of one.
 
+- **Whoever holds the browser-mode address.** Its token opens a tab, and a tab
+  can allow a command. It is in `event-api.json` in the data folder, readable by
+  you alone, so an agent with a shell that goes looking for it can pose as your
+  tab. The desktop app has no such address.
+
 ### Rules
 
 1. **Nothing runs until you approve it.** The unit is the exact argv, the exact
    folder within the project and the project itself. No patterns, no prefixes.
    The same command in another project needs its own approval.
-2. **Approval happens in a native window of the main process** that shows
-   exactly what will be stored. No socket tool can approve, and the webview can
+2. **Approval happens in a native window of the main process** (in browser mode,
+   in your tab) that shows exactly what will be stored. No socket tool can approve, and the webview can
    only ask for that window.
 3. **No shell, ever.** argv goes to the operating system as is. Arguments with
    control, bidirectional or invisible characters are refused when the check is

@@ -25,6 +25,9 @@ function startingDir(dir: string | undefined): string | undefined {
 	return dir === homedir() ? undefined : dir;
 }
 
+/** The tab's path dialog picks files only. */
+export const canPickFolders: boolean = false;
+
 /** The "open" picker: shown by the requesting tab, otherwise a cancel. */
 export async function openFileDialog(
 	opts: Desktop.OpenFileDialogOptions,
@@ -38,6 +41,18 @@ export async function openFileDialog(
 		extensions: opts.allowedFileTypes?.split(","),
 	});
 	return path ? [path] : [];
+}
+
+/**
+ * The yes / no question: asked in the requesting tab. With nobody to ask, and
+ * for an agent above all, the answer is no.
+ */
+export async function confirmDialog(
+	opts: Parameters<typeof Desktop.confirmDialog>[0],
+): Promise<boolean> {
+	const requester = currentDialogRequester();
+	if (requester?.kind !== "tab" || !requester.confirm) return false;
+	return requester.confirm(opts);
 }
 
 /**
@@ -85,4 +100,9 @@ export async function openSaveDialog(
 // The swap is by path, so nothing else compares this file with the module it
 // replaces: every export of that module has to be here, with a signature its
 // callers can use.
-({ openFileDialog, openSaveDialog }) satisfies typeof Desktop;
+({
+	canPickFolders,
+	openFileDialog,
+	confirmDialog,
+	openSaveDialog,
+}) satisfies typeof Desktop;

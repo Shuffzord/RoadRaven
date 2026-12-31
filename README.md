@@ -38,7 +38,7 @@ Claude Code a feature and it runs like this:
    [RoadRaven pane](#claude-code-hud) inside Claude Code. You pass or fail
    them, and the orchestrator continues from your answer.
 
-Any other MCP host gets the same tree and the 22 tools, without the skills
+Any other MCP host gets the same tree and the 23 tools, without the skills
 and the pane.
 
 ## 60-second start
@@ -107,7 +107,7 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 - **Plan-as-file.** The roadmap is plain JSON in your repo. Diffable, reviewable, yours. No database, no proprietary format.
 - **Live status from anything.** Any process that can open a WebSocket updates a node. A GitHub Action finishes, the node turns green. Claude Code completes a task, the node updates.
-- **Agents keep it current.** An agent creates, edits, moves and deletes nodes through 22 MCP tools. It sets status and appends progress notes as it works. You watch.
+- **Agents keep it current.** An agent creates, edits, moves and deletes nodes through 23 MCP tools. It sets status and appends progress notes as it works. You watch.
 - **Linked to the code.** A node links to its branch and pull request. The pill on its card opens the pull request in the browser.
 - **Local-first.** Binds to `127.0.0.1`, works air-gapped. Nothing leaves your machine.
 - **Keyboard-first.** Navigate and edit the whole tree without the mouse.

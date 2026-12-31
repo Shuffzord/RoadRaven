@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import type { NodeCheck } from "../../../../../packages/core/src/check";
 import {
 	type CheckRpc,
+	type CheckState,
 	commandText,
 	shownArg,
 } from "../../../../../shared/checks";
@@ -9,7 +10,11 @@ import { saveFolder } from "../checks/checkStore";
 import { CheckEngine } from "../checks/engine";
 import { getSidecarPath } from "../eventServer";
 import { bunLogger } from "../logging";
-import { confirmDialog, openFileDialog } from "../platform/dialogs";
+import {
+	canPickFolders,
+	confirmDialog,
+	openFileDialog,
+} from "../platform/dialogs";
 import { getOwnership } from "../refMap";
 import { getCachedMainPath } from "../saveFile";
 
@@ -59,15 +64,20 @@ function confirmChecks(folder: string, checks: NodeCheck[]): Promise<boolean> {
 	});
 }
 
+const offered = (states: CheckState[]): CheckState[] =>
+	canPickFolders
+		? states
+		: states.map((state) => ({ ...state, needsFolder: false }));
+
 export function createCheckRpcHandlers(
 	engine: CheckEngine = new CheckEngine(roadmapFiles),
 ): CheckRpcHandlers {
 	// One window at a time: a second request must not swap the text under a click.
 	let asking = false;
 	return {
-		getCheckStates: (request) => engine.states(request),
-		runChecks: ({ waitMs, again, ...request }) =>
-			engine.run(request, waitMs, again),
+		getCheckStates: async (request) => offered(await engine.states(request)),
+		runChecks: async ({ waitMs, again, ...request }) =>
+			offered(await engine.run(request, waitMs, again)),
 		approveChecks: async (request) => {
 			if (asking) return { approved: false };
 			asking = true;
