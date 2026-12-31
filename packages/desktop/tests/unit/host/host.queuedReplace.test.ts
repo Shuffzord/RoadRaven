@@ -452,3 +452,71 @@ describe("a Save As whose dialog was open while an agent wrote", () => {
 		);
 	});
 });
+
+describe("requests that arrive while another waits for its turn", () => {
+	it("the second of two createRoadmap calls does not replace what the first just made", async () => {
+		await untitledWork();
+		const cancelDialog = await saveAsDialogOpen();
+		const mark = agent.frames.length;
+		for (const title of ["First", "Second"]) {
+			agent.send({
+				type: "request",
+				id: `create-${title}`,
+				method: "createRoadmap",
+				params: { title },
+			});
+		}
+		await settle();
+		cancelDialog();
+		const first = await agent.next((f) => f.id === "create-First", mark);
+		const second = await agent.next((f) => f.id === "create-Second", mark);
+		expect(first.error).toBeUndefined();
+		expect(second.error).toMatchObject({ code: "stale_write" });
+		expect((await agent.call("getOpenFile")).title).toBe("First");
+	});
+
+	it("a tab's Save As saves nothing when New got its turn between its arrival and its dialog", async () => {
+		await untitledWork();
+		const cancelDialog = await saveAsDialogOpen();
+		const mine = await tab();
+		const mark = mine.peer.frames.length;
+		mine.peer.send({
+			type: "request",
+			id: "late-save-as",
+			method: "saveFileAs",
+			params: { schema: mine.snapshot.schema, defaultName: "roadmap.json" },
+		});
+		await settle();
+		const other = await tab();
+		const replacing = other.peer.call("newFile", {
+			_discard: { revision: other.snapshot.revision },
+		});
+		await settle();
+		cancelDialog();
+		await replacing;
+		const answer = await mine.peer.next((f) => f.id === "late-save-as", mark);
+		expect(answer.result.filePath).toBeNull();
+		expect(
+			mine.peer.frames.slice(mark).some((f) => f.method === "browser.pickPath"),
+		).toBe(false);
+	});
+
+	it("an agent's saveFileAs saves nothing when a tab's Open got its turn first", async () => {
+		await untitledWork();
+		const cancelDialog = await saveAsDialogOpen();
+		const other = otherFile();
+		const opener = await tab();
+		const opening = opener.peer.call("loadFile", {
+			path: other,
+			_discard: { revision: opener.snapshot.revision },
+		});
+		await settle();
+		// The tab's dialog is cancelled; the agent's save lines up behind Open.
+		cancelDialog();
+		const target = join(sandbox.workspace, "agent-copy.json");
+		const saving = agent.request("saveFileAs", { path: target });
+		expect((await opening).data.title).toBe("Other");
+		expect((await saving).error).toMatchObject({ code: "save_error" });
+		expect(existsSync(target)).toBe(false);
+	});
+});

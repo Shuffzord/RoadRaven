@@ -185,6 +185,11 @@ What differs from the desktop app:
   a `createRoadmap` that had to wait behind a tab's open Save As dialog
   answers `stale_write` when the roadmap changed in that time. An untitled
   roadmap that did not change is replaced, as in the app.
+- **Saving only what changed.** The desktop app's autosave writes the open
+  file again two seconds after a load and every thirty seconds. Browser mode
+  writes it only when the roadmap has changes the file does not have, so it
+  does not undo what an editor or `git` wrote there. `saveFile` on an
+  unchanged roadmap answers ok and writes nothing.
 - **No Setup Wizard, in-app updater or native menus.** File dialogs are part
   of the page and list folders through the host.
 

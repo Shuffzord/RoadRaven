@@ -50,12 +50,14 @@ import {
 	withDialogRequester,
 } from "./dialogRequester";
 import {
-	agentMayNotReplace,
+	fileIsCurrent,
 	flushOpenDocument,
+	guardAgentReplace,
 	hasUnsavedUntitledEdits,
 	installWindowGlobal,
 	isUntitledDocument,
 	onExternalFileChange,
+	openRoadmapWatch,
 	startDocumentHost,
 	writeRecoveryFile,
 } from "./documentHost";
@@ -65,6 +67,7 @@ import { setupHostLogging } from "./logging";
 import { createMainHandlers } from "./mainRpc";
 import { type BoundServer, bindNodeServer } from "./nodeServer";
 import { openInDefaultApp } from "./openBrowser";
+import { withReplaceGuard } from "./replaceGuard";
 import { canonicalPath, hostRules, loadOrCreateToken } from "./security";
 import { createTabRouter, type TabRouter } from "./tabRouter";
 
@@ -173,7 +176,16 @@ function withCanonicalPath(
 function describeSaveAsFailure(result: AgentResult): AgentResult {
 	if (result.ok || result.code !== "save_error") return result;
 	const requester = currentDialogRequester();
-	const refusal = requester?.kind === "agent" ? requester.refusal : undefined;
+	const agent = requester?.kind === "agent" ? requester : undefined;
+	if (agent?.replaced) {
+		return {
+			...result,
+			error:
+				"The roadmap that was open when saveFileAs was called has been replaced, so nothing was saved.",
+			hint: "Call getOpenFile to see what is open now.",
+		};
+	}
+	const refusal = agent?.refusal;
 	return {
 		...result,
 		error: refusal
@@ -184,31 +196,39 @@ function describeSaveAsFailure(result: AgentResult): AgentResult {
 }
 
 /**
- * createRoadmap's answer when the open roadmap stays (./documentHost.ts
- * agentMayNotReplace), in the codes openFile uses for the same two reasons;
- * null when it may be replaced.
+ * An agent's createRoadmap on its way to the dispatcher, which would replace
+ * the open roadmap without a look at it (./documentHost.ts guardAgentReplace
+ * says what would be lost). The two refusals use the codes openFile gives
+ * for the same two reasons.
  */
-async function createRoadmapRefusal(): Promise<AgentResult | null> {
-	const why = await agentMayNotReplace();
-	if (why === "changed") {
-		return {
-			ok: false,
-			error:
-				"The roadmap changed while createRoadmap waited for another file operation to finish, so it was not replaced.",
-			code: "stale_write",
-			hint: "Read it again (getRoadmap), then call createRoadmap again if it should still be replaced.",
-		};
-	}
-	if (why === "unsaved") {
+async function createRoadmapGuarded(
+	params: Parameters<typeof forwardAgentTool>[0],
+): Promise<AgentResult> {
+	const guard = await guardAgentReplace();
+	if (!guard) {
 		return {
 			ok: false,
 			error:
 				"The open roadmap has changes that could not be written to its file, so it stays open.",
 			code: "autosave_timeout",
-			hint: "Call saveFileAs(path) to write it somewhere else, then retry createRoadmap.",
+			hint: "Retry in a few seconds, or call saveFileAs(path) to write it somewhere else first.",
 		};
 	}
-	return null;
+	try {
+		const result = await withReplaceGuard(guard, () =>
+			requestRenderer("agentRequest", params),
+		);
+		if (!guard.refused) return result;
+	} catch (err) {
+		if (!guard.refused) throw err;
+	}
+	return {
+		ok: false,
+		error:
+			"The roadmap changed while createRoadmap waited for another file operation to finish, so it was not replaced.",
+		code: "stale_write",
+		hint: "Read it again (getRoadmap), then call createRoadmap again if it should still be replaced.",
+	};
 }
 
 /**
@@ -237,10 +257,7 @@ async function forwardAgentTool(params: {
 			hint: "Call saveFileAs(path) with a path inside the workspace folder; later edits then save on their own.",
 		};
 	}
-	if (params.tool === "createRoadmap") {
-		const kept = await createRoadmapRefusal();
-		if (kept) return kept;
-	}
+	if (params.tool === "createRoadmap") return createRoadmapGuarded(params);
 	const result = await requestRenderer("agentRequest", params);
 	return params.tool === "saveFileAs" ? describeSaveAsFailure(result) : result;
 }
@@ -406,7 +423,11 @@ async function startEventApi(ctx: {
 			// stand-in (./platform/dialogs.ts) past two unchanged modules.
 			const path = request.params.path;
 			if (request.method === "saveFileAs" && typeof path === "string") {
-				const requester: DialogRequester = { kind: "agent", path };
+				const requester: DialogRequester = {
+					kind: "agent",
+					path,
+					stillOpen: openRoadmapWatch(),
+				};
 				void withDialogRequester(requester, () =>
 					agentRequestHandler(ws, request, mainWindowStandIn),
 				);
@@ -524,6 +545,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 				getMainWindow: () => mainWindowStandIn,
 				getEventServerHandle: () => started.eventServer,
 				getEventApiState: eventApiState,
+				fileIsCurrent,
 			}),
 		);
 		started.stopDocument = await startDocumentHost(workspaceDir);

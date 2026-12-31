@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	getActiveWatcherCount,
+	markSelfWrite,
 	stopAllWatchers,
 	stopWatching,
 	watchFile,
@@ -108,6 +109,24 @@ describe("fileWatcher", () => {
 		rmSync(tempFile);
 
 		await vi.waitFor(() => expect(getActiveWatcherCount()).toBe(0), {
+			timeout: 2000,
+		});
+	});
+
+	it("takes a change for the app's own write only while the file is as the app left it", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		// The app writes, and says so.
+		writeFileSync(tempFile, '{"version":"2.0"}', "utf-8");
+		markSelfWrite(tempFile);
+		await new Promise((r) => setTimeout(r, 300));
+		expect(callback).not.toHaveBeenCalled();
+
+		// Another program writes a moment later, well inside the two seconds.
+		writeFileSync(tempFile, '{"version":"2.0","title":"elsewhere"}', "utf-8");
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), {
 			timeout: 2000,
 		});
 	});

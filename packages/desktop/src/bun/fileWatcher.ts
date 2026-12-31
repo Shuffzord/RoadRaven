@@ -1,5 +1,5 @@
 import type { FSWatcher } from "node:fs";
-import { watch } from "node:fs";
+import { statSync, watch } from "node:fs";
 import { resolve as pathResolve } from "node:path";
 
 const activeWatchers = new Map<string, FSWatcher>();
@@ -12,20 +12,37 @@ const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 // event 500ms later and — if the user has started a new edit in that window —
 // the dirty/active branch in handleExternalFileChange shows the
 // ExternalEditToast as if a third party edited the file.
-const selfWriteTimestamps = new Map<string, number>();
+const selfWrites = new Map<string, { at: number; stamp: string | null }>();
 const SELF_WRITE_WINDOW_MS = 2000;
+
+/** Which file is at the path, how long it is and when it was last written:
+ *  what tells the file as we left it from one another program has written. */
+function stampOf(filePath: string): string | null {
+	try {
+		const stat = statSync(filePath);
+		return `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+	} catch {
+		return null;
+	}
+}
 
 /** Record that we just wrote to `filePath` so the next watcher fire is suppressed. */
 export function markSelfWrite(filePath: string): void {
-	selfWriteTimestamps.set(pathResolve(filePath), Date.now());
+	const path = pathResolve(filePath);
+	selfWrites.set(path, { at: Date.now(), stamp: stampOf(path) });
 }
 
 function isRecentSelfWrite(filePath: string): boolean {
-	const ts = selfWriteTimestamps.get(pathResolve(filePath));
-	if (ts === undefined) return false;
-	if (Date.now() - ts < SELF_WRITE_WINDOW_MS) return true;
+	const path = pathResolve(filePath);
+	const mark = selfWrites.get(path);
+	if (mark === undefined) return false;
+	// Ours only while the file is still as we left it: another program may
+	// have written to it right after we did.
+	if (Date.now() - mark.at < SELF_WRITE_WINDOW_MS) {
+		return stampOf(path) === mark.stamp;
+	}
 	// Window elapsed — clean up the stale entry so the map doesn't grow unbounded.
-	selfWriteTimestamps.delete(pathResolve(filePath));
+	selfWrites.delete(path);
 	return false;
 }
 

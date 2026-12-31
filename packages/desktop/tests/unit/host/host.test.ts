@@ -480,18 +480,10 @@ describe("agent tools", () => {
 		expect(onDisk(path).title).toBe("External edit");
 	});
 
-	it("sees another program's change to a file it wrote itself, by Save As and then by autosave", async () => {
+	it("sees another program's change to a file that Save As created", async () => {
 		const agent = await producer();
-		// Save As creates the file (nothing has loaded it), and two seconds on
-		// autosave puts a new file at the path, as every save does.
+		// Nothing has loaded this file: Save As has to start the watch.
 		const { path } = await savedRoadmap(agent);
-		const created = statSync(path).ino;
-		await vi.waitFor(() => expect(statSync(path).ino).not.toBe(created), {
-			timeout: 4000,
-		});
-		// Past the time in which the watcher takes a change for the host's
-		// own write (fileWatcher.ts SELF_WRITE_WINDOW_MS).
-		await settle(2100);
 
 		writeFileSync(
 			path,
@@ -505,7 +497,69 @@ describe("agent tools", () => {
 				),
 			{ timeout: 3000 },
 		);
+	});
+
+	it("does not write a file nobody edited: another program's change right after it was opened survives", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		await agent.call("createRoadmap", { title: "Elsewhere" });
+		await agent.call("openFile", { path });
+		const opened = statSync(path).ino;
+		// Inside the two seconds after which autosave used to write the file
+		// it had just read, from its own unchanged copy.
+		await settle(300);
+		writeFileSync(
+			path,
+			JSON.stringify({ ...onDisk(path), title: "Edited elsewhere" }),
+		);
+
+		await vi.waitFor(
+			async () =>
+				expect((await agent.call("getOpenFile")).title).toBe(
+					"Edited elsewhere",
+				),
+			{ timeout: 3000 },
+		);
+		await settle(2200);
+		expect(onDisk(path).title).toBe("Edited elsewhere");
+		expect(statSync(path).ino).toBe(opened);
 	}, 15_000);
+
+	it("sees another program's change made a moment after its own save", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+		await agent.call("saveFile");
+		await vi.waitFor(() =>
+			expect(onDisk(path).nodes[0].children).toHaveLength(2),
+		);
+		// Well inside the time in which every change used to be taken for
+		// the host's own write.
+		await settle(200);
+		writeFileSync(
+			path,
+			JSON.stringify({ ...onDisk(path), title: "Edited elsewhere" }),
+		);
+
+		await vi.waitFor(
+			async () =>
+				expect((await agent.call("getOpenFile")).title).toBe(
+					"Edited elsewhere",
+				),
+			{ timeout: 3000 },
+		);
+	}, 15_000);
+
+	it("writes a file again when it is gone, though nothing was edited", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		rmSync(path);
+
+		await agent.call("saveFile");
+
+		await vi.waitFor(() => expect(existsSync(path)).toBe(true));
+		expect(onDisk(path).title).toBe("Plan");
+	});
 
 	it("stops with an agent's edit still waiting for autosave: the edit is on disk", async () => {
 		const agent = await producer();

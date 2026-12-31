@@ -5,7 +5,7 @@
 // tabs mirror this document; this module is what they and the host's main
 // half call to read it and to change it.
 
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapSchema } from "../../../../packages/core/src/schema";
@@ -46,6 +46,7 @@ import {
 	useRoadmapStore,
 } from "../mainview/store/roadmapStore";
 import { type DialogRequester, withDialogRequester } from "./dialogRequester";
+import type { ReplaceGuard } from "./replaceGuard";
 import { canonicalPath } from "./security";
 
 const log = getLogger(["roadraven", "host", "document"]);
@@ -389,7 +390,7 @@ export async function saveForTab(
 }
 
 /** saveFileAs from a tab: the host's own Save As, with the dialog in that tab. */
-export async function saveAsForTab(
+export function saveAsForTab(
 	params: MainRequests["saveFileAs"]["params"],
 	provenRevision: number,
 	pickPath: TabPickPath,
@@ -401,14 +402,18 @@ export async function saveAsForTab(
 		docKeys.push(resolve(params.defaultPath, params.defaultName));
 	}
 	adoptFromSave(params.schema, docKeys, provenRevision);
-	// The dialog opens when the queue is free. Another tab's Open or New may
-	// have had its turn first: the roadmap that is open then is not the one
-	// this tab asked to save, and is not written under the name it picks.
-	await queueTurn();
-	if (!docKeys.includes(docKeyOf(useRoadmapStore.getState()))) {
-		return { filePath: null };
-	}
-	return withDialogRequester({ kind: "tab", pickPath }, () => saveAs());
+	// The dialog opens when the save's turn in the queue has come. Another
+	// tab's Open or New may have had its turn first: the roadmap that is
+	// open then is not the one this tab asked to save, and is not written
+	// under the name it would pick. Asked there, a cancel is the answer.
+	const pickForThisRoadmap: TabPickPath = (dialog) =>
+		docKeys.includes(docKeyOf(useRoadmapStore.getState()))
+			? pickPath(dialog)
+			: Promise.resolve(null);
+	return withDialogRequester(
+		{ kind: "tab", pickPath: pickForThisRoadmap },
+		() => saveAs(),
+	);
 }
 
 /** newFile from a tab: a fresh untitled document on the host. */
@@ -564,34 +569,55 @@ async function whenRoadmapMayGo<T>(
 }
 
 /**
- * Resolves when every file operation that is in the queue now has run. What
- * the caller queues next, without waiting for anything else, starts at once.
+ * An agent's createRoadmap replaces the open roadmap, and the dispatcher does
+ * that without a look at what is in it (agentRpcHandler.ts, as in the desktop
+ * app). In browser mode two things would go with it:
+ *   - a file's edits that autosave has not written yet (a tab's, up to two
+ *     seconds old). They are written here, before the request goes on; null
+ *     when they cannot be, and the roadmap then stays.
+ *   - what is written to the roadmap while the request waits for its turn in
+ *     the file-operation queue (a tab's Save As dialog can hold it for
+ *     minutes). The guard this returns answers that at the moment the
+ *     dispatcher's operation is about to replace the roadmap
+ *     (./replaceGuard.ts): the agent decided about a roadmap that is another
+ *     by then, so it is told, and decides again.
+ * An untitled roadmap has no file to write to: createRoadmap is how an agent
+ * leaves one.
  */
-function queueTurn(): Promise<void> {
-	return serializeFileOperation(async () => undefined);
+export async function guardAgentReplace(): Promise<ReplaceGuard | null> {
+	if (!(await flushOpenDocument())) return null;
+	const revision = useRoadmapStore.getState().agentRevision;
+	return {
+		unchanged: () => useRoadmapStore.getState().agentRevision === revision,
+		refused: false,
+	};
 }
 
 /**
- * An agent's createRoadmap replaces the open roadmap, and the dispatcher does
- * that without a look at what is in it (agentRpcHandler.ts, as in the desktop
- * app). In browser mode two things would go with it, so the host looks first,
- * once the request's turn in the file-operation queue has come:
- *   - "changed": the roadmap was written to while the request waited (a
- *     tab's Save As dialog can hold the queue for minutes). The agent decided
- *     about a roadmap that is another by now; it is told, and decides again.
- *   - "unsaved": a file has edits that autosave had not written yet (a tab's,
- *     up to two seconds old), and writing them now failed.
- * Null when createRoadmap may go ahead; the caller sends it on at once, so
- * nothing else gets a turn in between. An untitled roadmap has no file to
- * write to: createRoadmap is how an agent leaves one.
+ * True while the roadmap that is open now is still the open one. An agent's
+ * saveFileAs asks when its turn to write has come: a tab's Open or New may
+ * have had its turn first, and that roadmap is not the one it meant.
  */
-export async function agentMayNotReplace(): Promise<
-	"changed" | "unsaved" | null
-> {
-	const revision = useRoadmapStore.getState().agentRevision;
-	await queueTurn();
-	if (useRoadmapStore.getState().agentRevision !== revision) return "changed";
-	return (await flushOpenDocument()) ? null : "unsaved";
+export function openRoadmapWatch(): () => boolean {
+	const key = docKeyOf(useRoadmapStore.getState());
+	return () => docKeyOf(useRoadmapStore.getState()) === key;
+}
+
+/**
+ * The file at `filePath` is the open roadmap's and holds everything in it: a
+ * save would write the same content again. Autosave asks for such saves (two
+ * seconds after every load, and every thirty), and each one would write over
+ * what another program has put in the file since the host last read it. A
+ * file that is gone is written again.
+ */
+export function fileIsCurrent(filePath: string | undefined): boolean {
+	const state = useRoadmapStore.getState();
+	return (
+		filePath !== undefined &&
+		filePath === state.filePath &&
+		!hasUnsavedEdits(state) &&
+		existsSync(filePath)
+	);
 }
 
 /** True when the open roadmap has no file to save to. */

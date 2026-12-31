@@ -27,6 +27,11 @@ export type DialogRequester =
 			path: string;
 			/** Set by the dialog twin when it turns the path down, for the reply. */
 			refusal?: string;
+			/** False once the roadmap the agent asked to save is no longer the
+			 *  open one (documentHost.ts openRoadmapWatch). */
+			stillOpen: () => boolean;
+			/** Set by the dialog twin when that is why nothing was saved. */
+			replaced?: boolean;
 	  };
 
 const storage = new AsyncLocalStorage<DialogRequester>();
