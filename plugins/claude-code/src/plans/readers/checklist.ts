@@ -343,13 +343,13 @@ const tracks = (node: Draft): boolean =>
 	node.boxed || node.own !== undefined || node.children.some(tracks);
 
 /**
- * "task-history.md" or a decision record about query plans has a plan-like
- * name too; only its own checkboxes or status marks make it a plan.
+ * A TODO.md of prose, "task-history.md" or a decision record about query plans
+ * has a plan-like name too: only checkboxes or status marks make it a plan.
  */
 function readFile({ path, text }: PlanFile): PlanNode[] {
 	const root = outline(text);
-	if (!PLAIN_NAME.test(path) && !tracks(root)) return [];
-	let top = root.children.flatMap((c) => prune(c, !tracks(root)));
+	if (!tracks(root)) return [];
+	let top = root.children.flatMap((c) => prune(c, false));
 	// A lone top heading only names the file again.
 	if (
 		top.length === 1 &&

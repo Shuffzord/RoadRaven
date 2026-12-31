@@ -103,17 +103,13 @@ Write \`<!--\` to hide things.
 		]);
 	});
 
-	it("shows headings of a file without checkboxes", () => {
-		expect(lines(read("# Roadmap\n## Q1\n## Q2\n", "ROADMAP.md"))).toEqual([
-			"not-started ROADMAP.md",
-			"  not-started Q1",
-			"  not-started Q2",
-		]);
+	it("shows nothing for a file with no task, whatever its name", () => {
+		expect(read("# Roadmap\n## Q1\n## Q2\n", "ROADMAP.md")).toEqual([]);
+		expect(read("", "TODO.md")).toEqual([]);
 	});
 
 	it("drops a loosely named file that tracks nothing", () => {
 		expect(read("# How query plans work\n", "docs/query-plan.md")).toEqual([]);
-		expect(read("", "TODO.md")).toHaveLength(1);
 	});
 });
 

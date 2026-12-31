@@ -13,8 +13,8 @@ export function followPlans(
 	if (!dir) return null;
 	try {
 		const plans = createPlanSync(dir, readers);
-		if (!plans.found()) return null;
 		const first = plans.sync();
+		if (first.files === 0) return null;
 		for (const p of first.problems) say(`  skipped ${p.path}: ${p.message}`);
 		say(`Following ${first.files} plan files in ${plans.out}`);
 		return { out: plans.out, stop: plans.watch(() => undefined).stop };
