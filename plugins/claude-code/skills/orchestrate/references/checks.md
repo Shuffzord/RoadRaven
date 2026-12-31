@@ -35,8 +35,9 @@ check: {
 
 **Set all checks while you plan,** then tell the human once: "RoadRaven asks
 you to allow N commands (bottom right, *checks need your OK*)". Nothing runs
-before that. You cannot change or remove a check afterwards; if one is wrong,
-tell the human what to correct.
+before that. Once a phase has started you cannot change or remove its check; if
+one is wrong, tell the human what to correct. If checks cannot run at all, say
+so to the human; do not leave them out and call the work done.
 
 ## Run it
 

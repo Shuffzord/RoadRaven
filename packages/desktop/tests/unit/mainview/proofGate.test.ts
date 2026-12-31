@@ -200,11 +200,23 @@ describe("an agent and the check itself", () => {
 
 	it("can add one, not change it; the same one again is no change", async () => {
 		expect((await update({ nodeId: "free", check })).ok).toBe(true);
-		expect(node("free")?.check).toEqual(check);
+		expect(node("free")?.check).toMatchObject({ ...check, locked: true });
 		expect((await update({ nodeId: "free", check })).ok).toBe(true);
 		expect(
 			await update({ nodeId: "free", check: { run: ["true"] } }),
 		).toMatchObject({ data: { failures: [{ code: "check_locked" }] } });
+	});
+
+	it("can still correct one, or delete the node, before work starts", async () => {
+		const better = { run: ["bun", "run", "test:unit"] };
+		expect((await update({ nodeId: "files", check: better })).ok).toBe(true);
+		expect(node("files")?.check).toEqual(better);
+		await update({ nodeId: "files", status: "in-progress" });
+		await update({ nodeId: "files", status: "not-started" });
+		expect((await update({ nodeId: "files", check })).ok).toBe(false);
+		expect((await call("deleteNode", { nodeId: "files" })).ok).toBe(false);
+		store().loadSchema(makeSchema(), "/p/plan.json");
+		expect((await call("deleteNode", { nodeId: "files" })).ok).toBe(true);
 	});
 
 	it("cannot slip a second check in with the first", async () => {

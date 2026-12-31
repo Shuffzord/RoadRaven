@@ -13,7 +13,9 @@ export interface UnprovenMove {
 interface ProofState {
 	/** By node id; only nodes with a check of their own. */
 	states: Record<string, CheckState>;
-	setStates: (states: CheckState[]) => void;
+	/** Done nodes no check and no person vouches for (core's uncheckedDone). */
+	unchecked: ReadonlySet<string>;
+	setStates: (states: CheckState[], unchecked: string[]) => void;
 	/** Waiting for the user's word in UnprovenDialog. */
 	pending: UnprovenMove | null;
 	setPending: (pending: UnprovenMove | null) => void;
@@ -21,8 +23,12 @@ interface ProofState {
 
 export const useProofStore = create<ProofState>((set) => ({
 	states: {},
-	setStates: (states) =>
-		set({ states: Object.fromEntries(states.map((s) => [s.nodeId, s])) }),
+	unchecked: new Set(),
+	setStates: (states, unchecked) =>
+		set({
+			states: Object.fromEntries(states.map((s) => [s.nodeId, s])),
+			unchecked: new Set(unchecked),
+		}),
 	pending: null,
 	setPending: (pending) => set({ pending }),
 }));

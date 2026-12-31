@@ -22,12 +22,14 @@ commands.
 Patterns are git's: `*`, `**`, `?` and `[abc]`, from the project folder. Braces
 and a leading `!` are refused.
 
-`check.base` is written by the app: the commit the node was at when it first
-left an open status. File and pull request conditions count from there.
+When the node first leaves an open status, the app writes `check.locked` and
+`check.base`, the commit it is at then. File and pull request conditions count
+from there.
 
 Agents set a check with `createNode` or `updateNodes` and run it with
-`checkNode`. **Once a node has a check, no agent can change or remove it,** and
-no agent can delete the node: only you can, in the side panel.
+`checkNode`. **Once work on the node has started, no agent can change or remove
+its check,** and no agent can delete the node: only you can, in the side panel.
+Before that a plan can still be corrected.
 
 ## What a move to done needs
 
@@ -37,7 +39,8 @@ no agent can delete the node: only you can, in the side panel.
 - Every check below the node. A stage or a goal cannot be done while a check
   under it has not passed for the current commit.
 
-A node with no check above, on or below it behaves as it did before.
+A node with no check above, on or below it behaves as it did before. In a
+roadmap that uses checks, its card then says **Done, not checked**.
 
 An agent's move is refused with `proof_required`, and the reason. You can
 always overrule: the app asks, and the card then says **Accepted by you**, not

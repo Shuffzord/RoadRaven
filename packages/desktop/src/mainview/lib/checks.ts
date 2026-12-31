@@ -1,6 +1,9 @@
 // The renderer's side of node checks: describes the open roadmap's checks to
 // the main process, which runs and judges them (docs/node-proof.md).
-import type { NodeCheck } from "../../../../../packages/core/src/check";
+import {
+	type NodeCheck,
+	uncheckedDone,
+} from "../../../../../packages/core/src/check";
 import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
@@ -95,15 +98,16 @@ export async function pickCheckFolder(): Promise<void> {
 	await refreshProof();
 }
 
-/** The check with `base` set, for one that counts changes from the start. */
+/** The check of a node whose work starts: locked, with its commit noted. */
 export async function startedCheck(
 	check: NodeCheck,
 	branch: string | undefined,
 ): Promise<NodeCheck> {
-	if (check.base || !(check.files || check.pr)) return check;
+	if (check.locked) return check;
 	const { filePath } = useRoadmapStore.getState();
 	const answer = await ask("currentCommit", { filePath, branch });
-	return answer?.commit ? { ...check, base: answer.commit } : check;
+	const base = check.base ?? answer?.commit ?? undefined;
+	return base ? { ...check, locked: true, base } : { ...check, locked: true };
 }
 
 /** Ids of the open roadmap's nodes that have a check of their own. */
@@ -118,6 +122,10 @@ export async function refreshProof(): Promise<CheckState[]> {
 	const known = Object.keys(useProofStore.getState().states).length;
 	if (nodeIds.length === 0 && known === 0) return [];
 	const states = nodeIds.length > 0 ? await checkStates(nodeIds) : [];
-	useProofStore.getState().setStates(states);
+	const { schema, nodeIndex } = useRoadmapStore.getState();
+	const unchecked = uncheckedDone(schema?.nodes ?? [], ({ id }) =>
+		isDone(schema ?? {}, nodeIndex.get(id)?.status ?? ""),
+	);
+	useProofStore.getState().setStates(states, unchecked);
 	return states;
 }

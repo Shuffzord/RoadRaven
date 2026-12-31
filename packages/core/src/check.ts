@@ -35,7 +35,7 @@ const CONDITIONS = ["run", "files", "landedOn", "pr"] as const;
 const relativeFolder = (path: string) =>
 	!/^([/\\]|[A-Za-z]:)/.test(path) && !path.split(/[/\\]/).includes("..");
 
-/** The conditions a writer may send; the app adds `base`. */
+/** The conditions a writer may send; the app adds `locked` and `base`. */
 export const NewNodeCheckSchema = z
 	.strictObject({
 		// argv, run without a shell.
@@ -72,7 +72,9 @@ export const NewNodeCheckSchema = z
 
 /** A check as the roadmap file holds it. */
 export const NodeCheckSchema = NewNodeCheckSchema.safeExtend({
-	// Written by the app: the commit the node was started at.
+	// Written by the app when the node first leaves its open status. From then on
+	// agents cannot change the check, and `base` is the commit it counts from.
+	locked: z.literal(true).optional(),
 	base: z
 		.string()
 		.regex(/^[0-9a-f]{40,64}$/)
@@ -99,6 +101,30 @@ function pathTo(nodes: readonly CheckedNode[], id: string): CheckedNode[] {
 		if (below.length > 0) return [node, ...below];
 	}
 	return [];
+}
+
+/**
+ * Done nodes nothing vouches for: no check on or above them, and no person's
+ * judgement. Only in a plan that uses checks; elsewhere that is just normal.
+ */
+export function uncheckedDone(
+	nodes: readonly CheckedNode[],
+	isDone: (node: CheckedNode) => boolean,
+): string[] {
+	const found: string[] = [];
+	let checks = 0;
+	const walk = (node: CheckedNode) => {
+		if (node.check) {
+			checks += checkedIdsIn(node).length;
+			return;
+		}
+		// A parent is as proven as what is under it.
+		const isLeaf = !node.children?.length;
+		if (isLeaf && node.type !== HUMAN_TYPE && isDone(node)) found.push(node.id);
+		node.children?.forEach(walk);
+	};
+	nodes.forEach(walk);
+	return checks > 0 ? found : [];
 }
 
 /** The ids of the nodes at and under `node` that have a check. */

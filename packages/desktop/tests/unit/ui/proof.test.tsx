@@ -4,6 +4,7 @@
 // before a node without proof is marked done.
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -94,7 +95,7 @@ function seed(extra: Partial<RoadmapNode> = {}): void {
 /** Put a state in the store, as the main process would keep answering it. */
 function show(state: CheckStateName, about: Partial<CheckState> = {}): void {
 	states.n1 = { state, ...about };
-	useProofStore.getState().setStates([{ nodeId: "n1", state, ...about }]);
+	useProofStore.getState().setStates([{ nodeId: "n1", state, ...about }], []);
 }
 
 const button = (name: string) =>
@@ -142,6 +143,18 @@ describe("NodeProofBadge", () => {
 	});
 });
 
+describe("a done node nothing checked", () => {
+	it("says so on its card, and not on others", () => {
+		seed({ status: "completed" });
+		useProofStore.getState().setStates([], ["n1"]);
+		render(<NodeProofBadge nodeId="n1" />);
+		expect(screen.getByText("Done, not checked")).toBeTruthy();
+		cleanup();
+		render(<NodeProofBadge nodeId="other" />);
+		expect(screen.queryByText("Done, not checked")).toBeNull();
+	});
+});
+
 describe("ProofPill", () => {
 	it("is absent while no check waits for you", () => {
 		seed({ check: RUN });
@@ -158,11 +171,14 @@ describe("ProofPill", () => {
 				{ id: "n3", title: "C", status: "not-started", check: RUN },
 			],
 		});
-		useProofStore.getState().setStates([
-			{ nodeId: "n1", state: "needs-approval" },
-			{ nodeId: "n2", state: "needs-approval" },
-			{ nodeId: "n3", state: "passed" },
-		]);
+		useProofStore.getState().setStates(
+			[
+				{ nodeId: "n1", state: "needs-approval" },
+				{ nodeId: "n2", state: "needs-approval" },
+				{ nodeId: "n3", state: "passed" },
+			],
+			[],
+		);
 		render(<ProofPill />);
 		click("2 checks need your OK");
 		await waitFor(() => expect(request.approveChecks).toHaveBeenCalledOnce());
@@ -319,6 +335,7 @@ describe("CheckSection, editing", () => {
 				files: { changed: ["lib/**"] },
 				timeoutSec: 30,
 				base,
+				locked: true,
 			}),
 		);
 	});

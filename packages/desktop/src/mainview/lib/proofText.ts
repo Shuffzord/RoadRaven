@@ -22,6 +22,12 @@ const WHILE_OPEN: Record<CheckStateName, (s: CheckState) => ProofText> = {
 	unavailable: () => ({ text: "⚠ Check cannot run", tone: "bad" }),
 };
 
+/** A done node without any check, in a roadmap that uses checks. */
+export const UNCHECKED: ProofText = {
+	text: "Done, not checked",
+	tone: "plain",
+};
+
 const NO_PROOF: ProofText = { text: "⚠ Done without proof", tone: "bad" };
 
 /** What a done node says differently: an unproven done is a warning. */

@@ -47,7 +47,7 @@ type Item = {
 const WAIT_MS = 20_000;
 
 const LOCKED_HINT =
-	"Once a node has a check, only the human can change or remove it, in RoadRaven's side panel. Tell them what is wrong with it.";
+	"Work on this node has started, so only the human can change or remove its check, in RoadRaven's side panel. Tell them what is wrong with it.";
 
 const nodeOf = (id: string) => useRoadmapStore.getState().nodeIndex.get(id);
 
@@ -139,12 +139,18 @@ function changesOf(items: Item[]): NodeChange[] {
 	});
 }
 
-/** An item's check that differs from the one its node has, or got before. */
+/** A node whose check agents may not touch: work on it has started. */
+const isLocked = (node: Pick<RoadmapNode, "check" | "status">) =>
+	!!node.check && (!!node.check.locked || categoryIn(node.status) !== "open");
+
+/** Items that change a check work has started on, or another item's check. */
 function lockedItems(items: Item[]): Set<Item> {
 	const present = new Map<string, NodeCheck | undefined>();
 	return new Set(
 		items.filter(({ nodeId, check }) => {
-			const known = present.get(nodeId) ?? nodeOf(nodeId)?.check;
+			const node = nodeOf(nodeId);
+			const own = node && isLocked(node) ? node.check : undefined;
+			const known = present.get(nodeId) ?? own;
 			present.set(nodeId, known ?? check);
 			return check && known && !sameCheck(check, known);
 		}),
@@ -187,12 +193,12 @@ async function noteItemStart(
 	node: RoadmapNode,
 	status = node.status,
 ) {
-	if (node.check) {
-		if (startsWork(node.id, status)) await noteStart(node.id);
-		// The same check sent again must not drop the commit already noted.
-		if (item.check) item.check = nodeOf(node.id)?.check;
-	} else if (item.check && categoryIn(status) !== "open")
+	const starts = categoryIn(status) !== "open";
+	// The same check sent again must not drop what the app noted on it.
+	if (item.check && isLocked(node)) item.check = node.check;
+	else if (item.check && starts)
 		item.check = await startedCheck(item.check, branchOf(item.git, node));
+	else if (startsWork(node.id, status)) await noteStart(node.id);
 }
 
 const branchOf = (git: Item["git"], node?: RoadmapNode) =>
@@ -304,7 +310,11 @@ export async function gateAgentWrite(
 		}
 		case "deleteNode": {
 			const node = nodeOf(nodeId);
-			const [checked] = node ? checkedIdsIn(node) : [];
+			const isStarted = ({ id }: { id: string }) => {
+				const below = nodeOf(id);
+				return !!below && isLocked(below);
+			};
+			const [checked] = node ? checkedIdsIn(node, isStarted) : [];
 			return checked ? logRefusal(tool, locked(checked), nodeId) : null;
 		}
 		default:
