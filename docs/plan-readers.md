@@ -63,5 +63,13 @@ headings and plain bullets alone do not count.
   folder stays out of `git status`. A `.roadraven/` that was already there is
   left as it is: add the view to your own ignore rules if you need to.
 - A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
-  command says which file. A file that grows past the limit while RoadRaven is
-  running keeps showing what it last said.
+  command says which file.
+- A file that grows past the limit while RoadRaven is running keeps showing
+  what it last said.
+- After a restart RoadRaven no longer has that text. It keeps the items the file
+  held, as the last view showed them, and reads everything else afresh. Not
+  everything a file says is an item, so some is lost until the file is readable
+  again: statuses from a file that only reports them (GSD `STATE.md` and
+  summaries, BMAD `sprint-status.yaml`, Backlog.md `config.yml`), a plan's name
+  taken only from the GSD roadmap, and the status of a group that is worked out
+  from its items. If there is no earlier view, the file's items are left out.

@@ -337,6 +337,7 @@ function milestoneNode(title: string, key: string, it?: Item): PlanNode {
 		title,
 		status: "",
 		type: "milestone",
+		source: it?.path,
 		notes: it ? notes(it) : undefined,
 		key: it?.id || undefined,
 		stableKey: `milestone:${key.toLowerCase()}`,

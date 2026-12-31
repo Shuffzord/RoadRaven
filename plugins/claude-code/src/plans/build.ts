@@ -1,6 +1,6 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
 
-import type { Carried } from "./carry";
+import { type Carried, restore } from "./carry";
 import { assignIds, type PreviousNode, shownTitle } from "./identity";
 import { boundLines, hasLongLine } from "./text";
 import type {
@@ -191,32 +191,22 @@ function emitter(
 	return emit;
 }
 
-const sourcesOf = (nodes: PlanNode[]): string[] =>
-	nodes.flatMap((n) => [n.source ?? "", ...sourcesOf(n.children ?? [])]);
-
-/**
- * Add what the last view showed for unread files to its format's group. A file
- * the readers still produced nodes for (GSD names its roadmap on all of them)
- * adds nothing, so no node shows twice.
- */
+/** Put what unread files held back into their formats' groups. */
 function addCarried(
 	groups: Group[],
 	carried: Carried[],
 	statuses: Map<string, PlanStatus>,
 ): void {
 	for (const kept of carried) {
-		let group = groups.find((g) => g.format === kept.format);
-		const read = new Set(sourcesOf(group?.nodes ?? []));
-		const nodes = kept.nodes.filter((n) => !read.has(n.node.source ?? ""));
+		const group = groups.find((g) => g.format === kept.format);
+		const nodes = restore(kept, group?.nodes ?? []);
 		if (nodes.length === 0) continue;
 		addStatuses(statuses, kept.statuses);
-		if (!group) {
+		if (group) group.nodes = nodes;
+		else {
 			const { format, label } = kept;
-			group = { format, label, nodes: [], source: listed([]) };
-			groups.push(group);
+			groups.push({ format, label, nodes, source: listed([]) });
 		}
-		group.nodes = [...group.nodes];
-		for (const { at, node } of nodes) group.nodes.splice(at, 0, node);
 	}
 }
 

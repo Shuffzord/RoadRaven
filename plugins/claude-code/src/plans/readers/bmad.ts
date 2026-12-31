@@ -141,6 +141,7 @@ interface Epic {
 	rank: number;
 	status?: string;
 	retro?: string;
+	source?: string;
 }
 
 interface Unit {
@@ -264,7 +265,7 @@ function statusPairs(text: string): Pair[] {
 const STORY_KEY = /^(?:story-)?(\d+[a-z]?)[-.](\d+[a-z]?)(?:[-_.](.*))?$/i;
 const EPIC_KEY = /^epic-?([\w]+?)(-retro(?:spective)?)?$/i;
 
-function addStoryKey(unit: Unit, pair: Pair): boolean {
+function addStoryKey(unit: Unit, pair: Pair, path: string): boolean {
 	const m = STORY_KEY.exec(pair.key);
 	if (!m) return false;
 	let id = `${num(m[1])}.${num(m[2])}`;
@@ -272,22 +273,24 @@ function addStoryKey(unit: Unit, pair: Pair): boolean {
 	// Two sprint keys with one number are two stories.
 	if (seen?.status !== undefined) id = pair.key;
 	const story = storyOf(unit, id, num(m[1]));
+	story.source ??= path;
 	story.status = statusId(pair.value);
 	name(story, humanize(m[3] ?? ""), 3);
 	return true;
 }
 
-function addEpicKey(unit: Unit, pair: Pair): boolean {
+function addEpicKey(unit: Unit, pair: Pair, path: string): boolean {
 	const m = EPIC_KEY.exec(pair.key);
 	if (!m) return false;
 	const epic = epicOf(unit, num(m[1]));
+	epic.source ??= path;
 	if (m[2]) epic.retro = statusId(pair.value);
 	else epic.status = statusId(pair.value);
 	return true;
 }
 
 /** Records of hand-made trackers: "- id: X" followed by title: and status:. */
-function addRecords(unit: Unit, text: string): void {
+function addRecords(unit: Unit, { text, path }: PlanFile): void {
 	const records = text.split(/^\s*-\s+(?=(?:id|key|story|name)\s*:)/m).slice(1);
 	for (const record of records) {
 		const field = (k: string) =>
@@ -295,6 +298,7 @@ function addRecords(unit: Unit, text: string): void {
 		const id = field("id") || field("key") || field("story") || field("name");
 		if (!id) continue;
 		const story = storyOf(unit, id, undefined);
+		story.source ??= path;
 		story.status = statusId(field("status"));
 		name(story, clean(field("title") || field("name") || humanize(id)), 3);
 	}
@@ -304,15 +308,17 @@ function readSprint(unit: Unit, file: PlanFile): void {
 	let found = 0;
 	for (const pair of statusPairs(file.text)) {
 		if (statusId(pair.value) === undefined) continue;
-		if (addStoryKey(unit, pair) || addEpicKey(unit, pair)) found++;
+		if (addStoryKey(unit, pair, file.path) || addEpicKey(unit, pair, file.path))
+			found++;
 		else if (/^[a-z]+-[a-z]?\d+-|^\d+-/i.test(pair.key)) {
 			const story = storyOf(unit, pair.key, undefined);
+			story.source ??= file.path;
 			story.status = statusId(pair.value);
 			name(story, humanize(pair.key.replace(/^([a-z]+-)?[a-z]?\d+-/i, "")), 3);
 			found++;
 		}
 	}
-	if (found === 0) addRecords(unit, file.text);
+	if (found === 0) addRecords(unit, file);
 }
 
 /* ----- epic files ----- */
@@ -356,6 +362,7 @@ function wholeFileEpic(unit: Unit, file: PlanFile): void {
 	const heading = prose(file.text).find((l) => /^#\s+\S/.test(l));
 	const title = frontmatter(file.text).title ?? clean(heading?.slice(1) ?? "");
 	const epic = epicOf(unit, n ? num(n) : stem.toLowerCase());
+	epic.source = file.path;
 	name(
 		epic,
 		title || humanize(stem.replace(/^epic[-_.]?(\d+[a-z]?[-_.]?)?/i, "")),
@@ -368,8 +375,12 @@ function readEpics(unit: Unit, file: PlanFile): void {
 	let found = false;
 	for (const line of prose(file.text)) {
 		const epic = epicHeading(unit, line);
-		if (epic) current = epic;
-		if (storyHeading(unit, line, current) || epic) found = true;
+		if (epic) {
+			current = epic;
+			epicOf(unit, epic).source = file.path;
+		}
+		const story = storyHeading(unit, line, current);
+		if (story || epic) found = true;
 	}
 	if (!found) wholeFileEpic(unit, file);
 }
@@ -599,6 +610,7 @@ function epicNode(epic: Epic, stories: Story[]): PlanNode {
 		status,
 		type: "phase",
 		stableKey: `epic:${epic.num}`,
+		source: epic.source,
 		...(/^\d/.test(epic.num) && { key: epic.num }),
 		children,
 	};

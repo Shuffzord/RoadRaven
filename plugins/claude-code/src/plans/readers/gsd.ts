@@ -91,6 +91,8 @@ interface Plan {
 	ticked?: boolean;
 	hasPlan?: boolean;
 	summary?: string;
+	/** The file that names it: its own PLAN file, else what listed it. */
+	source?: string;
 	steps: { title: string; gate: boolean }[];
 }
 interface Phase {
@@ -102,6 +104,7 @@ interface Phase {
 	verdict?: Status;
 	archived?: boolean;
 	goal?: string;
+	source?: string;
 	plans: Map<string, Plan>;
 }
 interface Milestone {
@@ -109,6 +112,7 @@ interface Milestone {
 	name: string;
 	said?: Status;
 	range?: [number, number];
+	source?: string;
 }
 interface Project {
 	root: string;
@@ -117,6 +121,8 @@ interface Project {
 	milestones: Map<string, Milestone>;
 	quick: Map<string, Plan>;
 	current?: { phase: string; plan?: number };
+	/** The file being read. */
+	file?: string;
 }
 
 function phaseOf(p: Project, n: string, milestone?: string): Phase {
@@ -126,7 +132,7 @@ function phaseOf(p: Project, n: string, milestone?: string): Phase {
 			x.num === id && (!milestone || !x.milestone || x.milestone === milestone),
 	);
 	if (!phase) {
-		phase = { num: id, plans: new Map() };
+		phase = { num: id, plans: new Map(), source: p.file };
 		p.phases.push(phase);
 	}
 	phase.milestone ??= milestone;
@@ -152,7 +158,7 @@ function milestoneSaid(text: string): Status | undefined {
 }
 
 function milestoneOf(p: Project, id: string): Milestone {
-	const m = p.milestones.get(id) ?? { id, name: id };
+	const m = p.milestones.get(id) ?? { id, name: id, source: p.file };
 	p.milestones.set(id, m);
 	return m;
 }
@@ -223,6 +229,7 @@ function planItem(s: Scan, line: string): boolean {
 		s.milestone ?? s.phase?.milestone,
 	);
 	const plan = planOf(phase.plans, stem);
+	plan.source ??= s.p.file;
 	plan.title ||= clean(m[3].replace(/^\(wave[^)]*\)\s*[—–-]?\s*/i, ""));
 	plan.ticked = plan.ticked || /x/i.test(m[1]);
 	return true;
@@ -326,6 +333,12 @@ const heading = (text: string) => {
 	return name && !/^(plan|summary)$|^phase\s+\d/i.test(name) ? name : undefined;
 };
 
+/** A PLAN file is where a plan is edited, whatever listed it first. */
+function nameSource(plan: Plan, kind: string, file: string | undefined): void {
+	if (kind === "PLAN") plan.source = file;
+	else plan.source ??= file;
+}
+
 function readPlanDoc(plan: Plan, kind: string, text: string): void {
 	if (kind === "SUMMARY") {
 		plan.summary = frontmatter(text, "status") ?? "complete";
@@ -370,13 +383,16 @@ function readPhaseFile(p: Project, m: RegExpExecArray, text: string): void {
 	const id = num(stem ?? n);
 	if (kind === "SUMMARY" && phaseSummary(phase, id, stem)) return;
 	const short = /^\d[\w.]*-\d+/.exec(id)?.[0] ?? id;
-	readPlanDoc(planOf(phase.plans, short), kind, text);
+	const plan = planOf(phase.plans, short);
+	nameSource(plan, kind, p.file);
+	readPlanDoc(plan, kind, text);
 }
 
 function readQuick(p: Project, path: string, text: string): boolean {
 	const m = /^quick\/([^/]+)\/(?:.*-)?(PLAN|SUMMARY)\.md$/.exec(path);
 	if (!m) return false;
 	const plan = planOf(p.quick, m[1]);
+	nameSource(plan, m[2], p.file);
 	readPlanDoc(plan, m[2], text);
 	plan.title = m[1].replace(/^(\d{6}-\w{3}|\d+)-/, "").replace(/-/g, " ");
 	return true;
@@ -459,7 +475,13 @@ function planNode(plan: Plan, status: Status, stableKey: string): PlanNode {
 	const children = plan.steps.map((s) =>
 		node(s.title, isDone(status) ? "done" : "open", s.gate ? "gate" : "step"),
 	);
-	return node(title, status, "plan", { key: plan.stem, stableKey, children });
+	const source = plan.source;
+	return node(title, status, "plan", {
+		key: plan.stem,
+		stableKey,
+		source,
+		children,
+	});
 }
 
 const byNumber = (a: { num: string }, b: { num: string }) =>
@@ -483,6 +505,7 @@ function phaseNode(p: Project, phase: Phase): PlanNode {
 	return node(phase.name || `Phase ${phase.num}`, status, "phase", {
 		key: phase.num,
 		notes: phase.goal,
+		source: phase.source,
 		children,
 	});
 }
@@ -536,6 +559,7 @@ function milestoneNodes(p: Project): PlanNode[] {
 				node(m.name, m.said ?? together(children), "milestone", {
 					key: m.id,
 					stableKey: `milestone:${m.id}`,
+					source: m.source,
 					children,
 				}),
 			);
@@ -578,6 +602,7 @@ function projects(files: PlanFile[]): Project[] {
 			p = { root, phases: [], milestones: new Map(), quick: new Map() };
 			byRoot.set(root, p);
 		}
+		p.file = file.path;
 		readFile(p, file.path.slice(at + ".planning/".length), file.text);
 	}
 	return [...byRoot.values()].sort((a, b) => a.root.localeCompare(b.root));
@@ -587,7 +612,11 @@ function read(files: PlanFile[]): PlanResult {
 	const all = projects(files);
 	const nodes = all.flatMap((p) => {
 		const source = `${p.root}.planning/ROADMAP.md`;
-		const own = projectNodes(p).map((n) => ({ ...n, source }));
+		// The roadmap stands for what no one file named (a group, an empty one).
+		const own = projectNodes(p).map((n) => ({
+			...n,
+			source: n.source ?? source,
+		}));
 		if (all.length === 1) return own;
 		const title = p.root.replace(/\/$/, "") || "(repository root)";
 		return [
