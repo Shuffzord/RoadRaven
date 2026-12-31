@@ -46,9 +46,15 @@ progress: the feature `feature.json` names, else the only partly ticked one.
 
 ![Left: spec-kit plan files for a bike shop. Right: the same plan as a tree in RoadRaven's browser tab, its cards coloured done, in progress and not started](../screenshots/plan-readers/spec-kit.png)
 
-### GSD
+### GSD (Get Shit Done, now GSD Core)
 
-**Read:** `.planning/`: roadmap, state, plans, summaries and verification files.
+**Read:** `.planning/`: `ROADMAP.md`, `STATE.md`, and under `phases/` each
+`{phase}-{plan}-PLAN.md` with its `-SUMMARY.md` and `-VERIFICATION.md` files.
+Phase folders with a `project_code` prefix are read too.
+
+**Not read yet** (GSD Core): workstreams (`.planning/workstreams/<name>/`), and
+the tasks inside nested `phases/<phase>/plans/PLAN-NN.md` files; the plans
+listed in the roadmap still show.
 
 Phases and plans come from the roadmap and the `phases/` folders, and each
 `<task>` block of a plan is a card under it. A summary file completes a plan,
