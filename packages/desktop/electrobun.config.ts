@@ -44,6 +44,9 @@ export default {
 		watchIgnore: ["dist/**"],
 		mac: {
 			bundleCEF,
+			// macOS keeps using WKWebView unless told otherwise, even with CEF in
+			// the bundle, and WKWebView draws every card in the canvas corner.
+			defaultRenderer: bundleCEF ? "cef" : "native",
 			icons: "assets/icon.iconset",
 			// The .dmg holds the app itself, not a wrapper that unpacks on first
 			// start and replaces itself: that breaks the signature and fails when

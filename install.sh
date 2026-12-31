@@ -68,6 +68,9 @@ install_linux() {
 install_macos() {
 	need curl shasum hdiutil ditto
 	sha256="shasum -a 256"
+	# What Electrobun 2.0.8's libraries are built for (their minos is 14.0).
+	macos="$(sw_vers -productVersion)"
+	[ "${macos%%.*}" -ge 14 ] || fail "RoadRaven needs macOS 14 or newer, this is $macos"
 	# Not `uname -m`: it says x86_64 in a Rosetta terminal on Apple Silicon.
 	if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = "1" ]; then arch=arm64; else arch=x64; fi
 

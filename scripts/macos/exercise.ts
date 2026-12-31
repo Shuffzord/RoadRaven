@@ -176,7 +176,9 @@ await stop();
 
 await check("Second start", async () => {
 	await start(QUIET);
-	return "started with an empty window";
+	// WebKit misplaces the cards, and no other check sees that (electrobun.config.ts).
+	sh(["pgrep", "-f", `${APP}/Contents/Frameworks/.*Helper \\(Renderer\\)`]);
+	return "started with an empty window, drawn by the bundled Chromium";
 });
 
 await check("Open a file (Cmd+O, native dialog)", async () => {
@@ -341,12 +343,24 @@ await check("macOS blocks a browser download", async () => {
 	if (await appUp()) throw new Error("it started: the kit's text about the warning is wrong");
 	return "macOS shows its warning and does not start the app";
 });
-await press("escape").catch(() => {});
+systemEvents('tell process "CoreServicesUIAgent" to click button "Done" of window 1');
+await sleep(2000);
 
 await check("The way past the block works", async () => {
 	sh(["xattr", "-dr", "com.apple.quarantine", APP]);
 	await start(QUIET);
 	return "after `xattr -dr com.apple.quarantine /Applications/RoadRaven.app` it starts";
+});
+
+await check("The report for the friend test kit", async () => {
+	sh(["sh", "scripts/macos/collect-logs.sh"]);
+	const report = readFileSync(join(HOME, "Desktop/RoadRaven-report.txt"), "utf8");
+	writeFileSync(join(out, "RoadRaven-report.txt"), report);
+	for (const part of ["ProductVersion", appVersion, "main process initialized", '"ok":true']) {
+		if (!report.includes(part)) throw new Error(`the report has no ${part}`);
+	}
+	if (report.includes(HOME)) throw new Error("the report names the user's folder");
+	return `${Math.round(report.length / 1024)} KB on the Desktop`;
 });
 
 recording.kill("SIGINT");
