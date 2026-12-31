@@ -96,3 +96,6 @@ yarn.lock
 # Claude Code writes its mod API typings beside a mod it loads from disk
 plugins/roadraven-hud/.claude-plugin/types/
 plugins/roadraven-hud/tsconfig.json
+
+# The GSD plan-reader sample is a .planning folder that belongs in the repo
+!samples/fixtures/plans/gsd/.planning/
