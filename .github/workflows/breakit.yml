@@ -15,10 +15,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: install, runner: macos-15 }
-          - { suite: quit, runner: macos-15 }
-          - { suite: quit, runner: macos-26 }
-          - { suite: update, runner: macos-15 }
+          - { suite: upa, runner: macos-15 }
+          - { suite: upa, runner: macos-26 }
+          - { suite: upb, runner: macos-15 }
+          - { suite: upc, runner: macos-15 }
+          - { suite: upd, runner: macos-15 }
+          - { suite: save, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -28,7 +30,7 @@ jobs:
         with:
           name: macos-arm64
           path: ${{ runner.temp }}/built
-          run-id: 53020643181
+          run-id: 53023226651
           github-token: ${{ github.token }}
       - env:
           SUITE: ${{ matrix.suite }}
@@ -190,115 +192,50 @@ jobs:
           const alive = async () => `up ${await up()}, work kept ${(await ask()).includes("Unsaved node")}`;
           const deathWatch = async (t: number, name: string) => { let shotAt = 0; for (let i = 0; i < 24; i++) { const u = await up(); if (!u) return say(`app gone ${Date.now() - t} ms after the quit`); if (!shotAt && Date.now() - t > 700) { shot(name); shotAt = 1; } await sleep(250); } say("app still up after 6 s"); };
           const samples = (f: string) => writeFileSync(f, readFileSync(`${REPO}/samples/hello-world.json`));
-          async function nextDmg() {
-          	const z = readdirSync(join(art, "next")).find((f) => f.endsWith(".tar.zst"))!; const d = `${TMP}/nextapp`; mkdirSync(d, { recursive: true });
-          	let r = run(`tar -xf "${file("next", z)}" -C ${d}`); if (r.code) r = run(`zstd -dc "${file("next", z)}" | tar -x -C ${d}`); const app = run(`find ${d} -maxdepth 2 -name '*.app' | head -1`).out; if (!app.endsWith("/RoadRaven.app")) run(["mv", app, `${d}/RoadRaven.app`]);
-          	say("next app:", app, ver(app), brief(run(`mkdir ${TMP}/stage; mv "${app}" ${TMP}/stage/; hdiutil create -quiet -volname RoadRaven -srcfolder ${TMP}/stage -format UDZO "${file("next", DMG)}"; cd "${join(art, "next")}" && shasum -a 256 *.dmg *.zst > SHA256SUMS; ls -la`), 300));
+
+          const cl = (x: number, y: number) => se(`tell (first process whose frontmost is true) to click at {${x}, ${y}}`);
+          const F = `${HOME}/hello.json`; samples(F); const LIVE = { setup: { completed: true }, recentFiles: [F] };
+          const lines = () => newLog().split("\n").filter((l) => /updat|error/i.test(l)).map((l) => l.slice(11, 420)).slice(-7).join("\n    ");
+          const offer = async (app = APP) => { await start(LIVE, app); const o = await until(25, () => newLog().includes("-> 'available'") || newLog().includes("-> 'ready'")); await sleep(1500); return o; };
+          const settle = async () => { await until(60, () => /-> '(ready|error)'|Update error/.test(newLog())); await sleep(1500); };
+          const cmdQ = async () => { await press("q", "command"); const g = await until(10, async () => !(await up())); await sleep(1500); return g; };
+          const tree = () => run(`ls -la ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/self-extraction | grep -v CEF; ls -la /Applications | grep -i 'raven\\|electro'; find "$TMPDIR" /tmp/ ~/Library/Caches -maxdepth 2 \\( -iname '*electrobun*' -o -iname '*roadraven*' -o -iname '*shuffzord*' \\) 2>/dev/null`).out;
+          const again = async (n: number) => { updateMode = "good"; say(`try ${n}: offered`, await offer()); if (!newLog().includes("-> 'ready'")) { await press("return"); await settle(); } const ok = newLog().includes("-> 'ready'"); say(`try ${n}: ready ${ok}\n    ${lines()}`); if (!ok) shot(`try-${n}`); return ok; };
+          const fresh = () => T("install", async () => { say(brief(await ainst("ok"))); await until(60, () => up()); await sleep(2000); await kill(); });
+          // a download cut by Cmd+Q, nothing wiped or copied by this script
+          async function upa() { await fresh(); await T("Cmd+Q 1.5 s into the first download", async () => { updateMode = "slowgood"; hits.length = 0; await offer(); await press("return"); await sleep(1500); shot("downloading"); say("quit:", await cmdQ()); say(lines()); say(tree()); });
+          	for (const n of [1, 2, 3]) await T(`next start ${n}`, async () => { const ok = await again(n); say(tree()); if (ok) { await press("return"); say("updated:", await until(60, () => ver() === "99.0.0")); await until(40, () => up()); } await cmdQ(); say(ver()); });
+          	await T("the way out: the install line", async () => { await kill(); say(brief(await ainst("ok"))); await until(40, () => up()); await kill(); say(await again(4)); });
+          	await T("force quit during the download instead", async () => { await kill(); updateMode = "slowgood"; await offer(); await press("return"); await sleep(1500); run("pkill -KILL -f 'RoadRaven.app/Contents'"); await sleep(2000); say(await again(5)); });
           }
-          async function install() {
-          	await T("make a 99.0.0 disk image", nextDmg);
-          	await T("baseline", async () => { say(brief(await ainst("ok"))); await until(60, () => up()); for (const s of [0, 2, 4, 8]) { await sleep(s * 500); shot(`first-start-${s}`); } await kill(); });
-          	for (const [what, sigName] of [["Ctrl-C during the copy", "INT"], ["Terminal window closed during the copy", "HUP"], ["killed during the copy", "KILL"]] as const)
-          		await T(what, async () => {
-          			const p = Bun.spawn(["python3", "-c", "import os,sys;os.setsid();os.execvp('sh',['sh','-c',sys.argv[1]])", LINE("next")], { env: { ...process.env, ROADRAVEN_BASE_URL: `${URL0}/next` }, stdout: "ignore", stderr: "ignore" });
-          			let seen = false; for (let i = 0; i < 3000 && !seen; i++) { seen = existsSync(`${APP}.new`); await sleep(15); } await sleep(60);
-          			run(["kill", `-${sigName}`, "--", `-${p.pid}`]); say("copy seen", seen, "exit", await Promise.race([p.exited, sleep(8000).then(() => "STILL RUNNING")])); await sleep(1500);
-          			say("still alive:", run("pgrep -fl 'ditto|install.sh'").out || "no"); say(state()); say("old copy starts:", await start(QUIET), ver()); await kill();
-          		});
-          	await T("install after the interruptions", async () => { say(brief(await ainst("next"))); say(state()); await until(40, () => up()); await kill(); });
-          	await T("app owned by another admin", async () => {
-          		run("sudo rm -rf /Applications/RoadRaven.app"); await ainst("ok"); await until(30, () => up()); await kill(); run("sudo chown -R root:wheel /Applications/RoadRaven.app"); const r = await ainst("next"); const ls = r.out.split("\n"); say("lines of output:", ls.length); say("last lines:", ls.slice(-4).join(" / ").slice(0, 600)); say("exit", r.code, state()); say("old starts:", await start(QUIET), ver()); await kill(); run("sudo rm -rf /Applications/RoadRaven.app.new /Applications/RoadRaven.app"); await ainst("ok"); await until(30, () => up()); await kill();
-          	});
-          	await T("no write access to /Applications", async () => {
-          		run("sudo chmod 755 /Applications"); const h = `${HOME}/Applications/RoadRaven.app`; const r = await ainst("next"); say(brief(r)); say("up:", await until(40, () => up())); say("/Applications has", ver(), "~/Applications has", ver(h)); say("running:", procs().slice(0, 150)); await sleep(3000); shot("home-applications"); await kill(); run(["open", "-a", "RoadRaven"]); await until(30, () => up()); say("by name starts:", procs().slice(0, 150)); await kill();
-          		run(`hdiutil create -size 60m -fs APFS -volname Small ${TMP}/small.dmg && hdiutil attach ${TMP}/small.dmg; mkdir -p /Volumes/Small/h`); const f = await ainst("next", { HOME: "/Volumes/Small/h" }); say("full disk: lines", f.out.split("\n").length, brief(f, 300)); say(run("ls -la /Volumes/Small/h/Applications; df -h /Volumes/Small").out);
-          		const odd = `${TMP}/Zoë O'Brien (work)`; mkdirSync(odd, { recursive: true }); say("odd home:", brief(await ainst("ok", { HOME: odd }))); say("up:", await until(40, () => up())); say("again while running:", brief(await ainst("next", { HOME: odd }), 250)); say("version now", ver(`${odd}/Applications/RoadRaven.app`), "processes:", procs().split("\n").length); await sleep(4000); shot("odd-home"); await kill(); run("sudo chmod 775 /Applications");
-          	});
-          	const other = async (what: string, app: string) => T(`${what} is running, then the install line`, async () => {
-          		await start(QUIET, app); const r = await ainst("next"); say(brief(r)); await sleep(9000); say("processes:", procs().split("\n").map((l) => l.slice(0, 90)).join(" | ")); shot("other-copy"); say("front:", se("get name of first process whose frontmost is true"), "windows:", se("get name of every window of every process whose name contains \"cottontail\"")); await kill();
-          		say("the new one alone:", await start(QUIET), ver()); await kill(); run("rm -rf ~/Applications/RoadRaven.app");
-          	});
-          	await other("a copy in ~/Applications", `${HOME}/Applications/RoadRaven.app`);
-          	run(`hdiutil attach -nobrowse "${file("release", DMG)}"`); await other("the copy on the disk image", "/Volumes/RoadRaven/RoadRaven.app");
-          	await T("disk image copy running, open the one in /Applications", async () => { await start(QUIET, "/Volumes/RoadRaven/RoadRaven.app"); run(["open", APP]); await sleep(9000); shot("dmg-then-applications"); say(procs().split("\n").map((l) => l.slice(0, 90)).join(" | ")); await kill(); });
+          // a finished download, "Later", quit; next start
+          async function upb() { await fresh(); await T("downloaded, then Cmd+Q", async () => { say(await again(0)); say("quit:", await cmdQ()); say(ver(), tree()); });
+          	await T("next start", async () => { say(await again(1)); shot("next-start"); await press("return"); say("updated:", await until(60, () => ver() === "99.0.0")); await until(40, () => up()); await sleep(3000); shot("after-restart"); say(ver(), sig(), lines()); });
+          	await T("harness control: ready, quit, wipe the data folder, try again", async () => { await kill(); say(brief(await ainst("ok"))); await until(40, () => up()); await kill(); say(await again(2)); await cmdQ(); run("rm -rf ~/Library/Application\\ Support/io.github.shuffzord.roadraven"); say(await again(3)); });
           }
-          async function quit() {
-          	await T("install", async () => { say(brief(await ainst("ok"))); await until(60, () => up()); await sleep(1000); shot("fresh"); await kill(); });
-          	await T("CONTROL Cmd+Q", async () => { await untitled(); await cancelDialog(); await press("q", "command"); await sleep(6000); say(await alive()); });
-          	for (const i of [1, 2]) await T(`quit event, unsaved untitled #${i}`, async () => { await untitled(); await cancelDialog(); say("before:", await alive()); const t = await quitEvent(); await deathWatch(t, `quit-event-${i}`); });
-          	await T("Quit from the Dock icon's menu, unsaved untitled", async () => {
-          		await untitled(); await cancelDialog(); say("before:", await alive()); const names = se('get name of every UI element of list 1 of process "Dock"'); say(names);
-          		say(se('tell process "Dock" to perform action "AXShowMenu" of (first UI element of list 1 whose name is "RoadRaven")')); await sleep(1200); shot("dock-menu"); const t = Date.now(); say(se('tell process "Dock" to click menu item "Quit" of menu 1 of (first UI element of list 1 whose name is "RoadRaven")')); await deathWatch(t, "dock-quit"); shot("dock-quit-after");
-          	});
-          	await T("Quit from the app menu", async () => { await untitled(); await cancelDialog(); clickAt(82, 11); await sleep(1000); shot("app-menu"); say("menu items:", se('get name of every menu item of menu 1 of menu bar item 2 of menu bar 1 of (first process whose frontmost is true)')); await press("escape"); });
-          	await T("quit event right after an edit of a saved file", async () => { await kill(); const f = `${HOME}/fast.json`; samples(f); await start({ ...QUIET, recentFiles: [f] }); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Late card" }); say("written already:", readFileSync(f, "utf8").includes("Late card")); const t = await quitEvent(); await deathWatch(t, "late"); await sleep(1000); say("late card in the file:", readFileSync(f, "utf8").includes("Late card")); });
-          	await T("typing a card name, then Cmd+Q", async () => { await kill(); const f = `${HOME}/ren.json`; samples(f); await start({ ...QUIET, recentFiles: [f] }); clickAt(729, 256); await sleep(900); await press("return"); await type("Half typed"); shot("renaming"); await press("q", "command"); await sleep(4000); say("up:", await up(), "typed text in the file:", readFileSync(f, "utf8").includes("Half typed")); });
-          	const field = () => se('get value of text field 1 of window 1 of process "osascript"');
-          	await T("Cmd+A, C, V, X, Z in the save dialog", async () => {
-          		await kill(); const f = `${HOME}/hello.json`; samples(f); await start({ ...QUIET, recentFiles: [f] }); await press("s", "command", "shift"); await until(8, dialog); await sleep(2500);
-          		run("printf pasted | pbcopy"); say("clipboard:", run("pbpaste").out, "| field:", field()); await press("v", "command"); say("after Cmd+V:", field()); shot("after-paste"); await type("abc"); say("typed:", field()); await press("a", "command"); await press("c", "command"); say("after Cmd+A, Cmd+C the clipboard holds:", run("pbpaste").out); await type("z"); say("then z:", field()); shot("after-select-all"); await press("escape"); await sleep(1500); if (dialog()) await press("escape");
-          	});
-          	await T("Cmd+V in the open dialog's Go to Folder", async () => { run(`printf '%s' "${HOME}/hello.json" | pbcopy`); await press("o", "command"); await sleep(2000); await press("g", "command", "shift"); await sleep(1000); await press("v", "command"); shot("open-paste"); await press("escape"); await sleep(500); await press("escape"); await sleep(500); });
-          	const saveTo = async (name: string, folder: string) => {
-          		await press("s", "command", "shift"); if (!(await until(8, dialog))) return say("NO DIALOG"); await sleep(2500);
-          		if (name) await type(name.replaceAll('"', '\\"')); await press("g", "command", "shift"); await sleep(900); await type(folder); await press("return"); await sleep(1300); shot(`save-${name.replace(/\W+/g, "-") || "default"}`); await press("return"); await sleep(3000);
-          	};
-          	await T("file names", async () => {
-          		const dir = "/private/tmp/saves"; mkdirSync(dir, { recursive: true }); const list = () => readdirSync(dir).join(" | ");
-          		for (const n of [`it's "big" plan`, "plain", "notes.txt", "v1.2"]) { await saveTo(n, dir); if (dialog()) { shot("still-open"); await press("escape"); await sleep(800); if (dialog()) await press("escape"); await sleep(800); } say(n, "->", list()); }
-          		writeFileSync(`${dir}/twin.json`, "PRECIOUS"); await saveTo("twin", dir); say("twin.json overwritten without a question:", readFileSync(`${dir}/twin.json`, "utf8") !== "PRECIOUS"); shot("twin"); await press("escape"); await sleep(800); if (dialog()) await press("escape"); await sleep(800);
-          		await kill(); const e = `${HOME}/Zoë's "big" ż🚀.json`; samples(e); await start({ ...QUIET, recentFiles: [e] }); await saveTo("", dir); say("emoji ->", list(), "dialog:", dialog()); shot("emoji"); if (dialog()) await press("escape");
-          	});
-          	await T("save to a folder without permission", async () => { const d = "/private/tmp/locked"; mkdirSync(d, { recursive: true }); chmodSync(d, 0o555); await saveTo("x", d); shot("locked"); say("dialog:", dialog(), readdirSync(d).join()); await press("return"); await sleep(600); await press("escape"); await sleep(600); if (dialog()) await press("escape"); });
-          	await T("red button while the save dialog is open", async () => { await untitled(); const r = se('tell process "cottontail" to click button 1 of window 1'); say(r); await sleep(4000); say(await alive(), "dialog:", dialog()); shot("red-in-save-dialog"); });
-          	await T("full screen: quit question and save dialog", async () => { await untitled(); await cancelDialog(); se('tell process "cottontail" to set value of attribute "AXFullScreen" of window 1 to true'); await sleep(3000); await press("s", "command", "shift"); await sleep(3500); shot("full-screen-save"); say("dialog:", dialog()); await press("escape"); });
-          }
-          async function update() {
-          	const F = `${HOME}/hello.json`; samples(F); const LIVE = { setup: { completed: true }, recentFiles: [F] };
-          	const lines = () => newLog().split("\n").filter((l) => /updat|error/i.test(l)).map((l) => l.slice(11, 300)).slice(-7).join("\n    ");
-          	const wipe = () => run("rm -rf ~/Library/Application\\ Support/io.github.shuffzord.roadraven");
-          	const offer = async (app = APP) => { await start(LIVE, app); const o = await until(25, () => newLog().includes("-> 'available'")); await sleep(1000); return o; };
-          	const settle = async () => { await until(60, () => /-> '(ready|error)'|Update error/.test(newLog())); await sleep(1500); };
-          	await T("install", async () => { say(brief(await ainst("ok"))); await until(60, () => up()); await kill(); run(`ditto ${APP} ${TMP}/good.app`); });
-          	for (const wait of [300, 1500, 4000]) await T(`Cmd+Q ${wait} ms into the download, then again`, async () => {
-          		await kill(); wipe(); run(`rm -rf ${APP}; ditto ${TMP}/good.app ${APP}`); updateMode = "slowgood"; await offer(); await press("return"); await sleep(wait); await press("q", "command"); await sleep(3000); say("up:", await up(), "left over processes:", run("ps -Axo pid,command | grep -i 'electrobun\\|roadraven' | grep -v grep | grep -v breakit | cut -c1-140").out || "none");
-          		for (const n of [1, 2, 3]) { updateMode = "good"; say(`try ${n}: offered`, await offer()); await press("return"); await settle(); const ok = newLog().includes("-> 'ready'"); say(`try ${n}: ready ${ok}`, ok ? "" : lines()); if (!ok) shot(`try-${n}`); await press("q", "command"); await until(10, async () => !(await up())); await sleep(1500); if (ok) break; }
-          	});
-          	await T("app owned by another admin: what the user sees", async () => {
-          		await kill(); wipe(); run(`rm -rf ${APP}; ditto ${TMP}/good.app ${APP}; sudo chown -R root:wheel ${APP}`); updateMode = "good"; await offer(); await press("return"); await settle(); const t = Date.now(); await press("return"); await until(20, async () => !(await up())); say("gone after", Date.now() - t); await until(60, () => up()); for (const s of [1, 3, 6]) { await sleep(s * 700); shot(`after-restart-${s}`); } say(log().split("\n").filter((l) => /updat/i.test(l)).slice(-8).map((l) => l.slice(11, 400)).join("\n    ")); say(run("cat ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/.electrobun-update-*").out.slice(0, 500)); await kill(); run(`sudo rm -rf ${APP}; ditto ${TMP}/good.app ${APP}`); wipe();
-          	});
+          async function upc() { await fresh();
           	await T("Restart to update with an unsaved untitled roadmap", async () => {
-          		updateMode = "good"; await start({ setup: { completed: true } }); await until(25, () => newLog().includes("-> 'available'")); await sleep(1000); await press("return"); await settle(); await press("n", "command"); await sleep(1500); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Unsaved node" }); await until(8, dialog); await sleep(1500); await cancelDialog(); shot("unsaved-ready"); say(se("click at {915, 669}").slice(0, 200)); await sleep(5000); shot("unsaved-restart"); say(await alive(), "version", ver(), "dialog:", dialog()); await press("escape"); await sleep(3000); say("after Escape", await alive(), ver()); shot("unsaved-restart-escape");
+          		updateMode = "good"; await start({ setup: { completed: true } }); await until(25, () => newLog().includes("-> 'available'")); await sleep(1500); await press("return"); await settle(); say(lines()); shot("ready"); await press("n", "command"); await sleep(2000); shot("new"); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Unsaved node" }); await until(8, dialog); await sleep(1500); await cancelDialog(); shot("unsaved-ready"); say(cl(915, 669).slice(0, 200)); await sleep(5000); shot("unsaved-restart"); say(await alive(), "version", ver(), "dialog:", dialog()); await press("escape"); await sleep(3000); say("after Escape", await alive(), ver()); shot("unsaved-restart-escape"); await kill();
           	});
-          	await T("quit event with the update ready and a saved file", async () => { await kill(); await offer(); await press("return"); await settle(); await quitEvent(); await sleep(8000); say("up:", await up(), ver(), sig()); say("starts again:", await start(LIVE)); await sleep(3000); shot("ready-next-start"); say(lines()); });
-          	await T("force quit right after Restart to update", async () => { await kill(); wipe(); await offer(); await press("return"); await settle(); await press("return"); await sleep(1200); run("pkill -KILL -f RoadRaven.app/Contents"); await sleep(15000); say("up:", await up(), ver(), sig()); await kill(); say("starts:", await start(LIVE), ver()); });
+          	await T("quit from the Dock while the update is ready", async () => { say(await again(1)); await quitEvent(); await sleep(6000); say(await up(), ver(), sig()); say("next start:", await start(LIVE), ver()); await kill(); });
+          	await T("app owned by another admin", async () => {
+          		await kill(); run(`sudo chown -R root:wheel ${APP}`); say(await again(2)); await press("return"); await sleep(3000); say("gone:", !(await up())); await until(60, () => up()); await sleep(1000); shot("root-1"); await sleep(3000); shot("root-2"); await sleep(8000); shot("root-3"); say(log().split("\n").filter((l) => /updat/i.test(l)).slice(-8).map((l) => l.slice(11, 400)).join("\n    ")); say(run("cat ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/.electrobun-*update*").out.slice(0, 700)); say(ver(), sig());
+          	});
+          }
+          async function upd() { await fresh(); for (const ms of [400, 1200, 2500]) await T(`power cut ${ms} ms after Restart to update`, async () => { await kill(); if (ver() !== "0.9.5") { await ainst("ok"); await until(40, () => up()); await kill(); } if (!(await again(ms))) return; run(["osascript", "-e", 'tell application "System Events" to key code 36']); const t = Date.now(); await sleep(ms); say(run("ps -Axo pid,command | grep 'RoadRaven.app\\|shuffzord' | grep -v grep | cut -c1-150").out); run("pkill -KILL -f 'RoadRaven.app/Contents|io.github.shuffzord.roadraven'"); say("killed after", Date.now() - t); await sleep(4000); say("up:", await up(), "on disk:", ver(), sig(), tree()); await kill(); say("opens again:", await start(QUIET), ver()); await kill(); }); }
+          async function save() { await fresh();
+          	const saveTo = async (name: string, folder: string) => { if (!(await until(8, dialog))) return say("NO DIALOG"); await sleep(2500); if (name) await type(name); await press("g", "command", "shift"); await sleep(900); await type(folder); await press("return"); await sleep(1300); await press("return"); await sleep(3500); };
+          	await T("typing a card name, then Cmd+Q", async () => { const f = `${HOME}/ren.json`; samples(f); await start({ ...QUIET, recentFiles: [f] }); say(cl(729, 256).slice(0, 100)); await sleep(900); await press("return"); await type("Half typed"); shot("renaming"); await press("q", "command"); await sleep(4000); say("up:", await up(), "typed text in the file:", readFileSync(f, "utf8").includes("Half typed")); await kill(); });
+          	const d = "/private/tmp/locked"; mkdirSync(d, { recursive: true }); chmodSync(d, 0o555);
+          	await T("Save As into a locked folder, saved roadmap", async () => { await start({ ...QUIET, recentFiles: [F] }); await press("s", "command", "shift"); await saveTo("x", d); shot("locked-1"); await sleep(4000); shot("locked-2"); say(newLog().split("\n").slice(-6).join("\n")); await kill(); });
+          	await T("Cmd+Q, Save As into a locked folder, unsaved roadmap", async () => { await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await saveTo("y", d); shot("locked-quit"); say(await alive(), "dialog:", dialog(), readdirSync(d).join()); await sleep(5000); say(await alive()); shot("locked-quit-2"); await kill(); });
+          	await T("Cmd+Q, Save As, then cancel the save dialog", async () => { await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await until(8, dialog); await sleep(2000); await press("escape"); await sleep(4000); say(await alive()); shot("cancelled-save"); });
+          	await T("Cmd+Q, Save As, saved for real", async () => { await kill(); await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await saveTo("kept", HOME); say("up:", await up(), "file:", existsSync(`${HOME}/kept.json`) && readFileSync(`${HOME}/kept.json`, "utf8").includes("Unsaved node")); });
+          	for (const place of ["Desktop", "Documents", "Downloads"]) await T(`Save As to ${place}`, async () => { await kill(); await start({ ...QUIET, recentFiles: [F] }); await press("s", "command", "shift"); await saveTo(`to${place}`, `${HOME}/${place}`); shot(place); say("file:", existsSync(`${HOME}/${place}/to${place}.json`)); say(newLog().split("\n").slice(-3).join("\n")); });
+          	await T("two copies: use the browser window that appears", async () => { await kill(); run(`mkdir -p ~/Downloads; ditto ${APP} ~/Downloads/RoadRaven.app`); await start(QUIET, `${HOME}/Downloads/RoadRaven.app`); run(["open", APP]); await sleep(8000); shot("downloads-then-applications"); await press("w", "command"); await sleep(3000); shot("after-cmd-w"); say("up:", await up()); await press("q", "command"); await sleep(3000); say("after Cmd+Q up:", await up(), procs().split("\n").length); });
           }
           console.log("macOS", run("sw_vers -productVersion").out, "suite", suite, "admin:", run("id -Gn").out.slice(0, 80));
-          await ({ install, quit, update } as Record<string, () => Promise<void>>)[suite]!();
+          await ({ upa, upb, upc, upd, save } as Record<string, () => Promise<void>>)[suite]!();
           process.exit(0);
           BREAKIT
           bun "$RUNNER_TEMP/breakit.ts" "$SUITE" "$RUNNER_TEMP/built"
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - shell: bash
-        run: |
-          set +e +o pipefail; set -u
-          srv=$RUNNER_TEMP/srv; mkdir -p $srv/ok; cd $srv/ok
-          curl -fsSLO https://github.com/Shuffzord/RoadRaven/releases/download/v0.9.5/linux-x64-RoadRaven-Setup.tar.gz; curl -fsSLO https://github.com/Shuffzord/RoadRaven/releases/download/v0.9.5/SHA256SUMS
-          cd ..; for m in wrong nosums empty half; do cp -r ok $m; done
-          echo x >> wrong/linux-x64-RoadRaven-Setup.tar.gz; rm nosums/SHA256SUMS; : > empty/SHA256SUMS; truncate -s 5000000 half/linux-x64-RoadRaven-Setup.tar.gz
-          (python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1
-          I=$GITHUB_WORKSPACE/install.sh
-          t() { echo; echo "=== $1"; shift; timeout 90 "$@" 2>&1 | tr '\r' '\n' | grep -v '%' | tail -n 8; echo "exit ${PIPESTATUS[0]}"; }
-          B=http://127.0.0.1:8765
-          installed() { find "$1/.local/share" -maxdepth 4 -iname '*roadraven*' 2>/dev/null | head; }
-          t "ok" env ROADRAVEN_BASE_URL=$B/ok xvfb-run -a sh $I; installed $HOME; find ~/.local/share -name version.json | xargs cat
-          for m in wrong nosums empty half; do t "$m" env ROADRAVEN_BASE_URL=$B/$m sh $I; done; installed $HOME; find ~/.local/share -name version.json | xargs cat
-          t "again over the old copy" env ROADRAVEN_BASE_URL=$B/ok xvfb-run -a sh $I; installed $HOME
-          h="$RUNNER_TEMP/Zoë O'Brien"; mkdir -p "$h"; t "odd home, no display" env HOME="$h" ROADRAVEN_BASE_URL=$B/ok sh $I; installed "$h"; find "$h" -name '*.desktop' -exec cat {} +
-          mkdir -p $RUNNER_TEMP/ro; chmod 555 $RUNNER_TEMP/ro; t "read-only home" env HOME=$RUNNER_TEMP/ro ROADRAVEN_BASE_URL=$B/ok sh $I
-          echo; echo "=== latest, no base url"; sleep 1; t "real latest" xvfb-run -a sh $I
-          pgrep -fl -i roadraven | head; exit 0
