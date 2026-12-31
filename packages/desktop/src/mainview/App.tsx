@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { startAllowlistSync } from "./allowlistSync";
 import { Canvas } from "./components/Canvas";
 import { ConfirmationDialog } from "./components/ConfirmationDialog";
 import { DiscardChangesDialog } from "./components/DiscardChangesDialog";
@@ -68,31 +69,15 @@ export default function App() {
 		void pullEventApiStateOnMount();
 	}, []);
 
-	// Plan 04-03: push node/status allowlist to Bun on mount and on schema changes.
-	// Uses plain store.subscribe (no subscribeWithSelector — I-01) with manual
-	// prev-value tracking. dataKey changes on every structural edit; statusConfig
-	// identity changes when the user edits status entries.
+	// Plan 04-03: push node/status allowlist to Bun on mount and on schema changes
+	// (allowlistSync.ts).
 	useEffect(() => {
 		// Initial push (schema may already be loaded if HMR reloads this component)
 		if (useRoadmapStore.getState().schema) {
 			void pushAllowlistFromStore();
 		}
 
-		let prevDataKey = useRoadmapStore.getState().dataKey;
-		let prevStatusConfig = useRoadmapStore.getState().schema?.statusConfig;
-
-		const unsub = useRoadmapStore.subscribe((state) => {
-			const dataKeyChanged = state.dataKey !== prevDataKey;
-			const statusConfigChanged =
-				state.schema?.statusConfig !== prevStatusConfig;
-			if (dataKeyChanged || statusConfigChanged) {
-				prevDataKey = state.dataKey;
-				prevStatusConfig = state.schema?.statusConfig;
-				void pushAllowlistFromStore();
-			}
-		});
-
-		return unsub;
+		return startAllowlistSync();
 	}, []);
 
 	// Dev-only test hook for deterministic UI tests (Playwright render-budget

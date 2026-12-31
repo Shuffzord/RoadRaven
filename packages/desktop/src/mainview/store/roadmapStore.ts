@@ -537,6 +537,20 @@ interface RoadmapState {
 	newUntitledSchema: () => void;
 	/** v0.8.2 A2 Close File: back to the no-file (Welcome) state. */
 	closeSchema: () => void;
+	/**
+	 * Take a version of the open document that came from outside this store
+	 * (browser mode: a tab's edit on the host, the host's state in a tab). One
+	 * notification sets `schema` as given, the fields every new tree replaces
+	 * with it (treeData, nodeIndex, dataKey, the search matches) and what
+	 * `also` returns for them. Revisions, selection and the save marks are the
+	 * caller's: whose version this is decides them. Nothing enters the undo ring.
+	 */
+	adoptSchema: (
+		schema: RoadmapSchema,
+		also?: (
+			tree: Pick<RoadmapState, "dataKey" | "nodeIndex">,
+		) => Partial<RoadmapState>,
+	) => void;
 	addChild: (
 		parentId: string,
 		title?: string,
@@ -1080,6 +1094,17 @@ export const useRoadmapStore = create<RoadmapState>((set, get) => {
 			// one consistent transition.
 			get().loadSchema(schema, null);
 			set({ isUntitled: true });
+		},
+
+		adoptSchema: (schema, also) => {
+			const tree = {
+				schema,
+				treeData: schema.nodes[0] ? toTreeDatum(schema.nodes[0]) : null,
+				dataKey: String(Number(get().dataKey) + 1),
+				nodeIndex: buildNodeIndex(schema.nodes),
+				...searchStateForTree(schema.nodes),
+			};
+			set({ ...tree, ...also?.(tree) });
 		},
 
 		// --- Structural mutations ------------------------------------------------

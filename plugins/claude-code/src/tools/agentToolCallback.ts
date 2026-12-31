@@ -14,6 +14,7 @@
 // itself failed (disconnect, timeout) before reaching the structured Bun handler. Errors
 // rejected through wsClient.request's `pending` map carry the structured code/hint already
 // (see plugins/claude-code/src/wsClient.ts Plan 06-02), so they take the formatting path.
+import { resolve } from "node:path";
 import { APP_NOT_RUNNING_MESSAGE, readSentinel } from "../sentinel";
 import { PACKAGE_VERSION } from "../version";
 import type { AgentErrorCode } from "./errors";
@@ -173,6 +174,27 @@ async function explainUnknownTool(
 // `shape` reshapes a successful result before it is serialised (compact JSON,
 // to keep tool results small); errors never reach it. The size guard runs on
 // the serialised, shaped text.
+/**
+ * agentToolCallback for the tools that take a file path (openFile,
+ * saveFileAs). A relative path means "in my project", so it is resolved here,
+ * against this server's working directory: the RoadRaven it reaches may have
+ * been started by another agent session in another project, and would
+ * otherwise read the path against that one.
+ */
+export function pathToolCallback(
+	method: string,
+	wsClient: WsClientLike,
+	cwd: () => string = () => process.cwd(),
+): (args: Record<string, unknown> | undefined) => Promise<McpResult> {
+	const send = agentToolCallback(method, wsClient);
+	return (args) =>
+		send(
+			typeof args?.path === "string"
+				? { ...args, path: resolve(cwd(), args.path) }
+				: args,
+		);
+}
+
 export function agentToolCallback(
 	method: string,
 	wsClient: WsClientLike,

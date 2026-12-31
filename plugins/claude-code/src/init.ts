@@ -157,7 +157,5 @@ export async function runInit(argv: string[]): Promise<void> {
 	}
 	const path = resolveClaudeMdPath(level);
 	console.log(`${writeSnippet(path)}: ${path}`);
-	console.log(
-		"Restart Claude Code in that project so it re-reads CLAUDE.md. The RoadRaven app must be running for the tools to work.",
-	);
+	console.log("Restart Claude Code in that project so it re-reads CLAUDE.md.");
 }

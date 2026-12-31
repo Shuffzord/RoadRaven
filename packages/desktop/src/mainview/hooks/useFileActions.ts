@@ -57,6 +57,21 @@ function applyLoadedFile(
 	return loadedPath;
 }
 
+/** The same file came back from disk: a selection that survived stays. */
+function reapplySameFile(
+	response: LoadFileResponse & { data: RoadmapSchema },
+	path: string,
+): void {
+	const { selectedNodeId, focusedNodeId } = useRoadmapStore.getState();
+	applyLoadedFile(response, path);
+	const { nodeIndex } = useRoadmapStore.getState();
+	const survives = (id: string | null) => (id && nodeIndex.has(id) ? id : null);
+	useRoadmapStore.setState({
+		selectedNodeId: survives(selectedNodeId),
+		focusedNodeId: survives(focusedNodeId),
+	});
+}
+
 interface LoadSnapshot {
 	agentRevision: number;
 	dataKey: string;
@@ -240,7 +255,7 @@ export async function handleExternalFileChange(payload: {
 				return;
 			}
 			if (response.data) {
-				applyLoadedFile({ ...response, data: response.data }, targetPath);
+				reapplySameFile({ ...response, data: response.data }, targetPath);
 			}
 			useRoadmapStore.getState().setSchemaErrors(response.errors ?? []);
 		});

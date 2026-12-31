@@ -25,6 +25,12 @@ import { defaultReadFile, resolveRefsWithOwnership } from "./resolveRefs";
 let cachedSchema: RoadmapSchema | null = null;
 let cachedMainPath: string | null = null;
 const dialogAllowlist = new Set<string>();
+// Directories an embedding host opens to agents whatever file is loaded: the
+// browser-mode host (src/host) adds the project directory, so an agent can
+// openFile / saveFileAs there before a human has opened anything. Not part
+// of a file session, so setCachedMainPath / clearCachedMainPath leave it
+// alone. The desktop app never adds one.
+const workspaceRoots = new Set<string>();
 
 // -- Path-traversal allowlist (T-03.04-01) ---------------------------------
 
@@ -103,16 +109,31 @@ export function getCachedMainPath(): string | null {
 	return cachedMainPath;
 }
 
+export function addWorkspaceRoot(absoluteDir: string): void {
+	workspaceRoots.add(resolve(absoluteDir));
+}
+
+function isWithinWorkspaceRoot(resolvedPath: string): boolean {
+	for (const root of workspaceRoots) {
+		if (resolvedPath === root || resolvedPath.startsWith(root + sep)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * True when `absolutePath` resolves inside the directory of the currently
- * loaded main file. Used by the resolveRef RPC to block traversal outside
+ * loaded main file, or inside a workspace root (addWorkspaceRoot). Used by the
+ * resolveRef RPC to block traversal outside
  * the roadmap's own directory tree (mirrors the guard already inside
  * resolveRefsWithOwnership).
  */
 export function isPathWithinMainDir(absolutePath: string): boolean {
+	const resolved = resolve(absolutePath);
+	if (isWithinWorkspaceRoot(resolved)) return true;
 	if (!cachedMainPath) return false;
 	const baseDir = dirname(cachedMainPath);
-	const resolved = resolve(absolutePath);
 	return resolved === baseDir || resolved.startsWith(baseDir + sep);
 }
 
@@ -125,13 +146,14 @@ export function setCachedSchema(schema: RoadmapSchema): void {
 }
 
 /**
- * True when `filePath` is either the currently loaded main file or a path the
- * user explicitly picked via the native dialog this session.
+ * True when `filePath` is either the currently loaded main file, a path the
+ * user explicitly picked via the native dialog this session, or a path inside
+ * a workspace root (addWorkspaceRoot).
  */
 function isAllowlisted(resolvedPath: string): boolean {
 	if (cachedMainPath && resolve(cachedMainPath) === resolvedPath) return true;
 	if (dialogAllowlist.has(resolvedPath)) return true;
-	return false;
+	return isWithinWorkspaceRoot(resolvedPath);
 }
 
 // -- saveFile handler -------------------------------------------------------
@@ -377,6 +399,7 @@ export function __resetSaveFileModuleForTests(): void {
 	cachedSchema = null;
 	cachedMainPath = null;
 	dialogAllowlist.clear();
+	workspaceRoots.clear();
 	flushInFlight = null;
 }
 

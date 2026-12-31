@@ -8,11 +8,14 @@ layout: default
 
 > **Requires Node.js >= 24** for every install path below that runs `npx -y
 > @roadraven/mcp` (the package ships as a published npm binary, `roadraven-mcp`).
-> The RoadRaven desktop app must also be running — every tool call talks to it
-> over the local Event API (`127.0.0.1`); with the app closed, tools return
-> `app_not_running`.
+> With the RoadRaven desktop app running, every tool call talks to it over the
+> local Event API (`127.0.0.1`). With no app running, a server started with
+> `npx @roadraven/mcp` runs RoadRaven in the browser instead: see
+> [Browser mode](#browser-mode-no-desktop-app). Only the copy of the server
+> that the app installs (Setup Wizard, Claude Code plugin) still answers
+> `app_not_running` when the app is closed.
 >
-> Every command below pins the exact version, `0.9.3`. Pin the version
+> Every command below pins the exact version, `0.9.5`. Pin the version
 > that matches your installed app: the app warns when the server's major.minor
 > differs from its own (see [Version mismatch](#version-mismatch)).
 
@@ -58,7 +61,7 @@ the plugin included. Clear the field and restart to go back.
 Wizard and the plugin do (`claude mcp add` defaults to the current project only):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.3
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.5
 ```
 
 **Raw config.** Add this to `~/.claude.json` (or a project's `.mcp.json`) by hand:
@@ -68,7 +71,7 @@ claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.3
   "mcpServers": {
     "roadraven": {
       "command": "npx",
-      "args": ["-y", "@roadraven/mcp@0.9.3"]
+      "args": ["-y", "@roadraven/mcp@0.9.5"]
     }
   }
 }
@@ -82,7 +85,7 @@ claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.3
 opencode mcp add roadraven
 ```
 
-Follow the prompts and give it the command `npx -y @roadraven/mcp@0.9.3`.
+Follow the prompts and give it the command `npx -y @roadraven/mcp@0.9.5`.
 
 **Raw config.** OpenCode uses the `mcp` key (not `mcpServers`) and a `command`
 array (not a `command` / `args` split). Add this to
@@ -93,7 +96,7 @@ array (not a `command` / `args` split). Add this to
   "mcp": {
     "roadraven": {
       "type": "local",
-      "command": ["npx", "-y", "@roadraven/mcp@0.9.3"],
+      "command": ["npx", "-y", "@roadraven/mcp@0.9.5"],
       "enabled": true
     }
   }
@@ -108,13 +111,105 @@ command:
 ```json
 {
   "command": "npx",
-  "args": ["-y", "@roadraven/mcp@0.9.3"]
+  "args": ["-y", "@roadraven/mcp@0.9.5"]
 }
 ```
 
 Consult your host's docs for where that block goes — most read a
 `mcpServers` map keyed by server name (`roadraven` is a good default), the
 same shape as the Claude Code raw config above.
+
+## Browser mode (no desktop app)
+
+`npx -y @roadraven/mcp` works on macOS, Windows and Linux with nothing else
+installed. When the server finds no running desktop app, it starts a host in
+its own process:
+
+- **The host holds the roadmap.** It runs the same tool handler, the same
+  checks (kill switch, input validation, path allowlist, `$ref` boundary,
+  `stale_write` revisions) and the same autosave and file code as the desktop
+  app, so the 22 tools behave the same in both modes.
+- **The canvas is a browser tab** at `http://127.0.0.1:47921/` (the next free
+  port up to 47930 when that one is taken). A tab mirrors the host's
+  document and sends your edits back. Open several tabs, or none: agents keep
+  working with no tab, which is how it runs in cloud and CI sessions.
+- **When the tab opens.** On the first tool call that touches the roadmap, if
+  no tab is connected, once per host. Never when `ROADRAVEN_NO_OPEN=1` or
+  `CI` is set, in an SSH or cloud session, or on Linux without a display.
+  `getEventApiStatus` returns the link as `browserUrl` (with `mode:
+  "browser"`).
+- **By hand.** `npx -y @roadraven/mcp` in a terminal (or `npx -y
+  @roadraven/mcp serve`) starts the host, prints the link and the config
+  lines for your agent, opens the tab and runs until Ctrl+C. Options:
+  `--no-open`, `--port <n>`.
+- **One roadmap at a time, for the whole machine.** The first server becomes
+  the host; every later one connects to it, whichever project it was started
+  in. They all see and edit the one open roadmap, and the permitted folder is
+  the first server's. An agent in a second project is therefore refused
+  (`path_not_permitted`) when it opens or saves a file in its own project, and
+  can edit the first project's roadmap. Run one project's agents at a time,
+  or use the desktop app. When the host's process ends, a surviving server
+  takes over and reopens the last roadmap.
+- **A new roadmap has no file until `saveFileAs`.** `createRoadmap` makes an
+  untitled roadmap in memory. `saveFile` on it answers `save_error` with a
+  hint to call `saveFileAs(path)`; after that, edits save on their own. If the
+  host stops while an untitled roadmap has edits, it is written to
+  `roadmap-recovered-<date>T<time>.json` in the permitted folder (or in
+  `recovered/` in the user-data folder when there is none) and the path is
+  printed on the server's error output.
+- **With the desktop app.** If the app is running, the server connects to it
+  and starts no host. A host that sees the app take over the Event API steps
+  down.
+
+What differs from the desktop app:
+
+- **Which files an agent may open.** The desktop app permits the folder of a
+  file you opened. Browser mode permits the folder the server was started in
+  (your project), or `ROADRAVEN_WORKSPACE`. Started in `/` or your home
+  folder, there is no permitted folder until you open a file in the tab.
+  A relative path is taken from the folder the agent's own MCP server was
+  started in. Symlinks are resolved first, so a link inside the permitted
+  folder that points out of it is refused; the desktop app follows it.
+- **`saveFileAs`.** The desktop app always shows a native save dialog and
+  ignores the agent's path. In browser mode the roadmap is written to the
+  agent's path, with or without a tab open. The path must be inside the
+  permitted folder, end in `.json`, and not replace a file that is not a
+  roadmap. (A tab is usually open, because the server opens one, but nobody
+  may be looking at it: a dialog there would leave the agent's save waiting
+  until it timed out, with the roadmap still unsaved.) Save As from the tab's
+  own File menu shows the page's save dialog.
+- **No Setup Wizard, in-app updater or native menus.** File dialogs are part
+  of the page and list folders through the host.
+
+Security model:
+
+- The host listens on `127.0.0.1` only.
+- Every request must carry a `Host` header of `127.0.0.1`, `localhost` or
+  `[::1]` with the host's port, so a web page that points its own domain at
+  your machine (DNS rebinding) is refused. A port-forwarded address must be
+  allowed by name: `ROADRAVEN_ALLOWED_HOSTS=my-box.example.dev`.
+- A WebSocket from a browser page of any other origin is refused, for the
+  tab connection and for the Event API alike.
+- Both connections also need a secret token: 32 random bytes kept in
+  `browser-token` in the user-data folder (readable by you only). A tab gets
+  it in the link the server prints; the page keeps it in the browser's local
+  storage for that address and removes it from the address bar. An MCP server
+  gets it in the `url` of `event-api.json`, which the host creates readable
+  by you only. So another user of the same machine, or a program that only
+  knows the port, cannot drive the tools. A producer of your own must connect
+  to that `url` as written, not build the address from `port`. The desktop
+  app's Event API is unchanged and needs no token.
+- The page's files carry no secrets and no roadmap data.
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `ROADRAVEN_WORKSPACE` | Folder agents may open and save roadmaps in (default: where the server was started). |
+| `ROADRAVEN_FILE` | Roadmap to open when the host starts. |
+| `ROADRAVEN_NO_OPEN=1` | Never open a browser tab. |
+| `ROADRAVEN_ALLOWED_HOSTS` | Extra host names the server answers to, comma-separated. |
+| `ROADRAVEN_EVENT_PORT` | Port to listen on; only that port is tried. |
 
 ## Version mismatch
 
@@ -163,8 +258,8 @@ the older four), and to check active and waiting nodes at session start.
 Re-run it after an update to get the block in categories.
 
 ```bash
-npx -y @roadraven/mcp@0.9.3 init
-npx -y @roadraven/mcp@0.9.3 init --level project --yes   # non-interactive
+npx -y @roadraven/mcp@0.9.5 init
+npx -y @roadraven/mcp@0.9.5 init --level project --yes   # non-interactive
 ```
 
 ## Full tool catalog

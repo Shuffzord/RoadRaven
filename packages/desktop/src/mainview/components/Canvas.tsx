@@ -13,6 +13,7 @@ import { useKeyboardRouter } from "../hooks/useKeyboardRouter";
 import { useLogoFx } from "../hooks/useLogoFx";
 import { useNodeDrag } from "../hooks/useNodeDrag";
 import { useRecentFiles } from "../hooks/useRecentFiles";
+import { selectTallestCardHeight } from "../lib/cardHeight";
 import { pruneCollapsed, shownChildCount } from "../lib/collapseTree";
 import {
 	linkClassFor,
@@ -163,9 +164,15 @@ export function Canvas() {
 		() => (treeData ? pruneCollapsed(treeData, collapsedIds) : null),
 		[treeData, collapsedIds],
 	);
+	const cardHeight = useRoadmapStore(selectTallestCardHeight);
 	const { separation, nodeSize } = useMemo(
-		() => treeLayoutFor({ siblingGap, depthGap, density }, layoutOrientation),
-		[siblingGap, depthGap, density, layoutOrientation],
+		() =>
+			treeLayoutFor(
+				{ siblingGap, depthGap, density },
+				layoutOrientation,
+				cardHeight,
+			),
+		[siblingGap, depthGap, density, layoutOrientation, cardHeight],
 	);
 
 	// The canvas container: every pan/fit measurement is taken against its rect.

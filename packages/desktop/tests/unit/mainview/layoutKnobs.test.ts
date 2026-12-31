@@ -86,6 +86,23 @@ describe("treeLayoutFor", () => {
 		expect(b).toBe(a);
 	});
 
+	it("a card taller than the base slot grows the slot: sibling axis in LR, depth axis in TB", () => {
+		expect(treeLayoutFor(KNOB_DEFAULTS, "LR", 160).nodeSize).toEqual({
+			x: 384,
+			y: 160,
+		});
+		expect(treeLayoutFor(KNOB_DEFAULTS, "TB", 160).nodeSize).toEqual({
+			x: 240,
+			y: 256,
+		});
+	});
+
+	it("a card shorter than the base slot leaves the layout as it was", () => {
+		expect(treeLayoutFor(KNOB_DEFAULTS, "LR", 66)).toEqual(
+			treeLayoutFor(KNOB_DEFAULTS, "LR"),
+		);
+	});
+
 	it("returns a new object once an input actually changes", () => {
 		const a = treeLayoutFor(KNOB_DEFAULTS, "TB");
 		const b = treeLayoutFor({ ...KNOB_DEFAULTS, siblingGap: 1.5 }, "TB");

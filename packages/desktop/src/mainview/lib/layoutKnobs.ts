@@ -84,17 +84,23 @@ let lastResult: TreeLayoutConfig | null = null;
  * react-d3-tree swaps the depth/sibling axes for horizontal orientation
  * (Tree/index.js:388): TB scales nodeSize.y (100px), LR scales nodeSize.x
  * (240px) — both by `depthGap`.
+ *
+ * `cardHeight` is the tallest card of the tree (lib/cardHeight.ts): the
+ * slot's height grows with it, so tall cards keep clear of their siblings
+ * (LR) and of the next level (TB).
  */
 export function treeLayoutFor(
 	knobs: LayoutKnobs,
 	orientation: "TB" | "LR",
+	cardHeight: number = BASE_NODE_SIZE.y,
 ): TreeLayoutConfig {
-	const key = `${knobs.siblingGap}|${knobs.depthGap}|${orientation}`;
+	const key = `${knobs.siblingGap}|${knobs.depthGap}|${orientation}|${cardHeight}`;
 	if (key === lastKey && lastResult) return lastResult;
+	const height = Math.max(BASE_NODE_SIZE.y, cardHeight);
 	const nodeSize =
 		orientation === "LR"
-			? { x: BASE_NODE_SIZE.x * knobs.depthGap, y: BASE_NODE_SIZE.y }
-			: { x: BASE_NODE_SIZE.x, y: BASE_NODE_SIZE.y * knobs.depthGap };
+			? { x: BASE_NODE_SIZE.x * knobs.depthGap, y: height }
+			: { x: BASE_NODE_SIZE.x, y: height * knobs.depthGap };
 	const result: TreeLayoutConfig = {
 		separation: {
 			siblings: knobs.siblingGap,

@@ -83,6 +83,20 @@ describe("useAutosave — debounce timers", () => {
 		);
 	});
 
+	it("1b. a reload writes nothing back", async () => {
+		renderHook(() => useAutosave());
+		loadSchema();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(saveFileMock).not.toHaveBeenCalled();
+	});
+
+	it("1c. the periodic sweep leaves an unedited plan view alone", async () => {
+		useRoadmapStore.setState({ filePath: "/r/.roadraven/plans.roadmap.json" });
+		renderHook(() => useAutosave());
+		await vi.advanceTimersByTimeAsync(31_000);
+		expect(saveFileMock).not.toHaveBeenCalled();
+	});
+
 	it("2. two rapid dataKey bumps within 2s → ONE saveFile call at 2000ms after the LAST mutation", async () => {
 		renderHook(() => useAutosave());
 		useRoadmapStore.getState().addChild(NODE_ID);

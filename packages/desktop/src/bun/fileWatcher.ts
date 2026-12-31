@@ -1,6 +1,7 @@
 import type { FSWatcher } from "node:fs";
-import { watch } from "node:fs";
-import { resolve as pathResolve } from "node:path";
+import { statSync, watch } from "node:fs";
+import { basename, dirname, resolve as pathResolve } from "node:path";
+import { isPlanView } from "../planView";
 
 const activeWatchers = new Map<string, FSWatcher>();
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -12,20 +13,34 @@ const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 // event 500ms later and — if the user has started a new edit in that window —
 // the dirty/active branch in handleExternalFileChange shows the
 // ExternalEditToast as if a third party edited the file.
-const selfWriteTimestamps = new Map<string, number>();
+const selfWrites = new Map<string, { at: number; stamp: string | null }>();
 const SELF_WRITE_WINDOW_MS = 2000;
+
+/** Tells one version of the file from the next; null when it cannot be read. */
+function stampOf(path: string): string | null {
+	try {
+		const { mtimeMs, size } = statSync(path);
+		return `${mtimeMs}:${size}`;
+	} catch {
+		return null;
+	}
+}
 
 /** Record that we just wrote to `filePath` so the next watcher fire is suppressed. */
 export function markSelfWrite(filePath: string): void {
-	selfWriteTimestamps.set(pathResolve(filePath), Date.now());
+	const path = pathResolve(filePath);
+	selfWrites.set(path, { at: Date.now(), stamp: stampOf(path) });
 }
 
+/** Still the file as we left it: another program's write right after ours is news. */
 function isRecentSelfWrite(filePath: string): boolean {
-	const ts = selfWriteTimestamps.get(pathResolve(filePath));
-	if (ts === undefined) return false;
-	if (Date.now() - ts < SELF_WRITE_WINDOW_MS) return true;
+	const path = pathResolve(filePath);
+	const own = selfWrites.get(path);
+	if (own === undefined) return false;
+	if (Date.now() - own.at < SELF_WRITE_WINDOW_MS)
+		return stampOf(path) === own.stamp;
 	// Window elapsed — clean up the stale entry so the map doesn't grow unbounded.
-	selfWriteTimestamps.delete(pathResolve(filePath));
+	selfWrites.delete(path);
 	return false;
 }
 
@@ -36,12 +51,16 @@ function isRecentSelfWrite(filePath: string): boolean {
 export function watchFile(
 	filePath: string,
 	onChanged: (path: string) => void,
-	debounceMs = 500,
+	debounceMs = isPlanView(filePath) ? 100 : 500,
 ): void {
 	// Close existing watcher for this path if any
 	stopWatching(filePath);
 
-	const watcher = watch(filePath, (eventType) => {
+	// The folder, not the file: a save by rename (ours and most editors') puts a
+	// new file at the path, and a watcher on the old one would hear nothing more.
+	const name = basename(filePath);
+	const watcher = watch(dirname(filePath), (eventType, changed) => {
+		if (changed && changed.toString() !== name) return;
 		if (eventType !== "change" && eventType !== "rename") return;
 
 		// Debounce: cancel pending timer, set new one
