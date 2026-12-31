@@ -6,6 +6,7 @@ name: macOS
 on:
   push:
     branches: [feat/macos-and-release]
+    paths-ignore: [.github/workflows/breakit.yml, 'docs/**']
 
 permissions:
   contents: read
