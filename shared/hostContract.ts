@@ -38,6 +38,14 @@ export interface HostOptions {
 	 */
 	openBrowser?: boolean;
 	/**
+	 * True: the host opens the default browser on the first tool call an
+	 * agent makes, from whichever MCP server process, when no tab is connected
+	 * by then (a tab left open earlier gets a few seconds to reconnect first).
+	 * Once per host. The embedder passes false where no browser may be opened
+	 * (ROADRAVEN_NO_OPEN, CI, no display).
+	 */
+	openBrowserOnFirstTool?: boolean;
+	/**
 	 * Port to listen on. Omitted: ROADRAVEN_EVENT_PORT, then settings.json's
 	 * eventApi.port, then 47921 — the desktop app's precedence.
 	 */

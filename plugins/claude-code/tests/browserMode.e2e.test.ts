@@ -9,6 +9,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
@@ -308,6 +309,73 @@ describe("browser mode (no desktop app running)", () => {
 				"Error (app_not_running): RoadRaven is not running. Start the app and retry.",
 			);
 			expect(existsSync(join(getUserDataDir(), "host.lock"))).toBe(false);
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"keeps an unsaved roadmap when SIGTERM and the client closing arrive together",
+		async () => {
+			const server = await start();
+			const created = await server.call<{
+				schema: { nodes: Array<{ id: string }> };
+			}>("createRoadmap", { title: "Two goodbyes" });
+			await server.call("createNode", {
+				parentId: created.schema.nodes[0].id,
+				title: "Do not lose me",
+			});
+
+			// The agent host stops its MCP servers like this: a signal, and the
+			// pipe closed straight after.
+			process.kill(server.pid, "SIGTERM");
+			await stop(server);
+			await vi.waitFor(
+				() => {
+					expect(() => process.kill(server.pid, 0)).toThrow();
+				},
+				{ timeout: 10_000, interval: 50 },
+			);
+
+			const recovered = readdirSync(workspace).filter((name) =>
+				name.startsWith("roadmap-recovered-"),
+			);
+			expect(recovered).toHaveLength(1);
+			expect(readFileSync(join(workspace, recovered[0]), "utf8")).toContain(
+				"Do not lose me",
+			);
+			expect(existsSync(getSentinelPath())).toBe(false);
+			expect(existsSync(join(getUserDataDir(), "host.lock"))).toBe(false);
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"writes an edit that was waiting for autosave when both goodbyes arrive together",
+		async () => {
+			const server = await start();
+			const created = await server.call<{
+				schema: { nodes: Array<{ id: string }> };
+			}>("createRoadmap", { title: "Two goodbyes" });
+			const { nodeId } = await server.call<{ nodeId: string }>("createNode", {
+				parentId: created.schema.nodes[0].id,
+				title: "First",
+			});
+			const target = join(workspace, "plan.json");
+			await server.call("saveFileAs", { path: target });
+			await server.call("updateNodeStatus", { nodeId, status: "building" });
+
+			process.kill(server.pid, "SIGTERM");
+			await stop(server);
+			await vi.waitFor(
+				() => {
+					expect(() => process.kill(server.pid, 0)).toThrow();
+				},
+				{ timeout: 10_000, interval: 50 },
+			);
+
+			const saved = JSON.parse(readFileSync(target, "utf8"));
+			expect(saved.nodes[0].children[0].status).toBe("building");
+			expect(existsSync(getSentinelPath())).toBe(false);
 		},
 		TEST_TIMEOUT_MS,
 	);

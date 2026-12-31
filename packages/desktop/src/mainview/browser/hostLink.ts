@@ -70,6 +70,10 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** The host answered a request with an error. Unlike a lost connection or
+ *  an answer that never came, asking again the same way gets the same error. */
+export class HostError extends Error {}
+
 export class HostLink {
 	private readonly createSocket: (url: string) => SocketLike;
 	private readonly probe: (() => Promise<boolean>) | undefined;
@@ -303,7 +307,7 @@ export class HostLink {
 		}
 		if (frame.type === "response") {
 			const entry = this.settle(frame.id);
-			if (frame.error) entry?.reject(new Error(frame.error.message));
+			if (frame.error) entry?.reject(new HostError(frame.error.message));
 			else entry?.resolve(frame.result);
 		} else if (frame.type === "request") {
 			void this.answer(frame.id, frame.method, frame.params);

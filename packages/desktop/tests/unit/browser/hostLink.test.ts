@@ -1,6 +1,7 @@
 // Browser mode: the tab's WebSocket link to the host, against a fake socket.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	HostError,
 	HostLink,
 	type LinkState,
 } from "../../../src/mainview/browser/hostLink";
@@ -61,6 +62,8 @@ describe("HostLink: requests to the host", () => {
 			error: { message: "denied" },
 		});
 		await expect(call).rejects.toThrow("denied");
+		// The host's own answer, as opposed to a connection that went.
+		await expect(call).rejects.toBeInstanceOf(HostError);
 	});
 
 	it("gives up after the time limit, and not at all with a null limit", async () => {
@@ -278,8 +281,10 @@ describe("HostLink: connecting and reconnecting", () => {
 
 		const onWire = setup.link.request("saveFile", {});
 		const lost = expect(onWire).rejects.toThrow("Connection to RoadRaven lost");
+		const notAnAnswer = expect(onWire).rejects.not.toBeInstanceOf(HostError);
 		first.close();
 		await lost;
+		await notAnAnswer;
 		const queued = setup.link.request("loadSettings", {});
 		expect(setup.factory.sockets.length).toBe(1);
 		await vi.advanceTimersByTimeAsync(100);

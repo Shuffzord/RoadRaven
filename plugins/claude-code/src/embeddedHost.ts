@@ -79,11 +79,6 @@ const LOCK_STALE_MS = 15_000;
 // How long a process that lost the election waits for the winner's sentinel.
 const ELECTION_WAIT_MS = 10_000;
 const ELECTION_POLL_MS = 100;
-// A browser tab left open by an earlier host retries every 5 s at most
-// (hostLink.ts in the desktop package). A new host waits this long for it
-// before opening another tab.
-const TAB_RECONNECT_MS = 6_000;
-
 interface LockData {
 	pid: number;
 	startedAt: string;
@@ -275,9 +270,6 @@ export function createHostElection(
 	let heldLock: string | null = null;
 	let heartbeat: ReturnType<typeof setInterval> | null = null;
 	let inFlight: Promise<HostOutcome> | null = null;
-	// The browser is opened by this process at most once per host it runs.
-	let browserOffered = false;
-	let hostStartedAt = 0;
 
 	function release(): void {
 		process.off("exit", release);
@@ -306,15 +298,26 @@ export function createHostElection(
 		return true;
 	}
 
-	async function stopHost(): Promise<void> {
-		await inFlight;
-		const running = handle;
-		handle = null;
-		try {
-			await running?.stop();
-		} finally {
-			release();
-		}
+	// One stop at a time, shared by every caller: SIGTERM and the MCP client
+	// closing stdin often arrive together, and a second caller that found the
+	// handle already cleared would give up the lock and let the process exit
+	// while the first was still writing the last edits.
+	let stopping: Promise<void> | null = null;
+
+	function stopHost(): Promise<void> {
+		stopping ??= (async () => {
+			await inFlight;
+			const running = handle;
+			handle = null;
+			try {
+				await running?.stop();
+			} finally {
+				release();
+			}
+		})().finally(() => {
+			stopping = null;
+		});
+		return stopping;
 	}
 
 	// The sentinel says who answers the Event API. When it names another live
@@ -342,6 +345,12 @@ export function createHostElection(
 				),
 				version: PACKAGE_VERSION,
 				openBrowser: opts.openBrowser === true,
+				// MCP mode (the caller did not say): the host opens the browser on
+				// the first tool call of any agent, where one can be shown. `serve`
+				// opened it at start, or was told not to.
+				openBrowserOnFirstTool:
+					opts.openBrowser === undefined &&
+					canOpenBrowser(process.env, process.platform),
 				port: opts.port,
 				bootFile: opts.bootFile,
 				userSpecifiedPort: opts.port === undefined ? undefined : true,
@@ -353,8 +362,6 @@ export function createHostElection(
 			log(`RoadRaven: could not start in the browser: ${reason}`);
 			return "unavailable";
 		}
-		browserOffered = opts.openBrowser === true;
-		hostStartedAt = Date.now();
 		if (opts.openBrowser === undefined) {
 			log(`RoadRaven: no desktop app running, serving ${handle.browserUrl}`);
 		}
@@ -397,26 +404,6 @@ export function createHostElection(
 
 		/** Stop the host if this process runs it, and give up the lock. */
 		stopHost,
-
-		/**
-		 * Called for every tool call that reaches the roadmap. The first one
-		 * opens the browser when this process runs the host, no tab is
-		 * connected and a browser can be shown (canOpenBrowser). On a host
-		 * that has only just started, it first gives an open tab time to
-		 * reconnect.
-		 */
-		offerBrowser(): void {
-			if (!handle || browserOffered) return;
-			browserOffered = true;
-			const host = handle;
-			const open = () => {
-				if (host !== handle || host.tabCount() > 0) return;
-				if (canOpenBrowser(process.env, process.platform)) host.openBrowser();
-			};
-			const wait = hostStartedAt + TAB_RECONNECT_MS - Date.now();
-			if (wait <= 0) open();
-			else setTimeout(open, wait).unref();
-		},
 	};
 }
 
@@ -424,6 +411,5 @@ const election = createHostElection();
 
 export const ensureHost = election.ensureHost;
 export const stopHost = election.stopHost;
-export const offerBrowser = election.offerBrowser;
 /** False in the single-file copy the desktop app installs. */
 export const hostShipped = () => shippedHost.exists();

@@ -9,16 +9,13 @@ import {
 	cpSync,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,6 +43,7 @@ import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { resetStore } from "../../helpers/resetStore";
 import {
+	canSymlink,
 	connect,
 	handshakeStatus,
 	makeSandbox,
@@ -285,21 +283,6 @@ describe("startHost", () => {
 	});
 });
 
-/** Windows refuses links without Developer Mode or admin rights. */
-function canSymlink(): boolean {
-	const dir = mkdtempSync(join(tmpdir(), "can-link-"));
-	try {
-		symlinkSync(dir, join(dir, "link"), "dir");
-		return true;
-	} catch {
-		return false;
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-}
-const linksWork = canSymlink();
-const NEEDS_LINKS = linksWork ? "" : " [skipped: cannot create symlinks here]";
-
 describe("status events and a view of plan files", () => {
 	const view = JSON.stringify({
 		version: "1.0",
@@ -349,8 +332,8 @@ describe("status events and a view of plan files", () => {
 		expect(status()).toBe("not-started");
 	});
 
-	it.skipIf(!linksWork)(
-		`appends nothing through an events file that is a link${NEEDS_LINKS}`,
+	it.skipIf(!canSymlink)(
+		"appends nothing through an events file that is a link",
 		async () => {
 			const outside = join(sandbox.base, "outside.txt");
 			writeFileSync(outside, "mine\n");
@@ -557,7 +540,48 @@ describe("agent tools", () => {
 		expect(recovered).toHaveLength(1);
 		const path = join(sandbox.workspace, recovered[0]);
 		expect(onDisk(path).nodes[0].children[0].title).toBe("Do not lose me");
-		expect(hostLog.join("\n")).toContain(path);
+		// The file's name, not its path: the log quotes the path, which
+		// doubles every backslash of a Windows one.
+		expect(hostLog.join("\n")).toContain(recovered[0]);
+	});
+
+	it("stops without rewriting a file it has nothing to save to: an edit made on disk a moment before survives", async () => {
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		// Another program saves the file, and the host stops inside the
+		// watcher's 500 ms debounce, before it has seen the change.
+		writeFileSync(
+			path,
+			JSON.stringify({ ...onDisk(path), title: "External edit" }, null, 2),
+		);
+
+		await host.stop();
+
+		expect(onDisk(path).title).toBe("External edit");
+	});
+
+	it("stops with an agent's edit still waiting for autosave: the edit is on disk", async () => {
+		const agent = await producer();
+		const { path, nodeId } = await savedRoadmap(agent);
+		await agent.call("updateNodeStatus", { nodeId, status: "building" });
+
+		await host.stop();
+
+		expect(onDisk(path).nodes[0].children[0].status).toBe("building");
+	});
+
+	it("stops while a save it was asked for is still being written: the file is whole and current", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+		// saveFile answers at once and writes in the background.
+		await agent.call("saveFile");
+
+		await host.stop();
+
+		expect(
+			onDisk(path).nodes[0].children.map((n: { title: string }) => n.title),
+		).toEqual(["First", "Second"]);
 	});
 
 	it("leaves no recovery file for a saved roadmap or an untouched new one", async () => {
@@ -607,40 +631,43 @@ describe("agent tools", () => {
 		expect(readFileSync(outside, "utf-8")).toBe("{}");
 	});
 
-	it("does not follow a link out of the workspace", async () => {
-		const agent = await producer();
-		const { path } = await savedRoadmap(agent);
-		const elsewhere = join(sandbox.base, "elsewhere");
-		mkdirSync(elsewhere);
-		cpSync(path, join(elsewhere, "theirs.json"));
-		symlinkSync(elsewhere, join(sandbox.workspace, "linkdir"), "dir");
-		symlinkSync(
-			join(elsewhere, "theirs.json"),
-			join(sandbox.workspace, "link.json"),
-		);
-		// A dangling link: a write would create its target.
-		symlinkSync(
-			join(elsewhere, "new.json"),
-			join(sandbox.workspace, "dangling.json"),
-		);
-
-		for (const [method, name] of [
-			["saveFileAs", "linkdir/x.json"],
-			["saveFileAs", "dangling.json"],
-			["openFile", "linkdir/theirs.json"],
-			["openFile", "link.json"],
-		]) {
-			const refused = await agent.request(method, {
-				path: join(sandbox.workspace, name),
-			});
-			expect(refused.error?.code, `${method} ${name}`).toBe(
-				"path_not_permitted",
+	it.skipIf(!canSymlink)(
+		"does not follow a link out of the workspace",
+		async () => {
+			const agent = await producer();
+			const { path } = await savedRoadmap(agent);
+			const elsewhere = join(sandbox.base, "elsewhere");
+			mkdirSync(elsewhere);
+			cpSync(path, join(elsewhere, "theirs.json"));
+			symlinkSync(elsewhere, join(sandbox.workspace, "linkdir"), "dir");
+			symlinkSync(
+				join(elsewhere, "theirs.json"),
+				join(sandbox.workspace, "link.json"),
 			);
-		}
-		expect(existsSync(join(elsewhere, "x.json"))).toBe(false);
-		expect(existsSync(join(elsewhere, "new.json"))).toBe(false);
-		expect((await agent.call("getOpenFile")).filePath).toBe(path);
-	});
+			// A dangling link: a write would create its target.
+			symlinkSync(
+				join(elsewhere, "new.json"),
+				join(sandbox.workspace, "dangling.json"),
+			);
+
+			for (const [method, name] of [
+				["saveFileAs", "linkdir/x.json"],
+				["saveFileAs", "dangling.json"],
+				["openFile", "linkdir/theirs.json"],
+				["openFile", "link.json"],
+			]) {
+				const refused = await agent.request(method, {
+					path: join(sandbox.workspace, name),
+				});
+				expect(refused.error?.code, `${method} ${name}`).toBe(
+					"path_not_permitted",
+				);
+			}
+			expect(existsSync(join(elsewhere, "x.json"))).toBe(false);
+			expect(existsSync(join(elsewhere, "new.json"))).toBe(false);
+			expect((await agent.call("getOpenFile")).filePath).toBe(path);
+		},
+	);
 
 	it("opens a relative path from the workspace, $ref parts included", async () => {
 		const samples = join(__dirname, "..", "..", "..", "..", "..", "samples");

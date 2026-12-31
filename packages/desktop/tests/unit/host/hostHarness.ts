@@ -6,12 +6,30 @@ import {
 	mkdtempSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
 import WebSocket, { type ClientOptions } from "ws";
+
+/**
+ * Whether this machine lets the test create a symlink. Windows refuses
+ * (EPERM) without Developer Mode or elevation; the tests about links say
+ * "skipped" there instead of failing on the set-up.
+ */
+export const canSymlink: boolean = (() => {
+	const dir = mkdtempSync(join(tmpdir(), "rr-link-probe-"));
+	try {
+		symlinkSync(dir, join(dir, "probe"), "dir");
+		return true;
+	} catch {
+		return false;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+})();
 
 export interface Sandbox {
 	base: string;
