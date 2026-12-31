@@ -3,6 +3,7 @@
  * milestone, with YAML front matter, under `backlog/` (or `.backlog/`, or a
  * configured folder). Statuses are the ones the files and config name.
  */
+import { inner, stripSpans } from "../text";
 import type {
 	Category,
 	PlanFile,
@@ -30,6 +31,7 @@ interface Item {
 	title: string;
 	meta: Yaml;
 	body: string;
+	path: string;
 }
 
 const SKIPPED =
@@ -154,6 +156,7 @@ function item(file: PlanFile, problems: PlanProblem[]): Item | null {
 		title: str(meta.title).replace(/\s+/g, " ") || heading || name.title,
 		meta,
 		body,
+		path: file.path,
 	};
 }
 
@@ -240,13 +243,11 @@ function section(body: string, heading: string): string {
 	if (!start) return "";
 	const rest = body.slice(start.index + start[0].length);
 	const end = rest.search(/^## /m);
-	return (end < 0 ? rest : rest.slice(0, end))
-		.replace(/<!--[\s\S]*?-->/g, "")
-		.trim();
+	return stripSpans(end < 0 ? rest : rest.slice(0, end), "<!--", "-->").trim();
 }
 
 function criteria(body: string, statuses: Statuses): PlanNode[] {
-	const marked = /<!-- AC:BEGIN -->([\s\S]*?)<!-- AC:END -->/.exec(body)?.[1];
+	const marked = inner(body, "<!-- AC:BEGIN -->", "<!-- AC:END -->");
 	const found: { done: boolean; key?: string; text: string }[] = [];
 	let open = false;
 	for (const line of (marked ?? section(body, "Acceptance Criteria")).split(
@@ -296,6 +297,7 @@ function taskNode(it: Item, statuses: Statuses): PlanNode {
 		notes: notes(it),
 		key: it.id || undefined,
 		stableKey: stableKey(it),
+		source: it.path,
 		children: criteria(it.body, statuses),
 	};
 }

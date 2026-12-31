@@ -76,7 +76,7 @@ Write \`<!--\` to hide things.
 		expect(nodes[0].children?.map((n) => n.title)).toEqual(["yes", "also"]);
 	});
 
-	it("keeps status, number, progress and issue noise out of titles", () => {
+	it("keeps status, progress and issue noise out of titles, not numbers", () => {
 		const nodes = read(`## ✅ Phase 1: Setup (Completed)
 - [ ] T001 **Create** [the repo](http://x) (#12)
 - [ ] 1.2 Add CI - done 2025-01-01
@@ -85,8 +85,8 @@ Write \`<!--\` to hide things.
 		const [done, started] = nodes[0].children ?? [];
 		expect(done.title).toBe("Phase 1: Setup");
 		expect(done.children?.map((n) => [n.key, n.title])).toEqual([
-			["T001", "Create the repo"],
-			["1.2", "Add CI"],
+			["T001", "T001 Create the repo"],
+			["1.2", "1.2 Add CI"],
 		]);
 		expect([started.title, started.status]).toEqual(["Phase 2", "in-progress"]);
 	});
@@ -103,16 +103,53 @@ Write \`<!--\` to hide things.
 		]);
 	});
 
-	it("shows headings of a file without checkboxes", () => {
-		expect(lines(read("# Roadmap\n## Q1\n## Q2\n", "ROADMAP.md"))).toEqual([
-			"not-started ROADMAP.md",
-			"  not-started Q1",
-			"  not-started Q2",
-		]);
+	it("shows nothing for a file with no task, whatever its name", () => {
+		expect(read("# Roadmap\n## Q1\n## Q2\n", "ROADMAP.md")).toEqual([]);
+		expect(read("", "TODO.md")).toEqual([]);
 	});
 
 	it("drops a loosely named file that tracks nothing", () => {
 		expect(read("# How query plans work\n", "docs/query-plan.md")).toEqual([]);
-		expect(read("", "TODO.md")).toHaveLength(1);
+	});
+});
+
+describe("checklist titles", () => {
+	it("keep the user's words, whatever looks like a number", () => {
+		const titles = [
+			"S3 bucket setup",
+			"HTTP2 support",
+			"2.0 migration guide",
+			"Q3 planning",
+			"ISO8601 dates",
+			"Release (blocked by legal)",
+		];
+		const text = titles.map((t) => `- [ ] ${t}`).join("\n");
+		const { nodes } = checklistReader.read([{ path: "TODO.md", text }]);
+		expect(nodes[0].children?.map((n) => n.title)).toEqual(titles);
+	});
+});
+
+describe("checklist blocks", () => {
+	const tree = (text: string) =>
+		lines(checklistReader.read([{ path: "TODO.md", text }]).nodes);
+
+	it("does not nest a quoted item under the one before", () => {
+		expect(tree("- [ ] one\n> - [ ] quoted\n").slice(1)).toEqual([
+			"  not-started one",
+			"  not-started quoted",
+		]);
+	});
+
+	it("reads underlined headings", () => {
+		const all = tree(
+			"Release\n=======\n\nDocs\n----\n- [ ] one\n\nTests\n-----\n- [ ] two\n\n---\n",
+		);
+		expect(all.map((l) => l.trim().replace(/^\S+ /, ""))).toEqual([
+			"TODO.md",
+			"Docs",
+			"one",
+			"Tests",
+			"two",
+		]);
 	});
 });

@@ -2,6 +2,7 @@
  * GitHub Spec Kit: one `specs/<feature>/tasks.md` per feature, `## Phase`
  * headings and checkbox tasks. `.specify/feature.json` names the current one.
  */
+import { stripSpans } from "../text";
 import type { PlanFile, PlanNode, PlanReader, PlanStatus } from "../types";
 
 const PENDING = "pending";
@@ -27,6 +28,8 @@ const CHECKBOX = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~/-])\]\*?(?!\()\s*(.*)$/;
 const BARE_ITEM = /^(\s*)[-*+]\s+((?:\*\*)?T\d{2,}[a-z]?\b.*)$/;
 const ITEM_ID =
 	/^(?:\*\*|~~)?\[?([A-Z]{1,3}-?\d{1,4}[a-z]?|\d+(?:\.\d+)+)\]?(?![\w.])(?:\*\*|~~)?\s*[:.)\-—–]?(?:\*\*)?\s*/;
+/** spec-kit's own task numbers, the only ids taken out of a title. */
+const OWN_ID = /^T\d{2,}[a-z]?$/;
 const HEADING_ID =
 	/^(?:Task\s+(\d+(?:\.\d+)*)|(T\d{2,}[a-z]?))(?![\w.])\s*[:.\-—–]?\s*/i;
 const PHASE_ID =
@@ -64,7 +67,7 @@ function shorten(text: string): { title: string; notes?: string } {
 
 function taskNode(body: string, status: string): PlanNode {
 	const id = ITEM_ID.exec(body);
-	const rest = id ? body.slice(id[0].length) : body;
+	const rest = id && OWN_ID.test(id[1]) ? body.slice(id[0].length) : body;
 	const text = plain(rest)
 		.replace(TAGS, "")
 		.replace(/\s*\[P\]$/, "");
@@ -122,9 +125,11 @@ function section(level: number, text: string): Section {
 function prose(text: string): string[] {
 	const out: string[] = [];
 	let fence = "";
-	for (const line of text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
-		const mark = /^\s*(```|~~~)/.exec(line)?.[1];
-		if (mark && (!fence || fence === mark)) fence = fence ? "" : mark;
+	for (const line of stripSpans(text, "<!--", "-->").split(/\r?\n/)) {
+		// A fence closes on its own character, at least as many of them.
+		const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (mark && !fence) fence = mark;
+		else if (mark?.startsWith(fence)) fence = "";
 		else if (!fence) out.push(line);
 	}
 	return out;
@@ -302,6 +307,7 @@ function feature(file: PlanFile): Feature {
 			? rollUp(parsed.nodes)
 			: (parsed.said ?? PENDING),
 		type: "milestone",
+		source: file.path,
 		stableKey: `feature:${dir}`,
 		key: /(?:^|\/)(\d+)[-_][^/]*$/.exec(folder)?.[1],
 		children: parsed.nodes,

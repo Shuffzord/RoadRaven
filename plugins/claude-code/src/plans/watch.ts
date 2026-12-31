@@ -12,17 +12,20 @@ import {
 import { basename, dirname, join } from "node:path";
 import { buildKeepingLastGood, type PlanRoadmap } from "./build";
 import { findPlanFiles, readPlanFiles } from "./files";
+import { assertSafeOutput, writeInPlace } from "./output";
 import type { PlanProblem, PlanReader } from "./types";
 
 const POLL_MS = 100;
+/** Thousands of files are looked at less often, to stay cheap while idle. */
+const SLOWEST_POLL_MS = 500;
+/** After a write that failed: a locked file or a full disk does not clear at once. */
+const RETRY_MS = 5000;
 const RESCAN_MS = 5000;
 /** Longer than the app ignores changes after its own save. */
 const HEAL_AFTER_MS = 1700;
 
 export interface PlanSync {
 	out: string;
-	/** Is there a plan file to follow? Writes nothing. */
-	found(): boolean;
 	/** Read the plan files and rewrite the roadmap if it changed. */
 	sync(): { written: boolean; files: number; problems: PlanProblem[] };
 	/** Look for changes until stop() is called. */
@@ -50,8 +53,15 @@ function fingerprint(roadmap: PlanRoadmap | null): string {
 export function createPlanSync(
 	root: string,
 	readers: readonly PlanReader[],
-	out = join(root, ".roadraven", "plans.roadmap.json"),
+	chosen?: string,
 ): PlanSync {
+	const out = chosen ?? join(root, ".roadraven", "plans.roadmap.json");
+	// A path the user named may be anywhere; the default one stays in the folder.
+	const within = chosen ? null : root;
+	assertSafeOutput(out, within);
+	// --out could name anything, a plan file included.
+	if (chosen && existsSync(out) && !previousRoadmap(out)?.statusConfig)
+		throw new Error(`${out} is not a roadmap: not replacing it.`);
 	let paths = findPlanFiles(root, readers);
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
@@ -59,7 +69,8 @@ export function createPlanSync(
 	const lastGood = new Map<string, string>();
 
 	const sync: PlanSync["sync"] = () => {
-		const files = readPlanFiles(root, paths);
+		const tooLarge: PlanProblem[] = [];
+		const files = readPlanFiles(root, paths, tooLarge);
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
@@ -67,17 +78,21 @@ export function createPlanSync(
 			previous,
 			lastGood,
 		);
+		problems.push(...tooLarge);
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
+		// Nothing to show and nothing shown yet: leave the folder as it is.
+		if (written === "" && !roadmap.nodes[0].children?.length)
+			return { written: false, files: 0, problems };
 		if (json === written)
 			return { written: false, files: paths.length, problems };
+		assertSafeOutput(out, within);
 		if (!existsSync(dirname(out))) {
 			mkdirSync(dirname(out), { recursive: true });
 			// The folder ignores itself, so the repo's git status stays clean.
 			if (basename(dirname(out)) === ".roadraven")
 				writeFileSync(join(dirname(out), ".gitignore"), "*\n");
 		}
-		// In place, not by rename: the app watches this very file.
-		writeFileSync(out, json);
+		writeInPlace(out, json);
 		written = json;
 		previous = roadmap;
 		return { written: true, files: paths.length, problems };
@@ -125,25 +140,42 @@ export function createPlanSync(
 	const watch: PlanSync["watch"] = (onWrite) => {
 		let last = stamp();
 		let scanned = Date.now();
-		const timer = setInterval(() => {
-			const due = Date.now() - scanned >= RESCAN_MS;
-			const now = stamp();
-			if (overwritten()) written = "";
-			else if (now === last && !due) return;
-			paths = findPlanFiles(root, readers);
-			scanned = Date.now();
-			last = stamp();
-			try {
-				const result = sync();
-				if (result.written) onWrite(result.problems);
-			} catch (err) {
-				// The output is locked or the disk is full: try at the next change.
-				console.error(`could not update ${out}: ${String(err)}`);
-				last = "";
+		let retryAt = 0;
+		let timer: ReturnType<typeof setTimeout>;
+
+		/** True when a plan file, a folder or the view itself changed. */
+		const changed = (): boolean => {
+			if (overwritten()) {
+				written = "";
+				return true;
 			}
-		}, POLL_MS);
-		return { stop: () => clearInterval(timer) };
+			// Now and then, look for files in folders not watched yet.
+			if (Date.now() - scanned >= RESCAN_MS) {
+				paths = findPlanFiles(root, readers);
+				scanned = Date.now();
+			} else if (stamp() === last) return false;
+			else paths = findPlanFiles(root, readers);
+			return stamp() !== last;
+		};
+
+		const tick = () => {
+			if (Date.now() >= retryAt && changed()) {
+				last = stamp();
+				try {
+					const result = sync();
+					if (result.written) onWrite(result.problems);
+				} catch (err) {
+					console.error(`could not update ${out}: ${String(err)}`);
+					retryAt = Date.now() + RETRY_MS;
+					last = "";
+				}
+			}
+			const wait = Math.max(POLL_MS, paths.length / 10);
+			timer = setTimeout(tick, Math.min(wait, SLOWEST_POLL_MS));
+		};
+		timer = setTimeout(tick, POLL_MS);
+		return { stop: () => clearTimeout(timer) };
 	};
 
-	return { out, found: () => paths.length > 0, sync, watch };
+	return { out, sync, watch };
 }

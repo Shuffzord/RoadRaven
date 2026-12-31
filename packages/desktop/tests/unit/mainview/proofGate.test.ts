@@ -35,6 +35,7 @@ vi.mock("../../../src/mainview/rpc", () => ({
 	},
 }));
 
+import { refreshProof } from "../../../src/mainview/lib/checks";
 import {
 	applyStatusEvents,
 	changeStatus,
@@ -485,6 +486,22 @@ describe("the event path", () => {
 		await applyStatusEvents([event("phase")], true);
 		expect(statusOf("phase")).toBe("in-progress");
 		expect(useToastStore.getState().toasts).toEqual([]);
+	});
+});
+
+describe("a view of another tool's plan files", () => {
+	it("takes no write and no done event, whatever it holds", async () => {
+		store().loadSchema(makeSchema(), "/p/.roadraven/plans.roadmap.json");
+		main.states.phase = "passed";
+		for (const nodeId of ["phase", "free"])
+			expect(await setDone(nodeId)).toMatchObject({
+				code: "plan_view_read_only",
+			});
+		await applyStatusEvents([
+			{ nodeId: "free", status: "completed", lastEventAt: 1 },
+		]);
+		expect(statusOf("free")).toBe("in-progress");
+		expect(await refreshProof()).toEqual([]);
 	});
 });
 

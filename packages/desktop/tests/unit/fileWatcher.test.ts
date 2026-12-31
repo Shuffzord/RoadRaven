@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	getActiveWatcherCount,
 	markSelfWrite,
+	sameName,
 	stopAllWatchers,
 	stopWatching,
 	watchFile,
@@ -49,6 +50,12 @@ describe("fileWatcher", () => {
 		await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
 			timeout: 2000,
 		});
+	});
+
+	it("matches names in any letter case where the file system does", () => {
+		expect(sameName("Plan.json", "plan.json", "win32")).toBe(true);
+		expect(sameName("Plan.json", "plan.json", "darwin")).toBe(true);
+		expect(sameName("Plan.json", "plan.json", "linux")).toBe(false);
 	});
 
 	it("keeps hearing changes after the file is replaced by rename", async () => {

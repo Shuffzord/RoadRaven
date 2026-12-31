@@ -58,11 +58,14 @@ let host: HostHandle;
 let hostLog: string[];
 const peers: Peer[] = [];
 
-async function start(extra: { workspaceDir?: string | null } = {}) {
+async function start(
+	extra: { workspaceDir?: string | null; bootFile?: string } = {},
+) {
 	host = await startHost({
 		webDir: sandbox.webDir,
 		workspaceDir:
 			extra.workspaceDir === undefined ? sandbox.workspace : extra.workspaceDir,
+		bootFile: extra.bootFile,
 		version: VERSION,
 		port: 0,
 		userSpecifiedPort: true,
@@ -242,6 +245,22 @@ describe("startHost", () => {
 		const state = useRoadmapStore.getState();
 		expect(state.filePath).toBe(path);
 		expect(state.schema?.title).toBe("Plan");
+	});
+
+	it("opens a boot file only when it lies inside the workspace", async () => {
+		await start();
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		await agent.close();
+		await host.stop();
+		resetStore();
+		resetSaveFile();
+
+		await start({
+			workspaceDir: join(sandbox.base, "elsewhere"),
+			bootFile: path,
+		});
+		expect(useRoadmapStore.getState().schema).toBeNull();
 	});
 
 	it("reopens the most recent roadmap only when it lies inside the workspace", async () => {

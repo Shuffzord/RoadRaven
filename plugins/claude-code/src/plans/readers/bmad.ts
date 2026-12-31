@@ -132,6 +132,7 @@ interface Story {
 	status?: string;
 	fileStatus?: string;
 	tasks: PlanNode[];
+	source?: string;
 }
 
 interface Epic {
@@ -513,6 +514,7 @@ function readStory(unit: Unit, file: PlanFile): void {
 	if (story.rank === 2 && !/-plan\.md$/i.test(file.path))
 		story = storyOf(unit, file.path, ident.epic);
 	const title = headingTitle(file.text, lines);
+	story.source = file.path;
 	name(story, title, /-plan\.md$/i.test(file.path) ? 2.5 : 2);
 	name(story, slug || humanize(ident.id), 4);
 	const tasks = tasksOf(lines);
@@ -565,6 +567,7 @@ function storyNode(story: Story): PlanNode {
 		type: "plan",
 	};
 	if (numbered) node.key = story.id;
+	if (story.source) node.source = story.source;
 	if (story.tasks.length) node.children = story.tasks;
 	return node;
 }

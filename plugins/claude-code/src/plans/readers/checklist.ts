@@ -97,7 +97,7 @@ const EMOJI_NOISE =
 const STATE_WORD =
 	"(?:done|completed?|in[ -]progress|wip|pending|not started|planned|shipped|blocked)";
 const TRAILING_STATE = new RegExp(
-	`\\s*(?:[([]\\s*${STATE_WORD}[^)\\]]*[)\\]]|[-–—:|]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?)\\s*$`,
+	`\\s*(?:[([]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?\\s*[)\\]]|[-–—:|]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?)\\s*$`,
 	"i",
 );
 const PROGRESS = /\s*[([]\s*(\d+\s*\/\s*\d+|\d{1,3}\s*%)[^)\]]*[)\]]\s*$/;
@@ -112,9 +112,9 @@ function emojiStatus(raw: string): PlanStatus | undefined {
 	return EMOJI.find(([emoji]) => emoji.test(raw))?.[1];
 }
 
-/** The words of a heading or item, without markup, status or number. */
+/** The words of a heading or item, without markup or status. A number stays. */
 function label(raw: string): { title: string; key?: string } {
-	let title = raw
+	const title = raw
 		.replace(HTML_TAG, "")
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
 		.replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, "$1")
@@ -127,9 +127,8 @@ function label(raw: string): { title: string; key?: string } {
 		.trim()
 		// "## [Version 0.3]": an unresolved reference link.
 		.replace(/^\[([^\]]*)\]$/, "$1");
-	const key = KEY.exec(title)?.[1];
-	if (key) title = title.replace(KEY, "");
-	return { title, key };
+	// The key helps tell nodes apart; the title keeps what the user wrote.
+	return { title, key: KEY.exec(title)?.[1] };
 }
 
 interface Raw {
@@ -167,13 +166,33 @@ function scanner(): (line: string) => string | undefined {
 	};
 }
 
+const UNDERLINE = /^ {0,3}(=+|-{2,})\s*$/;
+/** A line that can be a heading's text: not a list, quote, table or heading. */
+const PARAGRAPH = /^ {0,3}(?![-*+>|#\s]|\d+[.)])\S/;
+
+/** "Title" underlined with === or --- reads as "#" or "##". */
+function underlined(lines: string[]): string[] {
+	const out: string[] = [];
+	for (const line of lines) {
+		const mark = UNDERLINE.exec(line)?.[1];
+		const above = out.at(-1) ?? "";
+		if (mark && PARAGRAPH.test(above))
+			out[out.length - 1] =
+				`${mark.startsWith("=") ? "#" : "##"} ${above.trim()}`;
+		else out.push(line);
+	}
+	return out;
+}
+
 /** The lines outside code fences, HTML comments and frontmatter. */
 function visibleLines(text: string): string[] {
 	const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-	return body
-		.split(/\r?\n/)
-		.map(scanner())
-		.filter((line) => line !== undefined);
+	return underlined(
+		body
+			.split(/\r?\n/)
+			.map(scanner())
+			.filter((line) => line !== undefined),
+	);
 }
 
 /** `line` without its comments, and whether one is still open at its end. */
@@ -215,7 +234,8 @@ function parseLine(line: string): Raw {
 	const box = BOX.exec(item[3]);
 	return {
 		kind: "item",
-		depth: depth(item[2]),
+		// The space after ">" is the quote's, not the item's indent.
+		depth: depth(item[1].includes(">") ? item[2].slice(1) : item[2]),
 		text: box ? box[2] : item[3],
 		mark: box?.[1],
 	};
@@ -344,13 +364,13 @@ const tracks = (node: Draft): boolean =>
 	node.boxed || node.own !== undefined || node.children.some(tracks);
 
 /**
- * "task-history.md" or a decision record about query plans has a plan-like
- * name too; only its own checkboxes or status marks make it a plan.
+ * A TODO.md of prose, "task-history.md" or a decision record about query plans
+ * has a plan-like name too: only checkboxes or status marks make it a plan.
  */
 function readFile({ path, text }: PlanFile): PlanNode[] {
 	const root = outline(text);
-	if (!PLAIN_NAME.test(path) && !tracks(root)) return [];
-	let top = root.children.flatMap((c) => prune(c, !tracks(root)));
+	if (!tracks(root)) return [];
+	let top = root.children.flatMap((c) => prune(c, false));
 	// A lone top heading only names the file again.
 	if (
 		top.length === 1 &&
@@ -361,6 +381,7 @@ function readFile({ path, text }: PlanFile): PlanNode[] {
 		top = top[0].children;
 	const { node } = toNode({ ...root, title: path, children: top });
 	node.stableKey = `file:${path}`;
+	node.source = path;
 	return [node];
 }
 

@@ -45,3 +45,48 @@ describe("task-master reader", () => {
 		expect(reader.read([file(OWN, "<<<<<<< HEAD")]).problems).toHaveLength(1);
 	});
 });
+
+describe("Task Master tree and statuses", () => {
+	const read = (tasks: unknown) =>
+		reader.read([
+			{ path: ".taskmaster/tasks/tasks.json", text: JSON.stringify(tasks) },
+		]);
+
+	it("nests subtasks under their task and keeps the tool's status words", () => {
+		const { nodes, statuses } = read({
+			tasks: [
+				{
+					id: 1,
+					title: "Build",
+					status: "pending",
+					subtasks: [
+						{ id: 1, title: "Parse", status: "done" },
+						{ id: 2, title: "Emit", status: "review" },
+					],
+				},
+			],
+		});
+		expect(nodes.map((n) => n.title)).toEqual(["Build"]);
+		expect(nodes[0].children?.map((n) => [n.title, n.status])).toEqual([
+			["Parse", "done"],
+			["Emit", "review"],
+		]);
+		// Something is done under it, so it is under way.
+		expect(nodes[0].status).toBe("in-progress");
+		const category = Object.fromEntries(
+			statuses.map((s) => [s.id, s.category]),
+		);
+		expect(category).toMatchObject({ done: "done", review: "waiting" });
+	});
+
+	it("groups by tag when there are several", () => {
+		const { nodes } = read({
+			master: { tasks: [{ id: 1, title: "A", status: "done" }] },
+			next: { tasks: [{ id: 1, title: "B", status: "pending" }] },
+		});
+		expect(nodes.map((n) => [n.title, n.status])).toEqual([
+			["master", "done"],
+			["next", "pending"],
+		]);
+	});
+});

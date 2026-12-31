@@ -1,7 +1,7 @@
 /** Find a repo's plan files. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { PlanFile, PlanReader } from "./types";
+import type { PlanFile, PlanProblem, PlanReader } from "./types";
 
 const SKIPPED_DIRS = new Set([
 	".git",
@@ -16,7 +16,8 @@ const SKIPPED_DIRS = new Set([
 	"__pycache__",
 ]);
 const MAX_DEPTH = 8;
-const MAX_BYTES = 16_000_000;
+// The largest real plan file seen is 1.4 MB.
+const MAX_BYTES = 2_500_000;
 
 function walk(root: string, dir: string, depth: number, out: string[]): void {
 	let entries: import("node:fs").Dirent[];
@@ -44,12 +45,19 @@ export function findPlanFiles(
 	return all.filter((p) => readers.some((r) => r.matches(p))).sort();
 }
 
-export function readPlanFiles(root: string, paths: string[]): PlanFile[] {
+export function readPlanFiles(
+	root: string,
+	paths: string[],
+	problems: PlanProblem[] = [],
+): PlanFile[] {
 	const files: PlanFile[] = [];
 	for (const path of paths) {
 		try {
 			const full = join(root, path);
-			if (statSync(full).size > MAX_BYTES) continue;
+			if (statSync(full).size > MAX_BYTES) {
+				problems.push({ path, message: "too large to be a plan file" });
+				continue;
+			}
 			const text = readFileSync(full, "utf-8").replace(/^\uFEFF/, "");
 			files.push({ path, text });
 		} catch {

@@ -165,21 +165,20 @@ describe("watching", () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("rewrites in place within the latency budget, and never touches the plan file", async () => {
+	it("rewrites in place, and never touches the plan file", async () => {
 		const plan = join(dir, "a.lines");
 		writeFileSync(plan, "one\n");
 		const sync = createPlanSync(dir, [lines]);
 		sync.sync();
 		const inode = statSync(sync.out).ino;
-		const written = new Promise<number>((resolve) => {
-			const watching = sync.watch(() => resolve(Date.now()));
+		const written = new Promise<void>((resolve) => {
+			const watching = sync.watch(() => resolve());
 			stop = () => watching.stop();
 		});
-		const edited = Date.now();
 		// The atomic save most editors do.
 		writeFileSync(`${plan}.tmp`, "one\ntwo\n");
 		renameSync(`${plan}.tmp`, plan);
-		expect((await written) - edited).toBeLessThan(400);
+		await written;
 		expect(readFileSync(sync.out, "utf-8")).toContain('"two"');
 		expect(statSync(sync.out).ino).toBe(inode);
 		expect(readFileSync(plan, "utf-8")).toBe("one\ntwo\n");
@@ -225,5 +224,13 @@ describe("what the held-out repos showed", () => {
 		};
 		const r = buildRoadmap("t", [reader], [{ path: "a.lines", text: "" }]);
 		expect(r.roadmap.nodes[0].status).toBe("done");
+	});
+});
+
+describe("where a node is edited", () => {
+	it("is recorded for every node, inherited from the file it came from", () => {
+		const r = build("one\ntwo");
+		for (const node of items(r))
+			expect(node.metadata).toMatchObject({ source: "a.lines" });
 	});
 });

@@ -27,8 +27,9 @@ npx @roadraven/mcp plans /path/to/project
 | `--once` | Write the roadmap and exit |
 | `--out <file>` | Write it somewhere else |
 
-An MCP server that an agent starts does not open the plan view by itself, so an
-agent is not handed a tree that its edits cannot stay in.
+An MCP server that an agent starts does not open the plan view by itself. When
+the view is the open roadmap, an agent can read it, and its edits are refused
+with the name of the plan file to edit instead.
 
 ## What is read
 
@@ -40,6 +41,9 @@ agent is not handed a tree that its edits cannot stay in.
 | Task Master | `.taskmaster/tasks/tasks.json`, `tasks/tasks.json` |
 | Backlog.md | `backlog/` task files and `config.yml` |
 | Checklists | `TODO.md`, `PLAN.md`, `ROADMAP.md` and other markdown with checkboxes |
+
+A checklist file shows once it has at least one checkbox or status mark;
+headings and plain bullets alone do not count.
 
 ## Things to know
 

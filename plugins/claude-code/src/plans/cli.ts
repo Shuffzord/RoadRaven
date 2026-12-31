@@ -8,16 +8,26 @@ function report(problems: PlanProblem[]): void {
 	for (const p of problems) console.error(`  skipped ${p.path}: ${p.message}`);
 }
 
-function parse(args: string[]): { root: string; out?: string; once: boolean } {
+const USAGE = `Usage: roadraven-mcp plans [dir] [--once] [--out <file.json>]
+Keeps <dir>/.roadraven/plans.roadmap.json in step with the plan files other
+tools wrote in <dir>. --once writes it and exits.`;
+
+interface Options {
+	root: string;
+	out?: string;
+	once: boolean;
+}
+
+/** The options, or null when the arguments ask for anything else. */
+function parse(args: string[]): Options | null {
 	const rest = [...args];
 	const at = rest.indexOf("--out");
 	const out = at >= 0 ? rest.splice(at, 2)[1] : undefined;
-	const dir = rest.find((a) => !a.startsWith("--"));
-	return {
-		root: resolve(dir ?? "."),
-		out: out && resolve(out),
-		once: rest.includes("--once"),
-	};
+	const once = rest.includes("--once");
+	const others = rest.filter((a) => a !== "--once");
+	const known = others.length <= 1 && !others[0]?.startsWith("-");
+	if (!known || (at >= 0 && !out)) return null;
+	return { root: resolve(others[0] ?? "."), out: out && resolve(out), once };
 }
 
 function nothingFound(root: string): void {
@@ -27,8 +37,7 @@ function nothingFound(root: string): void {
 	process.exitCode = 1;
 }
 
-export function runPlans(args: string[]): void {
-	const { root, out, once } = parse(args);
+function start({ root, out, once }: Options): void {
 	const plans = createPlanSync(root, readers, out);
 	const first = plans.sync();
 	if (first.files === 0) {
@@ -45,4 +54,19 @@ export function runPlans(args: string[]): void {
 		console.log(`${new Date().toLocaleTimeString()} updated`);
 		report(problems);
 	});
+}
+
+export function runPlans(args: string[]): void {
+	const options = parse(args);
+	if (!options) {
+		console.log(USAGE);
+		if (!args.includes("--help") && !args.includes("-h")) process.exitCode = 1;
+		return;
+	}
+	try {
+		start(options);
+	} catch (err) {
+		console.error(String(err));
+		process.exitCode = 1;
+	}
 }

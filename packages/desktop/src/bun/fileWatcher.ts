@@ -44,6 +44,17 @@ function isRecentSelfWrite(filePath: string): boolean {
 	return false;
 }
 
+/** Windows and macOS report the name as stored, whatever case it was opened in. */
+export function sameName(
+	a: string,
+	b: string,
+	platform: string = process.platform,
+): boolean {
+	return platform === "win32" || platform === "darwin"
+		? a.toLowerCase() === b.toLowerCase()
+		: a === b;
+}
+
 /**
  * Watch a file for changes with debounce.
  * If a watcher already exists for the given path, it is replaced.
@@ -60,7 +71,7 @@ export function watchFile(
 	// new file at the path, and a watcher on the old one would hear nothing more.
 	const name = basename(filePath);
 	const watcher = watch(dirname(filePath), (eventType, changed) => {
-		if (changed && changed.toString() !== name) return;
+		if (changed && !sameName(changed.toString(), name)) return;
 		if (eventType !== "change" && eventType !== "rename") return;
 
 		// Debounce: cancel pending timer, set new one

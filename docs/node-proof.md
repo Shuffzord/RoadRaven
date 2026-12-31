@@ -82,10 +82,10 @@ that it passed.
 - **Browser mode** (`npx @roadraven/mcp`, no desktop app) works the same way:
   the host runs and judges the checks, and the tab shows them and asks you.
 - **A view of another tool's plan files** (`.roadraven/plans.roadmap.json`)
-  takes no checks. RoadRaven never writes to those files and rebuilds the view
-  when they change, so a check on it would vanish without a word. A ticked box
-  there is shown as the tool wrote it, without a proof line. To work with
-  checks, plan in a roadmap of your own.
+  takes no checks. An agent's edit to it is refused with `plan_view_read_only`,
+  and a status event cannot set one of its nodes done: only the plan files say
+  what is done there. A ticked box is shown as the tool wrote it, without a
+  proof line. To work with checks, plan in a roadmap of your own.
 
 ## Threat model
 

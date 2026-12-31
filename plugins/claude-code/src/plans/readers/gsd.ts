@@ -3,6 +3,7 @@
  * phase directory holds NN-MM-PLAN.md files, and a plan is finished when its
  * NN-MM-SUMMARY.md exists. STATE.md points at the phase being worked on.
  */
+import { inner, stripSpans } from "../text";
 import type {
 	Category,
 	PlanFile,
@@ -247,8 +248,7 @@ function goalLine(s: Scan, line: string): void {
 
 /** Lines outside fenced code and comments. */
 function prose(text: string): string[] {
-	return text
-		.replace(/<!--[\s\S]*?-->/g, "")
+	return stripSpans(text, "<!--", "-->")
 		.replace(/^(```|~~~)[\s\S]*?^\1/gm, "")
 		.split(/\r?\n/);
 }
@@ -286,17 +286,35 @@ function frontmatter(text: string, field: string): string | undefined {
 	)?.[1];
 }
 
+/** The `<task …>` blocks, each from its opening line to its closing one. */
+function taskBlocks(text: string): { attrs: string; body: string }[] {
+	const out: { attrs: string; body: string }[] = [];
+	let open: { attrs: string; lines: string[] } | undefined;
+	for (const line of text.split("\n")) {
+		const tag = line.trimStart();
+		const attrs = /^<task\b([^>]*)>/.exec(tag)?.[1];
+		if (attrs !== undefined) open = { attrs, lines: [] };
+		else if (open && tag.startsWith("</task>")) {
+			out.push({ attrs: open.attrs, body: open.lines.join("\n") });
+			open = undefined;
+		} else open?.lines.push(line);
+	}
+	return out;
+}
+
+const NAMED_BY = ["name", "what-built", "decision"];
+
 function steps(text: string): Plan["steps"] {
 	const out: Plan["steps"] = [];
-	for (const m of text.matchAll(
-		/^\s*<task\b([^>]*)>([\s\S]*?)^\s*<\/task>/gm,
-	)) {
-		const name = /<(name|what-built|decision)>([\s\S]*?)<\/\1>/.exec(m[2])?.[2];
+	for (const { attrs, body } of taskBlocks(text)) {
+		const name = NAMED_BY.map((t) => inner(body, `<${t}>`, `</${t}>`)).find(
+			(found) => found !== undefined,
+		);
 		const title = name
 			?.trim()
 			.split("\n")[0]
 			.replace(/^Task\s+[\w.]+\s*[:—–-]\s*/i, "");
-		if (title) out.push({ title, gate: m[1].includes("checkpoint") });
+		if (title) out.push({ title, gate: attrs.includes("checkpoint") });
 	}
 	return out;
 }
@@ -568,7 +586,8 @@ function projects(files: PlanFile[]): Project[] {
 function read(files: PlanFile[]): PlanResult {
 	const all = projects(files);
 	const nodes = all.flatMap((p) => {
-		const own = projectNodes(p);
+		const source = `${p.root}.planning/ROADMAP.md`;
+		const own = projectNodes(p).map((n) => ({ ...n, source }));
 		if (all.length === 1) return own;
 		const title = p.root.replace(/\/$/, "") || "(repository root)";
 		return [

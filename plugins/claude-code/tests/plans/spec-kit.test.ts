@@ -106,3 +106,30 @@ describe("spec-kit reader, other ways of writing a task", () => {
 		);
 	});
 });
+
+describe("spec-kit titles without a task number", () => {
+	it("keep the user's words", () => {
+		const titles = [
+			"S3 bucket setup",
+			"2.0 migration guide",
+			"Q3 planning",
+			"ISO8601 dates",
+		];
+		const text = `## Phase 1: Setup\n\n${titles.map((t) => `- [ ] ${t}`).join("\n")}\n- [ ] T001 Numbered\n`;
+		const phase = read({ "specs/001-a/tasks.md": text })[0].children?.[0];
+		expect(phase?.children?.map((n) => n.title)).toEqual([
+			...titles,
+			"Numbered",
+		]);
+	});
+});
+
+describe("spec-kit code fences", () => {
+	it("skips a task inside a four-backtick fence", () => {
+		const text =
+			"## Phase 1\n\n````md\n```\n- [ ] T009 example\n```\n````\n- [ ] T001 real\n";
+		const all = lines(read({ "specs/001-a/tasks.md": text })).join("\n");
+		expect(all).toContain("T001 real");
+		expect(all).not.toContain("example");
+	});
+});

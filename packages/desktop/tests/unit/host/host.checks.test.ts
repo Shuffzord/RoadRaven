@@ -121,7 +121,7 @@ it("gives an agent no way to ask for or answer the approval", async () => {
 		);
 });
 
-it("refuses a check on a view of another tool's plan files", async () => {
+it("lets no check and no done claim onto a view of another tool's plan files", async () => {
 	const folder = join(sandbox.workspace, ".roadraven");
 	mkdirSync(folder);
 	const path = join(folder, "plans.roadmap.json");
@@ -136,6 +136,20 @@ it("refuses a check on a view of another tool's plan files", async () => {
 	await agent.call("openFile", { path });
 	const updates = [{ nodeId: "a", check }];
 	expect((await agent.request("updateNodes", { updates })).error).toMatchObject(
-		{ code: "invalid_input", message: expect.stringContaining("plan files") },
+		{
+			code: "plan_view_read_only",
+			message: expect.stringContaining("plan files"),
+		},
+	);
+	agent.send({ nodeId: "a", status: "completed" });
+	agent.send({ nodeId: "a", status: "in-progress" });
+	await vi.waitFor(async () =>
+		expect((await agent.call("getNode", { nodeId: "a" })).node.status).toBe(
+			"in-progress",
+		),
+	);
+	const onto = { path: join(folder, "other.roadmap.json") };
+	expect((await agent.request("saveFileAs", onto)).error?.code).toBe(
+		"plan_view_read_only",
 	);
 });

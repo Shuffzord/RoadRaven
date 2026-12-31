@@ -16,7 +16,7 @@ import type {
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
 import { type CheckState, commandText } from "../../../../../shared/checks";
-import { isPlanView } from "../../planView";
+import { isPlanView, planViewReason } from "../../planView";
 import {
 	checkStates,
 	type NodeChange,
@@ -144,12 +144,12 @@ const locked = (nodeId: string): Refusal => ({
 /** The open roadmap is a view another program keeps writing (planView.ts). */
 const inPlanView = () => isPlanView(useRoadmapStore.getState().filePath ?? "");
 
-const NOT_IN_A_VIEW: Refusal = {
+/** The main process answers this (planViewGate.ts), unless the view opens now. */
+const IN_A_VIEW: Refusal = {
 	ok: false,
-	error:
-		"This roadmap is a view of another tool's plan files, so a check on it would be lost the next time they change.",
-	code: "invalid_input",
-	hint: "Leave check out. To work with checks, plan in a roadmap of your own.",
+	error: planViewReason(),
+	code: "plan_view_read_only",
+	hint: "Read the roadmap with getRoadmap; its nodes name their plan file.",
 };
 
 /** A refused move is a caught claim: keep it in the event log. */
@@ -312,8 +312,7 @@ function forbidden(
 	tool: string,
 	args: Record<string, unknown>,
 ): Refusal | undefined {
-	const written = [args, ...((args.updates ?? []) as Item[])];
-	if (inPlanView() && written.some((item) => item.check)) return NOT_IN_A_VIEW;
+	if (inPlanView()) return IN_A_VIEW;
 	const node = nodeOf(String(args.nodeId));
 	if (!node) return undefined;
 	if (tool === "deleteNode") return deleteRefusal(node);
