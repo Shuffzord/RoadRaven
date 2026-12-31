@@ -37,20 +37,38 @@ const cleanStatusId = (id: string) =>
 
 const NOT_FINISHED = /cancel|dismiss|skip|drop|wont|won't|duplicate|obsolete/i;
 
+/** What a group is called when no tool's status says it: id, label, category. */
+const DONE: PlanStatus = {
+	id: "completed",
+	label: "Completed",
+	category: "done",
+};
+const ACTIVE: PlanStatus = {
+	id: "in-progress",
+	label: "In Progress",
+	category: "active",
+};
+
 /** A group's status from its children: all done, any started, else open. */
-function rollUp(nodes: PlanNode[], statuses: Map<string, PlanStatus>): string {
+function rollUp(
+	nodes: PlanNode[],
+	statuses: Map<string, PlanStatus>,
+): PlanStatus {
 	const of = nodes.map(
 		(n) => statuses.get(cleanStatusId(n.status))?.category ?? "open",
 	);
-	// The tools' own words first; the built-in open status is only a fallback.
-	const word = (category: string, fallback: string) =>
+	// The tools' own words first; the built-in ones are only a fallback.
+	const word = (fallback: PlanStatus) =>
 		[...statuses.values()].find(
-			(s) => s.category === category && s !== OPEN && !NOT_FINISHED.test(s.id),
-		)?.id ?? fallback;
-	if (of.length === 0) return word("open", OPEN.id);
-	if (of.every((c) => c === "done")) return word("done", "completed");
+			(s) =>
+				s.category === fallback.category &&
+				s !== OPEN &&
+				!NOT_FINISHED.test(s.id),
+		) ?? fallback;
+	if (of.length === 0) return word(OPEN);
+	if (of.every((c) => c === "done")) return word(DONE);
 	const started = of.includes("done") || of.includes("active");
-	return started ? word("active", "in-progress") : word("open", OPEN.id);
+	return word(started ? ACTIVE : OPEN);
 }
 
 /** Each reader's files of this repo; a file belongs to the first reader that claims it. */
@@ -210,13 +228,9 @@ function groupNode(
 	statuses: Map<string, PlanStatus>,
 ): PlanNode {
 	const status = rollUp(children, statuses);
-	if (!statuses.has(status))
-		statuses.set(status, {
-			id: status,
-			label: "In Progress",
-			category: "active",
-		});
-	return { title, status, type: "project", stableKey, children };
+	// A fallback the list lacks goes in under its own name and category.
+	if (!statuses.has(status.id)) statuses.set(status.id, status);
+	return { title, status: status.id, type: "project", stableKey, children };
 }
 
 export function buildRoadmap(
