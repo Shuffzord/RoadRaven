@@ -6,12 +6,16 @@
 // stamp on its answer says which host state the tab stands on afterwards.
 
 import type { SyncStamp } from "../../../../../shared/browserProtocol";
+import { useToastStore } from "../store/toastStore";
 import { type Base, baseAfterAnswer } from "./docBase";
 import type { EditOutbox } from "./editOutbox";
 import type { SaveLedger } from "./saveLedger";
 import type { StoreWatch } from "./storeWatch";
 
 type Forward = (params?: unknown) => Promise<unknown>;
+
+const NOT_RECEIVED =
+	"RoadRaven has not received this tab's edits yet. They stay in this tab; saving works again once it has them.";
 
 export interface GateDeps {
 	tab: StoreWatch;
@@ -61,11 +65,7 @@ export function createDocumentGate(deps: GateDeps): DocumentGate {
 	): Promise<unknown> {
 		// The edits travel as browser.docSync, which the host checks against
 		// its revision. The save itself then only asks the host to write.
-		if (!(await outbox.flush())) {
-			throw new Error(
-				"RoadRaven has not received this tab's edits yet. They stay in this tab; saving works again once it has them.",
-			);
-		}
+		if (!(await outbox.flush())) throw new Error(NOT_RECEIVED);
 		if (ledger.settled()) return { ok: true };
 		ledger.takeRequest();
 		const covered = ledger.mark();
@@ -84,17 +84,43 @@ export function createDocumentGate(deps: GateDeps): DocumentGate {
 		return Promise.resolve({ ok: true });
 	}
 
+	/**
+	 * Save As is a save: like saveFile it goes out only once the host has
+	 * this tab's edits. The host takes a save's content only from a connection
+	 * that has shown it holds the host's revision (documentHost.ts
+	 * adoptFromSave), so one sent with an edit still unacknowledged, or left
+	 * waiting for the next connection, is written from the host's older copy
+	 * and answered as saved. Not forwarded then: the answer is that of a
+	 * cancelled dialog, so the tab stays as it is, unsaved, and a notice says
+	 * why.
+	 */
+	function refuseSaveAs(): { filePath: null } {
+		useToastStore.getState().pushToast({
+			type: "file_error",
+			source: "sync",
+			detail: `Save As did not start. ${NOT_RECEIVED}`,
+		});
+		return { filePath: null };
+	}
+
 	async function gateChange(
 		method: string,
 		params: unknown,
 		forward: Forward,
 	): Promise<unknown> {
-		// Best effort: the caller's own guard (ensureSafeToDiscard) has saved
-		// or discarded the edits before it replaces the document.
-		await outbox.flush();
+		const received = await outbox.flush();
+		if (method === "saveFileAs" && !received) return refuseSaveAs();
+		// The calls that replace the document go ahead either way: their
+		// caller's guard (ensureSafeToDiscard) has saved the edits through
+		// saveFile, which insists on the flush, or the user chose to discard
+		// them. Waiting here would keep a user in a document whose edit the
+		// host cannot take.
 		gated++;
 		const covered = ledger.mark();
-		const sent = method === "saveFileAs" ? current(params) : params;
+		// A copy: the answer stands for what went out, not for what the user
+		// changed in place while the path dialog was open.
+		const sent =
+			method === "saveFileAs" ? structuredClone(current(params)) : params;
 		try {
 			const result = await forward(sent);
 			// The stamp on the answer: the host state the store is about to
