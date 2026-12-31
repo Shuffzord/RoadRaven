@@ -64,10 +64,18 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun scripts/install-trial.ts "$RUNNER_TEMP/release" "$VERSION"
 
   release-command:
-    name: Rehearse the release command
+    name: Rehearse the release command (${{ matrix.runner }})
     needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Where the command is run from: it is a script for the owner's own machine.
+        runner: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,7 +95,12 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Install Claude Code (the plugin checks use its CLI)
         run: |
-          curl -fsSL https://claude.ai/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"
+            cygpath -w "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            curl -fsSL https://claude.ai/install.sh | bash
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
       - run: bun install
       - run: bun run release "$VERSION" --rehearse --artifacts "$RUNNER_TEMP/release"

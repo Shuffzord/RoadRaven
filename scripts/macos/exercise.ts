@@ -292,7 +292,11 @@ await check("Close guard holds a window with unsaved work", async () => {
 	await sleep(1500);
 	const rootId = JSON.parse(await eventApi()).result.schema.nodes[0].id;
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
+	// The first edit of an untitled roadmap asks where to save it. Not now.
+	await until("the save dialog of the first edit", 8, () => sh(["pgrep", "-f", "choose file name"]));
 	await sleep(1500);
+	await press("escape");
+	await sleep(1000);
 	closeButton();
 	await sleep(2000);
 	if (!(await appUp())) throw new Error("the window closed without a question");
