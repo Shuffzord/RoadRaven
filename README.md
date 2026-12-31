@@ -88,8 +88,8 @@ The alpha is unsigned, so on the Windows SmartScreen prompt choose
 checksum steps: [Install details](#install).
 
 **2. Connect Claude Code.** Launch RoadRaven. The first-run **Setup Wizard**
-detects Claude Code and OpenCode and registers the bundled MCP server with one
-click. No commands, works offline. Restart your MCP host and the tools are live.
+installs the Claude Code plugin (tools, skills and the terminal pane) with one
+click, no commands. It connects OpenCode too. Restart your agent and it is live.
 
 **3. Try it.** Open a sample from the Welcome screen, then tell Claude Code:
 
@@ -139,22 +139,25 @@ six: [Plan readers](docs/plan-readers.md).
 
 ## Connect an MCP host
 
-Three ways, easiest first. With the desktop app running, tools talk to it
-over the local Event API. Without it, a server started with
-`npx @roadraven/mcp` runs RoadRaven [in the browser](docs/mcp-install.md#browser-mode-no-desktop-app)
-instead; the Setup Wizard's and the plugin's copy of the server needs the app
-and returns `app_not_running` otherwise.
+Pick one:
 
-**Setup Wizard (recommended).** Described in [60-second start](#60-second-start).
-Re-open it any time from the ⚙ button in the top bar. It writes to
-`~/.claude.json` (Claude Code) and `~/.config/opencode/opencode.json`
-(OpenCode) without touching other servers you have configured. If the Claude
-Code plugin below is already installed, the wizard defers to it.
+| | Tools | [Skills](#skills-for-claude-code) | [Pane](#claude-code-hud) | Without the app |
+|---|:---:|:---:|:---:|---|
+| **Setup Wizard**, Claude Code (recommended) | ✅ | ✅ | ✅ | `app_not_running` |
+| **Setup Wizard**, OpenCode | ✅ | – | – | `app_not_running` |
+| **Claude Code plugin** by hand | ✅ | ✅ | ✅ | `app_not_running` |
+| **`npx`**, any MCP host | ✅ | – | – | runs [in the browser](docs/mcp-install.md#browser-mode-no-desktop-app) |
 
-**Claude Code plugin.** Requires **Node.js >= 24** and the RoadRaven app
-(0.9.3 or later), launched at least once: the plugin runs the MCP server the
-app installs and updates, so the two never run different versions. From
-inside Claude Code:
+**Setup Wizard.** Opens on first launch, and any time from the ⚙ button in the
+top bar. For Claude Code it installs the plugin, so you can skip the commands
+below. If that fails, it sets up the tools only and shows the commands to run
+yourself. For OpenCode it registers the MCP server. Other servers you have
+configured are left alone.
+
+**Claude Code plugin by hand.** Only if you skipped the wizard or it could not
+install the plugin. Requires **Node.js >= 24** and the RoadRaven app (0.9.3 or
+later), launched at least once, because the plugin runs the app's own copy of
+the MCP server. From inside Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven
@@ -193,8 +196,7 @@ is in the [plugin authoring guide](docs/plugin-authoring.md).
 
 ## Skills for Claude Code
 
-The Claude Code plugin install also brings two skills (the Setup Wizard and
-`npx` paths give the tools only). `roadraven:orchestrate` plans a piece of
+The Claude Code plugin brings two skills. `roadraven:orchestrate` plans a piece of
 work as a roadmap tree and runs it phase by phase with sub-agents;
 `roadraven:work-node` is how each task claims a node, checkpoints into it and
 reports. Details in the [plugin README](plugins/claude-code/README.md). Try:
@@ -215,7 +217,7 @@ A **mod** for Claude Code: a brand-new kind of extension that changes Claude Cod
 
 ![A rendering, not a screenshot, of the RoadRaven pane beside a Claude Code chat: active work with agents, a blocked task waiting for you, UAT checks with Pass and Fail, and a backlog with Run and Next, drawn from the mod's own code on a sample roadmap](screenshots/hud-pane-render.png)
 
-Ships with the plugin: `/plugin install roadraven@roadraven`. [Details →](plugins/roadraven-hud/README.md)
+Ships with the plugin. [Details →](plugins/roadraven-hud/README.md)
 
 ## Install
 
