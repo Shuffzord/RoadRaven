@@ -6,54 +6,88 @@ layout: default
 
 # Releasing
 
-## Prerequisites
+```bash
+bun run release X.Y.Z --rehearse   # go through every step, publish nothing
+bun run release X.Y.Z              # release it
+```
 
-- `gh` (authenticated), `claude` CLI, `bun`
-- `mcp-publisher` from the [registry releases](https://github.com/modelcontextprotocol/registry/releases)
-- npm account with 2FA, member of the `@roadraven` scope
-
-## Steps
+Before that:
 
 1. Merge the feature PRs.
-2. Release branch and bump:
-   ```bash
-   git switch -c chore/release-X.Y.Z
-   bun scripts/bump-version.ts X.Y.Z               # also refreshes bun.lock
-   grep -rn "<previous version>" README.md docs/   # fix prose pins by hand
-   ```
-   Set the `## [X.Y.Z] - date` heading in `CHANGELOG.md`.
-3. `bun run verify`, then commit `chore(release): bump version to X.Y.Z`.
-4. `bun scripts/release-smoke.ts` (fresh install + upgrade from the previous tag in an isolated Claude config, running the app's update-toast commands). It upgrades to the committed `HEAD`, so run it after the bump commit; it refuses to run while the working tree's version differs from `HEAD`'s.
-5. Rebuild the demo page: `bun run demo:build`, then commit `docs/demo` if it changed (`chore(demo): rebuild`). GitHub Pages serves it from master, and nothing else keeps it in step with the app.
-6. Open the PR, wait for green CI, merge.
-7. Tag the merge commit (lightweight, like previous tags) and push:
-   ```bash
-   git switch master && git pull
-   git tag vX.Y.Z && git push origin vX.Y.Z
-   ```
-8. Watch the Release workflow: `gh run watch`. It builds the installers, stages `@roadraven/mcp` (`npm stage publish`) and creates the GitHub release.
-9. Approve the npm stage. Find the id in the run's "Publish @roadraven/mcp" log:
-   ```bash
-   npm stage approve <stage-id>     # 2FA; or approve on npmjs.com
-   ```
-10. Publish to the MCP Registry:
-   ```bash
-   cd plugins/claude-code
-   mcp-publisher login github && mcp-publisher publish
-   ```
-11. Replace the GitHub release body with the CHANGELOG notes, including an "already on the plugin" section for users who only need `/plugin marketplace update`:
-    ```bash
-    gh release edit vX.Y.Z --notes-file notes.md
-    ```
-12. Verify, then announce:
-    ```bash
-    bun scripts/release-verify.ts
-    ```
+2. Write what changed in `CHANGELOG.md`, under `## [Unreleased]`, on master.
+3. Be on an up-to-date, clean `master`.
+
+The script is `scripts/release.ts`. It works on Windows, Linux and macOS.
+
+## What you need
+
+- `gh`, logged in (`gh auth login`)
+- `claude`, the Claude Code CLI
+- An npm that knows `npm stage` (`npm install -g npm@latest`), logged in with an account in the `@roadraven` scope, with 2FA
+- `mcp-publisher` from the [registry releases](https://github.com/modelcontextprotocol/registry/releases)
+
+The first step checks all of this. It lists every problem at once, each with its fix.
+
+## The steps
+
+| Step | What it does |
+|---|---|
+| preflight | Checks the tools, the version, the changelog, `master`, the tag, and that the latest GitHub release is complete (the delta patches build on it) |
+| release branch | `chore/release-X.Y.Z` |
+| version, pins, changelog | Runs `scripts/bump-version.ts`, moves the version pins in `README.md` and `docs/`, dates the changelog heading |
+| checks | `bun run verify`, the Claude Code pane tests, `tests/release`, `bun run demo:build` |
+| commit | `chore(release): bump version to X.Y.Z`, and `chore(demo): rebuild` if the demo page changed |
+| plugin install and upgrade | `bun run release:smoke`: a fresh install and an upgrade from the previous tag, in an isolated Claude config |
+| push, pull request | Opens the release PR |
+| CI | Waits for `ci.yml` on the PR |
+| merge | **Asks you**, then merges the PR |
+| tag | **Asks you**, then tags the merge commit and pushes the tag |
+| Release workflow | Waits for `release.yml`: it builds the installers, creates the GitHub release and stages the npm package |
+| npm | **Asks you**, then runs `npm stage approve <id>`. The id comes from the workflow's log |
+| MCP Registry | **Asks you**, then runs `mcp-publisher login github` and `mcp-publisher publish` |
+| release notes | Replaces the GitHub release body with the changelog section, the install commands and the "Already on the plugin?" commands |
+| verify | `bun run release:verify`, repeated for up to 10 minutes while caches expire |
+
+The pane tests (`claude plugin test plugins/roadraven-hud`) are a separate check because neither `bun run verify` nor CI runs them: the mod is not a workspace. They hold the regression tests for 0.9.3, where the pane asked for the roadmap about 7 times a second after a compaction and hung the session.
+
+## What you still do
+
+- Answer **y** four times: merge, tag, npm, MCP Registry. None of these can be taken back. No flag skips the questions. Without a terminal the script stops there and prints the command.
+- Type your npm 2FA code. CI can only *stage* the npm package, so a stolen CI run cannot publish one. Your 2FA is what makes it public. Do not automate it and do not give CI the right to publish.
+- Log in to the MCP Registry with GitHub, when `mcp-publisher` shows a code.
+- Read the lines marked `left as history, check it`. They name the old version and were not changed, because they read like history ("since v1.2.3"). Fix a wrong one on the release branch before you merge.
+- Read the release notes on GitHub. Edit them there if you want an introduction.
+
+## When a step fails
+
+Fix what it says, then run the same command again. Each step first looks at git, GitHub, npm and the MCP Registry to see if it is already done, so nothing is done twice. There is no state file.
+
+- **Checks or the commit fail:** you are on the release branch with the bump in place. Fix it there and run the command again. If the fix belongs in its own commit, commit it first, without the version files.
+- **CI fails:** re-run the job, or commit a fix on the release branch. The command pushes it and waits again.
+- **The Release workflow fails:** re-run its failed jobs on GitHub. Do not create the GitHub release by hand.
+- **No npm stage id in the log:** `npm stage list @roadraven/mcp`, then `npm stage approve <id>`.
+
+## The rehearsal
+
+`--rehearse` does all of this in a temporary clone of your committed `HEAD`, whatever branch you are on. The clone's `origin` is a local bare repo, so the branch, the merge and the tag are pushed for real, but only there. It prints `REHEARSAL: would run: <command>` for every public step.
+
+It cannot publish:
+
+- The clone does not know the GitHub repo as a remote.
+- The commands get no tokens and none of your `gh` or npm logins.
+- The script refuses to start a command that could publish (`forbiddenInRehearsal`).
+
+It checks the npm package with `npm pack --dry-run`, and `server.json` with `mcp-publisher validate` (offline, with fewer rules, if that is not installed). At the end it checks that your repo is as before, and prints a table. It exits with an error if a step failed. `SKIP` means a step was *not* tested; the table says why:
+
+- **CI**: it exists only on GitHub.
+- **Release workflow**: the installers are built on GitHub's machines. With `--artifacts <dir>` the rehearsal checks a directory of built files instead: the full list (`scripts/release-assets.ts`), `SHA256SUMS`, and the version in each `update.json`. They must be built at version X.Y.Z.
+- **verify**: the version is not public. It runs the check on the current public version and shows the result.
 
 ## Pitfalls
 
 - Claude Code does not auto-update third-party marketplaces. Users need `/plugin marketplace update roadraven`, or auto-update enabled for it.
-- Plugin `update` does not install newly added dependencies; call it out in the notes when a release adds one.
-- `raw.githubusercontent.com` caches up to 5 minutes; a marketplace FAIL right after merge may just need a retry.
-- The npm publish is stage-only by design: until step 9, `release-verify` reports npm FAIL.
-- The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. `bump-version.ts` does not touch it: raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.
+- Plugin `update` does not install newly added dependencies. Say so in the changelog when a release adds one.
+- `raw.githubusercontent.com` caches up to 5 minutes. A marketplace FAIL right after the merge may just need a retry.
+- Until you approve the npm stage, `release:verify` reports npm FAIL.
+- The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. The release does not touch it. Raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.
+- GitHub Pages serves `docs/demo` from master. Only a release rebuilds it.

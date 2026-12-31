@@ -144,6 +144,4 @@ for (const { path, updated } of preparedText) {
 console.log(
 	`Bumped ${parsedPkgs.length} package.json files + ${preparedText.length} source/config files to ${newVersion}${existsSync("bun.lock") ? " (and bun.lock)" : ""}`,
 );
-console.log(
-	`Next: git commit -am "release: v${newVersion}" && git tag v${newVersion} && git push --follow-tags`,
-);
+console.log("This is one step of a release. The whole of it: bun run release X.Y.Z (docs/releasing.md)");
