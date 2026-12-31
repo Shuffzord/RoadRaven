@@ -9,12 +9,15 @@ const main = vi.hoisted(() => ({
 	/** By node id; a check nobody set here has not run. */
 	states: {} as Record<string, string>,
 	asked: [] as unknown[],
+	whileAsked: () => undefined as unknown,
 	answer(request: unknown) {
 		main.asked.push(request);
+		const states = { ...main.states };
+		main.whileAsked();
 		return Promise.resolve(
 			(request as CheckRequest).targets.map(({ nodeId }) => ({
 				nodeId,
-				state: main.states[nodeId] ?? "not-run",
+				state: states[nodeId] ?? "not-run",
 			})) as CheckState[],
 		);
 	},
@@ -84,6 +87,7 @@ const setDone = (nodeId: string) =>
 beforeEach(() => {
 	main.states = {};
 	main.asked = [];
+	main.whileAsked = () => undefined;
 	store().loadSchema(makeSchema(), "/p/plan.json");
 });
 afterEach(() => {
@@ -191,6 +195,92 @@ describe("an agent's move to done", () => {
 		expect(useEventLogStore.getState().rows).toMatchObject([
 			{ nodeId: "phase", meta: { code: "proof_required" } },
 		]);
+	});
+});
+
+describe("an agent that goes around the check", () => {
+	const refused = { ok: false, code: "proof_required" };
+	const move = (nodeId: string, newParentId: string) =>
+		call("moveNode", { nodeId, newParentId });
+
+	it("cannot turn a guarded node into one that a person judges", async () => {
+		expect(
+			await call("updateNodeType", { nodeId: "task", type: "uat" }),
+		).toMatchObject({ code: "check_locked" });
+		expect(
+			(await call("updateNodeType", { nodeId: "free", type: "uat" })).ok,
+		).toBe(true);
+		expect(
+			await call("createNode", {
+				parentId: "phase",
+				title: "Seen",
+				type: "uat",
+				status: "done",
+			}),
+		).toMatchObject(refused);
+	});
+
+	it("cannot finish a node elsewhere and move it back under the check", async () => {
+		await move("task", "free");
+		expect((await setDone("task")).ok).toBe(true);
+		expect(await move("task", "phase")).toMatchObject({
+			...refused,
+			hint: expect.stringContaining('Set "Task" back'),
+		});
+		main.states.phase = "passed";
+		expect((await move("task", "phase")).ok).toBe(true);
+	});
+
+	it("cannot put an unproven check under a done node", async () => {
+		await setDone("free");
+		expect(await move("files", "free")).toMatchObject(refused);
+		const created = { parentId: "free", title: "New", check };
+		expect(await call("createNode", created)).toMatchObject(refused);
+		expect(node("free")?.children).toBeUndefined();
+	});
+
+	it("cannot use a second node with the same id", async () => {
+		const schema = makeSchema();
+		schema.nodes[0].children?.unshift({
+			id: "task",
+			title: "Decoy",
+			status: "in-progress",
+		});
+		store().loadSchema(schema, "/p/plan.json");
+		expect(await setDone("task")).toMatchObject(refused);
+	});
+
+	it("cannot win a race with another write or another file", async () => {
+		main.states.phase = "passed";
+		main.whileAsked = () => {
+			main.whileAsked = () => undefined;
+			main.states.phase = "failed";
+			store().renameNode("free", "Renamed meanwhile");
+		};
+		expect(await setDone("task")).toMatchObject(refused);
+		main.states.phase = "passed";
+		main.whileAsked = () => {
+			main.whileAsked = () => undefined;
+			store().loadSchema(makeSchema(), "/p/other.json");
+		};
+		await applyStatusEvents([
+			{ nodeId: "task", status: "completed", lastEventAt: 1 },
+		]);
+		expect(statusOf("task")).toBe("in-progress");
+	});
+
+	it("keeps an expectedRevision good when the write starts the work", async () => {
+		const { agentRevision } = store();
+		const args = { nodeId: "files", status: "in-progress" };
+		expect(
+			(
+				await call("updateNodeStatus", {
+					...args,
+					expectedRevision: agentRevision,
+				})
+			).ok,
+		).toBe(true);
+		expect(node("files")?.check).toMatchObject({ locked: true });
 	});
 });
 

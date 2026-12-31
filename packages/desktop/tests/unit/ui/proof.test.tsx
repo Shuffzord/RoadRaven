@@ -95,7 +95,13 @@ function seed(extra: Partial<RoadmapNode> = {}): void {
 /** Put a state in the store, as the main process would keep answering it. */
 function show(state: CheckStateName, about: Partial<CheckState> = {}): void {
 	states.n1 = { state, ...about };
-	useProofStore.getState().setStates([{ nodeId: "n1", state, ...about }], []);
+	setStates([{ nodeId: "n1", state, ...about }]);
+}
+
+function setStates(list: CheckState[]) {
+	useProofStore.setState({
+		states: Object.fromEntries(list.map((s) => [s.nodeId, s])),
+	});
 }
 
 const button = (name: string) =>
@@ -146,7 +152,7 @@ describe("NodeProofBadge", () => {
 describe("a done node nothing checked", () => {
 	it("says so on its card, and not on others", () => {
 		seed({ status: "completed" });
-		useProofStore.getState().setStates([], ["n1"]);
+		useProofStore.setState({ bareDone: { n1: "unchecked" } });
 		render(<NodeProofBadge nodeId="n1" />);
 		expect(screen.getByText("Done, not checked")).toBeTruthy();
 		cleanup();
@@ -171,14 +177,11 @@ describe("ProofPill", () => {
 				{ id: "n3", title: "C", status: "not-started", check: RUN },
 			],
 		});
-		useProofStore.getState().setStates(
-			[
-				{ nodeId: "n1", state: "needs-approval" },
-				{ nodeId: "n2", state: "needs-approval" },
-				{ nodeId: "n3", state: "passed" },
-			],
-			[],
-		);
+		setStates([
+			{ nodeId: "n1", state: "needs-approval" },
+			{ nodeId: "n2", state: "needs-approval" },
+			{ nodeId: "n3", state: "passed" },
+		]);
 		render(<ProofPill />);
 		click("2 checks need your OK");
 		await waitFor(() => expect(request.approveChecks).toHaveBeenCalledOnce());

@@ -10,12 +10,14 @@ export interface UnprovenMove {
 	blockers: CheckState[];
 }
 
+/** What a done node without a check of its own has to say for itself. */
+export type BareDone = "unchecked" | "unproven";
+
 interface ProofState {
 	/** By node id; only nodes with a check of their own. */
 	states: Record<string, CheckState>;
-	/** Done nodes no check and no person vouches for (core's uncheckedDone). */
-	unchecked: ReadonlySet<string>;
-	setStates: (states: CheckState[], unchecked: string[]) => void;
+	/** By node id; done nodes that no check, or no passing one, vouches for. */
+	bareDone: Record<string, BareDone>;
 	/** Waiting for the user's word in UnprovenDialog. */
 	pending: UnprovenMove | null;
 	setPending: (pending: UnprovenMove | null) => void;
@@ -23,12 +25,7 @@ interface ProofState {
 
 export const useProofStore = create<ProofState>((set) => ({
 	states: {},
-	unchecked: new Set(),
-	setStates: (states, unchecked) =>
-		set({
-			states: Object.fromEntries(states.map((s) => [s.nodeId, s])),
-			unchecked: new Set(unchecked),
-		}),
+	bareDone: {},
 	pending: null,
 	setPending: (pending) => set({ pending }),
 }));

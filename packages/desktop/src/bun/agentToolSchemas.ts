@@ -269,7 +269,9 @@ export function validateToolInput(
 	method: string,
 	params: Record<string, unknown>,
 ): ValidationResult {
-	const schema = TOOL_SCHEMAS[method];
+	const schema = Object.hasOwn(TOOL_SCHEMAS, method)
+		? TOOL_SCHEMAS[method]
+		: undefined;
 	if (!schema) {
 		// Unknown method — let the renderer handle it (returns unknown_tool).
 		return { ok: true, data: params };

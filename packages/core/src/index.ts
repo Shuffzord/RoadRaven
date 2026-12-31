@@ -1,6 +1,7 @@
 export type { NewNodeCheck, NodeCheck } from "./check.ts";
 export {
 	checksGuarding,
+	doneClaims,
 	NewNodeCheckSchema,
 	NodeCheckSchema,
 } from "./check.ts";

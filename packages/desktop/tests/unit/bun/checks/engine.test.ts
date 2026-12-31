@@ -8,6 +8,7 @@ import {
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,6 +171,55 @@ describe("approval", () => {
 		expect(existsSync(mark)).toBe(false);
 	});
 
+	it("does not run a filter that came with the repository, submodules included", async () => {
+		const mark = join(home, "ran");
+		const part = join(home, "part");
+		const filtered = (cwd: string) => {
+			const run = (...args: string[]) => execFileSync("git", args, { cwd });
+			writeFileSync(join(cwd, ".gitattributes"), "* filter=x");
+			run("add", "-A");
+			run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+			run("config", "filter.x.clean", `sh -c 'touch ${mark}; cat'`);
+			// Same size, new time: git has to read the file to be sure.
+			for (const file of ["done.txt"]) {
+				const past = new Date(2001, 0, 1);
+				utimesSync(join(cwd, file), past, past);
+			}
+		};
+		mkdirSync(part);
+		execFileSync("git", ["init", "-q"], { cwd: part });
+		writeFileSync(join(part, "done.txt"), "no");
+		execFileSync("git", ["add", "-A"], { cwd: part });
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+			{ cwd: part },
+		);
+		const clone = [
+			"-c",
+			"protocol.file.allow=always",
+			"submodule",
+			"add",
+			"-q",
+		];
+		git(...clone, part, "part");
+		git("commit", "-qm", "part");
+		filtered(join(repo, "part"));
+		git("commit", "-qam", "part moved");
+		filtered(repo);
+		git("status"); // the setup is one that does run it
+		expect(existsSync(mark)).toBe(true);
+		rmSync(mark);
+		const past = new Date(2002, 0, 1);
+		for (const dir of [repo, join(repo, "part")])
+			utimesSync(join(dir, "done.txt"), past, past);
+
+		const check = { landedOn: "main" };
+		await allow(check);
+		expect((await run(target(check))).state).toBe("passed");
+		expect(existsSync(mark)).toBe(false);
+	});
+
 	it("does not start a program the repository's config names", async () => {
 		const mark = join(home, "ran");
 		git("config", "core.fsmonitor", `touch ${mark}`);
@@ -240,6 +290,30 @@ describe("proof", () => {
 			git("update-index", `--no-${flag}`, "done.txt");
 			git("checkout", "done.txt");
 		}
+	});
+
+	it("sees a hidden file that was deleted", async () => {
+		git("update-index", "--skip-worktree", "tests/a.test.ts");
+		rmSync(join(repo, "tests/a.test.ts"));
+		expect((await run(target(DONE_SAYS_YES))).reason).toContain("a.test.ts");
+	});
+
+	it("belongs to one roadmap file, whatever ids another one uses", async () => {
+		commit({ "done.txt": "yes", "other.json": "{}" });
+		await run(target(DONE_SAYS_YES));
+		const [other] = await engine.states({
+			filePath: join(repo, "other.json"),
+			targets: [target(DONE_SAYS_YES)],
+		});
+		expect(other.state).toBe("not-run");
+	});
+
+	it("does not pass on a commit older than the start of the work", async () => {
+		commit({ "done.txt": "yes" });
+		const base = commit({ "done.txt": "no" });
+		git("checkout", "-q", "HEAD~1");
+		const check = { ...DONE_SAYS_YES, base };
+		expect((await run(target(check))).reason).toContain("older than");
 	});
 
 	it("throws the result away when the tree or HEAD moves during the run", async () => {
@@ -339,6 +413,37 @@ describe("files", () => {
 		expect((await run(target(check))).reason).toContain("no file in the");
 	});
 
+	it("does not count what another line of history changed", async () => {
+		git("checkout", "-q", "-b", "side");
+		commit({ "src/a.ts": "1" });
+		git("checkout", "-q", "main");
+		const base = commit({ "b.txt": "1" });
+		git("checkout", "-q", "side");
+		const check = { files: { changed: ["src/**"] }, base };
+		await allow(check);
+		expect((await run(target(check))).reason).toContain("does not build on");
+	});
+
+	it("sees a submodule move, whatever the repository says to ignore", async () => {
+		const add = (id: string) =>
+			git(
+				"update-index",
+				"--add",
+				"--cacheinfo",
+				`160000,${id.repeat(40)},part`,
+			);
+		add("a");
+		git("commit", "-qm", "part");
+		const base = git("rev-parse", "HEAD");
+		git("config", "diff.ignoreSubmodules", "all");
+		add("b");
+		git("commit", "-qm", "part moved");
+		mkdirSync(join(repo, "part"));
+		const check = { files: { unchanged: ["part"] }, base };
+		await allow(check);
+		expect((await run(target(check))).reason).toContain("part changed");
+	});
+
 	it("fails without that commit", async () => {
 		const check = { files: { unchanged: ["tests/**"] } };
 		await allow(check);
@@ -406,6 +511,35 @@ describe("where", () => {
 			(await engine.states({ filePath, targets: [target(DONE_SAYS_YES)] }))[0];
 		expect((await ask(join(home, "x.json"))).state).toBe("unavailable");
 		expect((await ask(null)).reason).toContain("save the roadmap");
+	});
+
+	it("is not fooled by a local branch named like the remote's", async () => {
+		const check = { landedOn: "origin/main" };
+		await allow(check);
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		commit({ "a.txt": "1" });
+		git("branch", "origin/main");
+		expect((await run(target(check))).reason).toContain("not on origin/main");
+	});
+
+	it("does not check a remote-only branch in the wrong tree", async () => {
+		await allow(DONE_SAYS_YES);
+		git("checkout", "-q", "--detach");
+		commit({ "a.txt": "1" });
+		git("update-ref", "refs/remotes/origin/feat", "HEAD");
+		git("checkout", "-q", "main");
+		const there = target(DONE_SAYS_YES, { branch: "feat" });
+		expect((await state(there)).reason).toContain("not merged");
+	});
+
+	it("takes no more checks at once than it can answer", async () => {
+		const targets = Array.from({ length: 101 }, (_, i) =>
+			target(DONE_SAYS_YES, { nodeId: `n${i}` }),
+		);
+		await allow(DONE_SAYS_YES);
+		const answers = await engine.run({ filePath: roadmap, targets }, 1000);
+		expect(answers[100].reason).toContain("at once");
+		expect(runs()).toBe(0);
 	});
 
 	it("checks that the commit is on a branch", async () => {

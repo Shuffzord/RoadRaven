@@ -1,8 +1,9 @@
 // The renderer's side of node checks: describes the open roadmap's checks to
 // the main process, which runs and judges them (docs/node-proof.md).
 import {
+	doneClaims,
+	HUMAN_TYPE,
 	type NodeCheck,
-	uncheckedDone,
 } from "../../../../../packages/core/src/check";
 import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
@@ -12,7 +13,7 @@ import type {
 	CheckRpc,
 	CheckState,
 } from "../../../../../shared/checks";
-import { useProofStore } from "../store/proofStore";
+import { type BareDone, useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 
 /** Ask the main process; null outside the app or when it does not answer. */
@@ -116,16 +117,44 @@ export function checkedNodeIds(): string[] {
 	return [...nodeIndex.values()].filter((n) => n.check).map((n) => n.id);
 }
 
+/** Old proof counts here: the node that holds the check says that it is old. */
+const VOUCHES = new Set<string>(["passed", "accepted", "stale"]);
+
+/** A parent is as proven as what is under it, a `uat` node as its person. */
+const needsVouching = (node: RoadmapNode) =>
+	!node.children?.length && node.type !== HUMAN_TYPE;
+
+/** Done nodes without a check of their own that nothing vouches for. */
+function findBareDone(states: CheckState[]): Record<string, BareDone> {
+	const { schema, nodeIndex } = useRoadmapStore.getState();
+	const doubtful = new Set(
+		states.filter((s) => !VOUCHES.has(s.state)).map((s) => s.nodeId),
+	);
+	const claims = doneClaims(schema?.nodes ?? [], (node) =>
+		isDone(schema ?? {}, node.status),
+	);
+	const lines: Record<string, BareDone> = {};
+	for (const [id, checkIds] of claims) {
+		const node = nodeIndex.get(id);
+		if (!node || node.check) continue;
+		if ([...checkIds].some((checkId) => doubtful.has(checkId)))
+			lines[id] = "unproven";
+		else if (checkIds.size === 0 && needsVouching(node))
+			lines[id] = "unchecked";
+	}
+	return lines;
+}
+
 /** Bring proofStore up to date; answers the states. */
 export async function refreshProof(): Promise<CheckState[]> {
 	const nodeIds = checkedNodeIds();
 	const known = Object.keys(useProofStore.getState().states).length;
 	if (nodeIds.length === 0 && known === 0) return [];
 	const states = nodeIds.length > 0 ? await checkStates(nodeIds) : [];
-	const { schema, nodeIndex } = useRoadmapStore.getState();
-	const unchecked = uncheckedDone(schema?.nodes ?? [], ({ id }) =>
-		isDone(schema ?? {}, nodeIndex.get(id)?.status ?? ""),
-	);
-	useProofStore.getState().setStates(states, unchecked);
+	useProofStore.setState({
+		states: Object.fromEntries(states.map((s) => [s.nodeId, s])),
+		// Without any check in the roadmap, done is what it always was.
+		bareDone: nodeIds.length > 0 ? findBareDone(states) : {},
+	});
 	return states;
 }

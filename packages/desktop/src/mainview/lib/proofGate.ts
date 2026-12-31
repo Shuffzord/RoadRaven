@@ -15,24 +15,36 @@ type EventUpdates = Parameters<
 
 const PROVEN = new Set(["passed", "accepted"]);
 
-const categoryIn = (status: string) =>
+export const categoryIn = (status: string) =>
 	categoryOf(useRoadmapStore.getState().schema ?? {}, status);
 
 /** The checks a move to `status` needs; empty when it needs none. */
-export function checksForMove(
-	nodeId: string,
-	status: string,
-	changes: NodeChange[] = [],
-): string[] {
+export function checksForMove(nodeId: string, status: string): string[] {
 	const { schema, nodeIndex } = useRoadmapStore.getState();
 	if (!schema || nodeIndex.get(nodeId)?.status === status) return [];
-	if (categoryIn(status) !== "done") return [];
-	const added = new Set(changes.filter((c) => c.check).map((c) => c.id));
-	return checksGuarding(
-		schema.nodes,
-		nodeId,
-		(n) => n.check !== undefined || added.has(n.id),
-	);
+	return categoryIn(status) === "done"
+		? checksGuarding(schema.nodes, nodeId)
+		: [];
+}
+
+/** How often to look again when the roadmap changes under a judgement. */
+const LOOKS = 5;
+
+/**
+ * What `judge` says of the roadmap as it is when it answers. It waits for the
+ * main process, and meanwhile another write, or another file, could make its
+ * answer one about a roadmap that is gone. Null when that keeps happening.
+ */
+export async function judgeCurrent<T>(
+	judge: () => Promise<T>,
+): Promise<T | null> {
+	for (let look = 0; look < LOOKS; look++) {
+		const { agentRevision } = useRoadmapStore.getState();
+		const verdict = await judge();
+		if (useRoadmapStore.getState().agentRevision === agentRevision)
+			return verdict;
+	}
+	return null;
 }
 
 /** Those of `checkIds` that have not passed for the current commit. */
@@ -55,8 +67,8 @@ export function startsWork(nodeId: string, status: string): boolean {
 	);
 }
 
-/** Note the commit work on the node starts at, for checks that need it. */
-export async function noteStart(nodeId: string): Promise<void> {
+/** Lock the check of a node whose work starts, and note the commit. */
+async function noteStart(nodeId: string): Promise<void> {
 	const node = useRoadmapStore.getState().nodeIndex.get(nodeId);
 	if (!node?.check) return;
 	const check = await startedCheck(node.check, node.git?.branch);
@@ -88,15 +100,19 @@ export async function applyStatusEvents(
 	updates: EventUpdates,
 	replayed = false,
 ): Promise<void> {
-	const { applyEventBatch, nodeIndex } = useRoadmapStore.getState();
+	const { applyEventBatch, nodeIndex, filePath } = useRoadmapStore.getState();
 	const guarded = updates.map((u) => checksForMove(u.nodeId, u.status));
 	const started = updates.filter((u) => startsWork(u.nodeId, u.status));
 	applyEventBatch(updates.filter((_, i) => guarded[i].length === 0));
 	for (const { nodeId } of started) await noteStart(nodeId);
 	for (const [i, update] of updates.entries()) {
 		if (guarded[i].length === 0) continue;
-		const blockers = await unprovenOf(guarded[i]);
-		if (blockers.length === 0) applyEventBatch([update]);
+		const blockers = await judgeCurrent(() =>
+			unprovenOf(checksForMove(update.nodeId, update.status)),
+		);
+		// Another roadmap was opened meanwhile: the event was not about it.
+		if (useRoadmapStore.getState().filePath !== filePath) return;
+		if (blockers?.length === 0) applyEventBatch([update]);
 		else if (!replayed)
 			useToastStore.getState().pushToast({
 				type: "file_error",

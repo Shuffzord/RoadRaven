@@ -19,13 +19,13 @@ const visible = (max: number) =>
 // pattern with braces or "not" would match nothing and hold for ever.
 const Patterns = z
 	.array(
-		visible(500).regex(
+		visible(200).regex(
 			/^[^!/{},][^{},]*$/,
 			"must be a git pattern from the project folder, without { } , or a leading ! or /: list several patterns instead",
 		),
 	)
 	.min(1)
-	.max(50);
+	.max(20);
 
 /** Short enough to be read whole in the approval window. */
 const COMMAND_MAX = 1000;
@@ -87,81 +87,48 @@ export type NodeCheck = z.infer<typeof NodeCheckSchema>;
 /** The node type whose "done" is a person's own judgement. */
 export const HUMAN_TYPE = "uat";
 
-type CheckedNode = {
+export type CheckedNode = {
 	id: string;
 	type?: string;
 	check?: NodeCheck;
 	children?: CheckedNode[];
 };
 
-function pathTo(nodes: readonly CheckedNode[], id: string): CheckedNode[] {
-	for (const node of nodes) {
-		if (node.id === id) return [node];
-		const below = pathTo(node.children ?? [], id);
-		if (below.length > 0) return [node, ...below];
-	}
-	return [];
-}
+const withFirst = (first: string | undefined, rest: string[]) =>
+	first === undefined ? rest : [first, ...rest];
 
 /**
- * Done nodes nothing vouches for: no check on or above them, and no person's
- * judgement. Only in a plan that uses checks; elsewhere that is just normal.
+ * What the done nodes of a plan claim: for each, the ids of the nodes whose
+ * checks must have passed. That is its own check, else its nearest ancestor's
+ * (not for a `uat` node), and every one below it. A node that nothing guards
+ * claims nothing and has an empty set.
  */
-export function uncheckedDone(
-	nodes: readonly CheckedNode[],
-	isDone: (node: CheckedNode) => boolean,
-): string[] {
-	const found: string[] = [];
-	let checks = 0;
-	const walk = (node: CheckedNode) => {
-		if (node.check) {
-			checks += checkedIdsIn(node).length;
-			return;
+export function doneClaims<T extends CheckedNode>(
+	nodes: readonly T[],
+	isDone: (node: T) => boolean,
+): Map<string, Set<string>> {
+	const claims = new Map<string, Set<string>>();
+	const walk = (node: T, guard: string | undefined): string[] => {
+		const own = node.check ? node.id : undefined;
+		const below = ((node.children ?? []) as T[]).flatMap((child) =>
+			walk(child, own ?? guard),
+		);
+		if (isDone(node)) {
+			const above = node.type === HUMAN_TYPE ? own : (own ?? guard);
+			// Two nodes with one id share their claims, so neither hides the other's.
+			const shared = claims.get(node.id) ?? [];
+			claims.set(node.id, new Set([...shared, ...withFirst(above, below)]));
 		}
-		// A parent is as proven as what is under it.
-		const isLeaf = !node.children?.length;
-		if (isLeaf && node.type !== HUMAN_TYPE && isDone(node)) found.push(node.id);
-		node.children?.forEach(walk);
+		return withFirst(own, below);
 	};
-	nodes.forEach(walk);
-	return checks > 0 ? found : [];
+	for (const node of nodes) walk(node, undefined);
+	return claims;
 }
 
-/** The ids of the nodes at and under `node` that have a check. */
-export function checkedIdsIn(
-	node: CheckedNode,
-	hasCheck: (node: CheckedNode) => boolean = (n) => n.check !== undefined,
-): string[] {
-	const below = (node.children ?? []).flatMap((c) => checkedIdsIn(c, hasCheck));
-	return hasCheck(node) ? [node.id, ...below] : below;
-}
-
-/**
- * The nearest node at or above `nodeId` that has a check: it guards every
- * node below it without one of its own.
- */
-export function guardAt(
-	nodes: readonly CheckedNode[],
-	nodeId: string,
-	hasCheck: (node: CheckedNode) => boolean = (n) => n.check !== undefined,
-): string | undefined {
-	return pathTo(nodes, nodeId).reverse().find(hasCheck)?.id;
-}
-
-/**
- * The nodes whose checks must have passed before `nodeId` may be done: its
- * own, else its nearest ancestor's (not for a `uat` node), and every one
- * below it. Empty when nothing guards the node.
- */
+/** The nodes whose checks must have passed before `nodeId` may be done. */
 export function checksGuarding(
 	nodes: readonly CheckedNode[],
 	nodeId: string,
-	hasCheck: (node: CheckedNode) => boolean = (n) => n.check !== undefined,
 ): string[] {
-	const node = pathTo(nodes, nodeId).at(-1);
-	if (!node) return [];
-	const own = checkedIdsIn(node, hasCheck);
-	if (hasCheck(node) || node.type === HUMAN_TYPE) return own;
-	const guard = guardAt(nodes, nodeId, hasCheck);
-	return guard ? [guard, ...own] : own;
+	return [...(doneClaims(nodes, (n) => n.id === nodeId).get(nodeId) ?? [])];
 }

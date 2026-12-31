@@ -1,5 +1,7 @@
 import type { CheckState, CheckStateName } from "../../../../../shared/checks";
 
+import type { BareDone } from "../store/proofStore";
+
 type Tone = "good" | "bad" | "plain";
 export interface ProofText {
 	text: string;
@@ -22,13 +24,13 @@ const WHILE_OPEN: Record<CheckStateName, (s: CheckState) => ProofText> = {
 	unavailable: () => ({ text: "⚠ Check cannot run", tone: "bad" }),
 };
 
-/** A done node without any check, in a roadmap that uses checks. */
-export const UNCHECKED: ProofText = {
-	text: "Done, not checked",
-	tone: "plain",
-};
-
 const NO_PROOF: ProofText = { text: "⚠ Done without proof", tone: "bad" };
+
+/** The line of a done node without a check of its own. */
+export const BARE_DONE: Record<BareDone, ProofText> = {
+	unchecked: { text: "Done, not checked", tone: "plain" },
+	unproven: NO_PROOF,
+};
 
 /** What a done node says differently: an unproven done is a warning. */
 const WHEN_DONE: Partial<typeof WHILE_OPEN> = {

@@ -15,19 +15,29 @@ const SAFE = [
 	"-c",
 	"core.hooksPath=/dev/null",
 ];
-/** For diffs: no external diff program and no textconv filter. */
-const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv"];
+/** For diffs: no external program, and submodules whatever the config says. */
+const PLAIN_DIFF = [
+	"--no-ext-diff",
+	"--no-textconv",
+	"--ignore-submodules=none",
+];
 
 /** Output of a finished program; code -1 when it could not run or timed out. */
 export function capture(
 	bin: string,
 	args: string[],
 	cwd: string,
+	extraEnv: Record<string, string> = {},
 ): Promise<{ code: number; out: string }> {
 	return new Promise((resolve) => {
 		const child = spawn(findProgram(bin), args, {
 			cwd,
-			env: { ...cleanEnv(), GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" },
+			env: {
+				...cleanEnv(),
+				GIT_TERMINAL_PROMPT: "0",
+				GIT_NO_LAZY_FETCH: "1",
+				...extraEnv,
+			},
 			stdio: ["ignore", "pipe", "ignore"],
 			timeout: TIMEOUT_MS,
 			windowsHide: true,
@@ -112,15 +122,59 @@ export async function findRepository(
 	return home ? { id, home, worktrees } : null;
 }
 
-export async function branchExists(cwd: string, branch: string) {
-	const ref = `refs/heads/${branch}`;
-	return (await git(cwd, "show-ref", "--verify", "--quiet", ref)).code === 0;
+/**
+ * A branch name as a full ref: "origin/main" is the remote's branch even when
+ * there is a local branch of that name. Undefined when there is no such branch.
+ */
+export async function branchRef(
+	cwd: string,
+	branch: string,
+	places = ["refs/remotes/", "refs/heads/"],
+): Promise<string | undefined> {
+	for (const place of places) {
+		const ref = place + branch;
+		const { code } = await git(cwd, "show-ref", "--verify", "--quiet", ref);
+		if (code === 0) return ref;
+	}
+	return undefined;
+}
+
+/**
+ * Answers about two commits, which never change, by the question. Kept: the
+ * cards ask again every few seconds.
+ */
+const known = new Map<string, Promise<boolean>>();
+const MOST_KNOWN = 5000;
+const HASH = /^[0-9a-f]{40,64}$/;
+
+function remembered(
+	question: string[],
+	commits: string[],
+	ask: () => Promise<{ code: number }>,
+): Promise<boolean> {
+	const key = [...question, ...commits].join("\0");
+	const before = known.get(key);
+	if (before) return before;
+	const answer = ask().then(({ code }) => {
+		// 0 is yes and 1 is no; anything else is git failing this time.
+		if (code !== 0 && code !== 1) known.delete(key);
+		return code === 0;
+	});
+	if (known.size >= MOST_KNOWN) known.clear();
+	if (commits.every((commit) => HASH.test(commit))) known.set(key, answer);
+	return answer;
 }
 
 /** Whether `commit` (a hash or a ref) is `head` or one of its ancestors. */
-export async function isAncestor(cwd: string, commit: string, head: string) {
+export function isAncestor(
+	cwd: string,
+	commit: string,
+	head: string,
+): Promise<boolean> {
 	const args = ["merge-base", "--is-ancestor", "--end-of-options"];
-	return (await git(cwd, ...args, commit, head)).code === 0;
+	return remembered(["ancestor", cwd], [commit, head], () =>
+		git(cwd, ...args, commit, head),
+	);
 }
 
 const glob = (pattern: string) => `:(top,glob)${pattern}`;
@@ -128,22 +182,68 @@ const glob = (pattern: string) => `:(top,glob)${pattern}`;
 const exceptPaths = (paths: string[]) =>
 	paths.map((path) => `:(exclude,top,literal)${path}`);
 
-/** Whether any tracked file matches `pattern`. */
-export async function matchesAny(cwd: string, pattern: string) {
-	const { out } = await git(cwd, "ls-files", "-z", "--", glob(pattern));
-	return out !== "";
+/** Filters (clean, smudge) that a repository or a submodule itself defines. */
+async function ownFilters(cwd: string): Promise<string[]> {
+	const [config, files] = await Promise.all([
+		git(cwd, "config", "-z", "--show-scope", "--get-regexp", "^filter\\."),
+		git(cwd, "ls-files", "-s", "-z"),
+	]);
+	const names = config.out.split("\0").flatMap((field, i, fields) => {
+		// Pairs of scope and "filter.<name>.<key>\n<value>".
+		const own = i % 2 === 1 && /^(local|worktree)$/.test(fields[i - 1]);
+		return (
+			(own && /^filter\.([\s\S]*)\.[^.\n]*(?:\n|$)/.exec(field)?.[1]) || []
+		);
+	});
+	const submodules = files.out
+		.split("\0")
+		.filter((line) => line.startsWith("160000 "))
+		.map((line) => join(cwd, line.slice(line.indexOf("\t") + 1)))
+		.filter((path) => existsSync(join(path, ".git")));
+	const below = await Promise.all(submodules.map(ownFilters));
+	return [...names, ...below.flat()];
+}
+
+/**
+ * `git status` runs the clean filter of a file it is unsure about. One that
+ * the user set up (git lfs) may; one that came with the repository may not,
+ * and is switched off here, for the submodules too.
+ */
+async function withoutOwnFilters(cwd: string): Promise<Record<string, string>> {
+	const names = [...new Set(await ownFilters(cwd))];
+	const settings = names.flatMap((name) => [
+		[`filter.${name}.clean`, ""],
+		[`filter.${name}.smudge`, ""],
+		[`filter.${name}.process`, ""],
+		[`filter.${name}.required`, "false"],
+	]);
+	return Object.fromEntries([
+		["GIT_CONFIG_COUNT", String(settings.length)],
+		...settings.flatMap(([key, value], i) => [
+			[`GIT_CONFIG_KEY_${i}`, key],
+			[`GIT_CONFIG_VALUE_${i}`, value],
+		]),
+	]);
+}
+
+/** Whether tracked files match `pattern` and all of them are checked out. */
+export async function hasAll(cwd: string, pattern: string): Promise<boolean> {
+	const { out } = await git(cwd, "ls-files", "-v", "-z", "--", glob(pattern));
+	return out !== "" && !out.split("\0").some((line) => line.startsWith("S "));
 }
 
 /** Whether two commits hold the same project, `ignored` paths aside. */
-export async function sameContent(
+export function sameContent(
 	cwd: string,
 	a: string,
 	b: string,
 	ignored: string[],
 ): Promise<boolean> {
-	if (a === b) return true;
+	if (a === b) return Promise.resolve(true);
 	const range = ["--quiet", a, b, "--", ":/", ...exceptPaths(ignored)];
-	return (await git(cwd, "diff", ...PLAIN_DIFF, ...range)).code === 0;
+	return remembered(["same", cwd, ...ignored], [a, b], () =>
+		git(cwd, "diff", ...PLAIN_DIFF, ...range),
+	);
 }
 
 /** Files matching `pattern` that changed between two commits; null = git failed. */
@@ -170,18 +270,23 @@ export async function changedFiles(
 
 /**
  * Tracked files git was told not to look at: assume-unchanged ones, and
- * skip-worktree ones that are there anyway (a sparse checkout leaves them out).
- * Null = git failed.
+ * skip-worktree ones. A sparse checkout is made of the latter, so there only
+ * those that are present anyway count. Null = git failed.
  */
 async function hiddenFiles(cwd: string): Promise<string[] | null> {
-	const { code, out } = await git(cwd, "ls-files", "-v", "-z", ":/");
-	if (code !== 0) return null;
-	return out
+	const [list, sparse] = await Promise.all([
+		git(cwd, "ls-files", "-v", "-z", ":/"),
+		git(cwd, "config", "--type=bool", "core.sparseCheckout"),
+	]);
+	if (list.code !== 0) return null;
+	const isSparse = sparse.out.trim() === "true";
+	return list.out
 		.split("\0")
 		.filter(
 			(line) =>
 				/^[a-z] /.test(line) ||
-				(line.startsWith("S ") && existsSync(join(cwd, line.slice(2)))),
+				(line.startsWith("S ") &&
+					(!isSparse || existsSync(join(cwd, line.slice(2))))),
 		)
 		.map((line) => line.slice(2));
 }
@@ -197,19 +302,25 @@ export async function snapshot(
 	cwd: string,
 	ignored: string[],
 ): Promise<Snapshot | null> {
+	const safe = await withoutOwnFilters(cwd);
 	const [head, status, hidden] = await Promise.all([
 		git(cwd, "rev-parse", "--verify", "HEAD"),
-		git(
+		capture(
+			"git",
+			[
+				...SAFE,
+				"status",
+				"--porcelain=v1",
+				"-z",
+				"--no-renames",
+				"--untracked-files=all",
+				"--ignore-submodules=none",
+				"--",
+				":/",
+				...exceptPaths(ignored),
+			],
 			cwd,
-			"status",
-			"--porcelain=v1",
-			"-z",
-			"--no-renames",
-			"--untracked-files=all",
-			"--ignore-submodules=none",
-			"--",
-			":/",
-			...exceptPaths(ignored),
+			safe,
 		),
 		hiddenFiles(cwd),
 	]);

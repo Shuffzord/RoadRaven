@@ -16,11 +16,11 @@ import {
 	saveProof,
 } from "./checkStore";
 import {
-	branchExists,
+	branchRef,
 	changedFiles,
 	findRepository,
+	hasAll,
 	isAncestor,
-	matchesAny,
 	type Repository,
 	type Snapshot,
 	sameContent,
@@ -32,6 +32,8 @@ import { type CommandResult, runCommand } from "./runCommand";
 
 const DEFAULT_TIMEOUT_SEC = 600;
 const SHOWN_FILES = 5;
+/** Each check costs git a few processes, and any local program can ask. */
+const MOST_AT_ONCE = 100;
 
 const UNSAVED = "save the roadmap first";
 
@@ -42,21 +44,31 @@ interface Place {
 	repo: Repository;
 	/** The roadmap's own files, relative to a worktree. */
 	ignored: string[];
+	/** The roadmap file, as its nodes' proofs are filed under. */
+	roadmap: string;
 }
+
+/** Where a node's proof is kept: two roadmaps can use one node id. */
+const slotOf = ({ roadmap }: Place, nodeId: string) => `${roadmap}#${nodeId}`;
+
+/** A node with a check anywhere: its repository and slot. */
+const keyOf = (place: Place, nodeId: string) =>
+	`${place.repo.id}\0${slotOf(place, nodeId)}`;
 
 /** What a command approval covers: the exact folder and argv. */
 const commandKey = (check: NodeCheck) =>
 	JSON.stringify([check.cwd ?? "", ...(check.run ?? [])]);
 
-/** Identity of a check: a proof for another one does not count. */
-function checkKey({ run, cwd, files, landedOn, pr }: NodeCheck): string {
+/** Identity of a check: a proof for another one, or another PR, is not its. */
+function checkKey({ check, repo, pr: number }: CheckTarget): string {
+	const { run, cwd, files, landedOn, pr } = check;
 	return JSON.stringify([
 		run,
 		cwd,
 		files?.changed,
 		files?.unchanged,
 		landedOn,
-		pr,
+		pr && [pr, repo, number],
 	]);
 }
 
@@ -75,20 +87,20 @@ async function locate(
 	const repo = await findRepository(folder);
 	if (!repo) return `${folder} is not in a git repository with a commit`;
 	const root = repo.home.path;
+	const inProject = (path: string) => {
+		try {
+			const real = join(realpathSync(dirname(path)), basenameOf(path));
+			return relative(root, real).split(sep).join("/");
+		} catch {
+			return "..";
+		}
+	};
 	const ignored = [filePath, ...ownFiles()]
-		.map((path) => {
-			try {
-				return relative(
-					root,
-					join(realpathSync(dirname(path)), basenameOf(path)),
-				);
-			} catch {
-				return "..";
-			}
-		})
-		.filter((path) => !path.startsWith(".."))
-		.map((path) => path.split(sep).join("/"));
-	return { repo, ignored };
+		.map(inProject)
+		.filter((path) => !path.startsWith(".."));
+	const own = inProject(filePath);
+	const roadmap = own.startsWith("..") ? filePath : own;
+	return { repo, ignored, roadmap };
 }
 
 const basenameOf = (path: string) => path.slice(dirname(path).length + 1);
@@ -102,9 +114,12 @@ async function treeOf(
 	const tree = repo.worktrees.find((t) => t.branch === branch);
 	if (tree) return tree;
 	const { path, head } = repo.home;
-	const elsewhere =
-		(await branchExists(path, branch)) &&
-		!(await isAncestor(path, `refs/heads/${branch}`, head));
+	// Gone everywhere: it was merged and deleted, which is how most end.
+	const ref = await branchRef(path, branch, [
+		"refs/heads/",
+		"refs/remotes/origin/",
+	]);
+	const elsewhere = ref && !(await isAncestor(path, ref, head));
 	return elsewhere
 		? `branch ${branch} is not merged and not checked out in any worktree`
 		: repo.home;
@@ -160,12 +175,11 @@ async function verdict(
 }
 
 /** The stored proof of this node for this very check. */
-function proofFor(project: string, target: CheckTarget): Proof | undefined {
-	const proofs = proofsOf(project);
-	const proof = Object.hasOwn(proofs, target.nodeId)
-		? proofs[target.nodeId]
-		: undefined;
-	return proof?.check === checkKey(target.check) ? proof : undefined;
+function proofFor(place: Place, target: CheckTarget): Proof | undefined {
+	const proofs = proofsOf(place.repo.id);
+	const slot = slotOf(place, target.nodeId);
+	const proof = Object.hasOwn(proofs, slot) ? proofs[slot] : undefined;
+	return proof?.check === checkKey(target) ? proof : undefined;
 }
 
 /**
@@ -232,9 +246,9 @@ export class CheckEngine {
 				needsFolder: place !== UNSAVED,
 			};
 		const project = place.repo.id;
-		if (this.active.has(`${project}\0${nodeId}`))
+		if (this.active.has(keyOf(place, nodeId)))
 			return { nodeId, state: "running" };
-		const proof = proofFor(project, target);
+		const proof = proofFor(place, target);
 		// Your word is for the node as you left it: reopened, it needs a check.
 		if (proof?.accepted && target.done)
 			return { ...describe(nodeId, proof), state: "accepted" };
@@ -258,7 +272,7 @@ export class CheckEngine {
 		if (!isAllowed(project, target.check))
 			return { ...judged, state: "needs-approval" };
 		return judged.state === "not-run"
-			? { ...judged, reason: this.obstacles.get(`${project}\0${nodeId}`) }
+			? { ...judged, reason: this.obstacles.get(keyOf(place, nodeId)) }
 			: judged;
 	}
 
@@ -273,25 +287,35 @@ export class CheckEngine {
 	): Promise<CheckState[]> {
 		const place = await locate(request.filePath, this.ownFiles);
 		if (typeof place === "string") return this.states(request);
-		const keyOf = (t: CheckTarget) => `${place.repo.id}\0${t.nodeId}`;
+		if (request.targets.length > MOST_AT_ONCE)
+			return request.targets.map(({ nodeId }) => ({
+				nodeId,
+				state: "unavailable",
+				reason: `more than ${MOST_AT_ONCE} checks at once: run them a phase at a time`,
+			}));
 		const states = await this.states(request);
 		const results: Results = new Map();
-		const due = again ? /^(stale|failed|not-run)$/ : /^(stale|not-run)$/;
 		for (const [i, target] of request.targets.entries()) {
-			const key = keyOf(target);
-			if (!due.test(states[i].state) || this.active.has(key)) continue;
-			if (this.unread.has(key) && !again) continue;
-			this.active.set(key, this.runOne(key, place, target, results));
+			const key = keyOf(place, target.nodeId);
+			if (this.isDue(key, states[i].state, again))
+				this.active.set(key, this.runOne(key, place, target, results));
 		}
 		const jobs = request.targets.map((target) =>
-			this.active.get(keyOf(target)),
+			this.active.get(keyOf(place, target.nodeId)),
 		);
 		await Promise.race([
 			Promise.all(jobs),
 			new Promise((done) => setTimeout(done, waitMs)),
 		]);
-		for (const target of request.targets) this.unread.delete(keyOf(target));
+		for (const target of request.targets)
+			this.unread.delete(keyOf(place, target.nodeId));
 		return this.states(request);
+	}
+
+	private isDue(key: string, state: string, again: boolean): boolean {
+		if (this.active.has(key)) return false;
+		if (again && state === "failed") return true;
+		return /^(stale|not-run)$/.test(state) && (again || !this.unread.has(key));
 	}
 
 	private async runOne(
@@ -324,18 +348,19 @@ export class CheckEngine {
 
 	/** One check from a clean commit to a stored proof, or what prevented it. */
 	private async prove(
-		{ repo, ignored }: Place,
+		place: Place,
 		target: CheckTarget,
 		cwd: string,
 		results: Results,
 	): Promise<string | null> {
+		const { repo, ignored } = place;
 		// The approval may have been given for another request in the queue.
 		if (!isAllowed(repo.id, target.check)) return "the command is not allowed";
 		const before = await snapshot(cwd, ignored);
 		if (!before) return "git could not read the project";
 		if (before.dirty.length > 0)
 			return `uncommitted changes in ${cwd}: ${listed(before.dirty)}. A proof belongs to a commit: commit them, or give the work its own branch and worktree and set the node's git.branch`;
-		const known = proofFor(repo.id, target);
+		const known = proofFor(place, target);
 		const settled = await isSettled(cwd, target, known, before.head);
 		const outcome = await this.outcome(
 			cwd,
@@ -346,8 +371,8 @@ export class CheckEngine {
 		);
 		const moved = whatMoved(before, await snapshot(cwd, ignored));
 		if (moved) return moved;
-		saveProof(repo.id, target.nodeId, {
-			check: checkKey(target.check),
+		saveProof(repo.id, slotOf(place, target.nodeId), {
+			check: checkKey(target),
 			commit: before.head,
 			at: new Date().toISOString(),
 			tries: triesAt(before.head, known),
@@ -420,9 +445,9 @@ export class CheckEngine {
 	async accept({ filePath, targets }: CheckRequest): Promise<boolean> {
 		const place = await locate(filePath, this.ownFiles);
 		if (typeof place === "string") return false;
-		for (const { nodeId, check } of targets) {
-			saveProof(place.repo.id, nodeId, {
-				check: checkKey(check),
+		for (const target of targets) {
+			saveProof(place.repo.id, slotOf(place, target.nodeId), {
+				check: checkKey(target),
 				ok: false,
 				accepted: true,
 				commit: place.repo.home.head,
@@ -478,8 +503,11 @@ async function factProblem(
 	target: CheckTarget,
 	head: string,
 ): Promise<string | null> {
-	const { landedOn } = target.check;
-	if (landedOn && !(await isAncestor(cwd, head, landedOn)))
+	const { landedOn, base } = target.check;
+	if (base && base !== head && (await isAncestor(cwd, head, base)))
+		return `this commit is older than ${base.slice(0, 7)}, where work on the node started`;
+	const landed = landedOn && (await branchRef(cwd, landedOn));
+	if (landedOn && !(landed && (await isAncestor(cwd, head, landed))))
 		return `this commit is not on ${landedOn}`;
 	return sinceStartProblem(cwd, target, head);
 }
@@ -494,6 +522,8 @@ async function sinceStartProblem(
 	if (!files && !pr) return null;
 	if (!base)
 		return "the node was never set to an active status, so there is no commit to compare with";
+	if (!(await isAncestor(cwd, base, head)))
+		return `this commit does not build on ${base.slice(0, 7)}, where work on the node started`;
 	const problem = files ? await filesProblem(cwd, files, base, head) : null;
 	if (problem || !pr) return problem;
 	return pullRequestProblem(cwd, target, base, head);
@@ -514,8 +544,8 @@ async function filesProblem(
 	}
 	for (const pattern of unchanged) {
 		// A pattern with a typo would protect nothing and always hold.
-		if (!(await matchesAny(cwd, pattern)))
-			return `no file in the project matches ${pattern}, which must not change`;
+		if (!(await hasAll(cwd, pattern)))
+			return `${pattern} must not change, but no file in the project matches it, or not all that do are checked out`;
 		const files = await changedFiles(cwd, base, head, pattern);
 		if (!files) return `git could not compare with ${base.slice(0, 7)}`;
 		if (files.length > 0)
