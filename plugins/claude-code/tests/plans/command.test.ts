@@ -100,3 +100,32 @@ describe("watching quietly", () => {
 		expect(vi.mocked(console.error).mock.calls.length).toBeLessThanOrEqual(2);
 	});
 });
+
+describe("a roadmap of the person's own where the view would go", () => {
+	const OWN = '{"version":"1.0","title":"mine","statusConfig":[],"nodes":[]}';
+	beforeEach(() => writeFileSync(join(dir, "TODO.md"), "- [ ] one\n"));
+
+	it("is never replaced, at the default path or one named by --out", () => {
+		mkdirSync(join(dir, ".roadraven"));
+		const usual = join(dir, ".roadraven", "plans.roadmap.json");
+		const named = join(dir, "mine.roadmap.json");
+		for (const path of [usual, named]) writeFileSync(path, OWN);
+		runPlans([dir, "--once"]);
+		runPlans([dir, "--once", "--out", named]);
+		expect(followPlans(dir, vi.fn())).toBeNull();
+		for (const path of [usual, named])
+			expect(readFileSync(path, "utf-8")).toBe(OWN);
+	});
+
+	it("is not replaced while watching either", () => {
+		vi.useFakeTimers();
+		const sync = createPlanSync(dir, readers);
+		sync.sync();
+		const watching = sync.watch(vi.fn());
+		writeFileSync(sync.out, OWN);
+		writeFileSync(join(dir, "TODO.md"), "- [ ] one\n- [ ] two\n");
+		vi.advanceTimersByTime(3000);
+		watching.stop();
+		expect(readFileSync(sync.out, "utf-8")).toBe(OWN);
+	});
+});

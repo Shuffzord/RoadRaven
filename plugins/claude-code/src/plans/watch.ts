@@ -50,6 +50,18 @@ function fingerprint(roadmap: PlanRoadmap | null): string {
 	return walk(roadmap?.nodes ?? []);
 }
 
+/**
+ * Only a missing or empty file, or a view this command made, is written over:
+ * the path may hold a person's own roadmap, or with --out any file at all.
+ */
+function assertReplaceable(out: string): void {
+	if (!existsSync(out) || readFileSync(out, "utf-8").trim() === "") return;
+	if (previousRoadmap(out)?.nodes[0]?.metadata?.planView !== true)
+		throw new Error(
+			`${out} is not a view this command made: not replacing it. Move or delete it.`,
+		);
+}
+
 export function createPlanSync(
 	root: string,
 	readers: readonly PlanReader[],
@@ -59,9 +71,7 @@ export function createPlanSync(
 	// A path the user named may be anywhere; the default one stays in the folder.
 	const within = chosen ? null : root;
 	assertSafeOutput(out, within);
-	// --out could name anything, a plan file included.
-	if (chosen && existsSync(out) && !previousRoadmap(out)?.statusConfig)
-		throw new Error(`${out} is not a roadmap: not replacing it.`);
+	assertReplaceable(out);
 	let paths = findPlanFiles(root, readers);
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
@@ -86,6 +96,7 @@ export function createPlanSync(
 		if (json === written)
 			return { written: false, files: paths.length, problems };
 		assertSafeOutput(out, within);
+		assertReplaceable(out);
 		if (!existsSync(dirname(out))) {
 			mkdirSync(dirname(out), { recursive: true });
 			// The folder ignores itself, so the repo's git status stays clean.
