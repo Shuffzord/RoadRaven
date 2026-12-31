@@ -15,6 +15,7 @@ function hostState(revision: number, filePath: string | null): DocSnapshot {
 		schema: filePath ? { version: "1.0", title: "Other", nodes: [] } : null,
 		filePath,
 		isUntitled: false,
+		unsaved: false,
 		linkedFiles: [],
 		liveEventMeta: {},
 	};

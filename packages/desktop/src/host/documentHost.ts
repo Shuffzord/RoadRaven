@@ -10,10 +10,12 @@ import { join, resolve, sep } from "node:path";
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapSchema } from "../../../../packages/core/src/schema";
 import { RoadmapSchemaSchema } from "../../../../packages/core/src/schema";
-import type {
-	BrowserHostRequests,
-	BrowserTabMessages,
-	DocSnapshot,
+import {
+	type BrowserHostRequests,
+	type BrowserTabMessages,
+	type DiscardConsent,
+	type DocSnapshot,
+	UNSAVED_WORK,
 } from "../../../../shared/browserProtocol.ts";
 import { docKeyOf, untitledKey } from "../../../../shared/docIdentity.ts";
 import type {
@@ -54,6 +56,7 @@ type DocSyncResponse = BrowserHostRequests["browser.docSync"]["response"];
 type ViewCommand = BrowserTabMessages["browser.view"];
 export type TabPickPath = Extract<DialogRequester, { kind: "tab" }>["pickPath"];
 type SchemaError = { path: string; message: string; code: string };
+type StoreState = ReturnType<typeof useRoadmapStore.getState>;
 
 // -- window ------------------------------------------------------------------
 
@@ -88,6 +91,7 @@ export function currentSnapshot(): DocSnapshot {
 		schema: state.schema,
 		filePath: state.filePath,
 		isUntitled: state.isUntitled,
+		unsaved: isUnsavedUntitled(state),
 		linkedFiles: state.linkedFiles,
 		liveEventMeta: state.liveEventMeta,
 	};
@@ -102,7 +106,8 @@ export function onSnapshotChange(listener: () => void): () => void {
 			next.filePath !== prev.filePath ||
 			next.isUntitled !== prev.isUntitled ||
 			next.linkedFiles !== prev.linkedFiles ||
-			next.liveEventMeta !== prev.liveEventMeta
+			next.liveEventMeta !== prev.liveEventMeta ||
+			isUnsavedUntitled(next) !== isUnsavedUntitled(prev)
 		) {
 			listener();
 		}
@@ -211,10 +216,26 @@ export async function flushOpenDocument(): Promise<boolean> {
 	return flushUnsavedEdits();
 }
 
+/**
+ * A tab's "edit" of the untitled roadmap that keeps none of its nodes is
+ * another roadmap in its place. With unsaved work in it that takes the tab's
+ * word (newFile with `_discard`), which an edit cannot carry.
+ */
+function isAnotherRoadmap(state: StoreState, schema: RoadmapSchema): boolean {
+	if (!isUnsavedUntitled(state)) return false;
+	const keepsOne = (nodes: RoadmapSchema["nodes"]): boolean =>
+		nodes.some(
+			(node) => state.nodeIndex.has(node.id) || keepsOne(node.children ?? []),
+		);
+	return !keepsOne(schema.nodes);
+}
+
 /** The tab opened a document of its own (a bundled sample): the host follows. */
 async function replaceWithUntitled(
 	schema: RoadmapSchema,
 ): Promise<DocSyncResponse> {
+	// A tab's own document comes with no word about the one it replaces.
+	if (hasUnsavedUntitledEdits()) return { ok: false, reason: "doc_changed" };
 	if (!(await flushOpenDocument())) return { ok: false, reason: "doc_changed" };
 	return serializeFileOperation<DocSyncResponse>(async () => {
 		// Main half first: it drops the previous file's path, watchers' target
@@ -248,6 +269,9 @@ export function syncFromTab(
 		}
 		if (params.baseRevision !== state.agentRevision) {
 			return { ok: false, reason: "stale" };
+		}
+		if (isAnotherRoadmap(state, params.schema)) {
+			return { ok: false, reason: "doc_changed" };
 		}
 		return { ok: true, revision: adoptSchema(params.schema) };
 	}
@@ -290,9 +314,17 @@ function adoptFromSave(
 /** loadFile from a tab: the host opens the file. */
 export async function openForTab(
 	path: string,
+	discard?: DiscardConsent,
 ): Promise<
 	{ ok: true; filePath: string } | { ok: false; errors: SchemaError[] }
 > {
+	const kept = unsavedWorkKept(discard);
+	if (kept) {
+		return {
+			ok: false,
+			errors: [{ path: "", message: kept.message, code: kept.code }],
+		};
+	}
 	if (!(await flushOpenDocument())) {
 		return {
 			ok: false,
@@ -373,7 +405,9 @@ export function saveAsForTab(
 }
 
 /** newFile from a tab: a fresh untitled document on the host. */
-export async function newForTab(): Promise<void> {
+export async function newForTab(discard?: DiscardConsent): Promise<void> {
+	const kept = unsavedWorkKept(discard);
+	if (kept) throw kept;
 	if (!(await flushOpenDocument())) {
 		throw new Error("The open roadmap could not be saved, so it stays open.");
 	}
@@ -389,7 +423,9 @@ export async function newForTab(): Promise<void> {
 }
 
 /** closeFile from a tab: back to no document. */
-export async function closeForTab(): Promise<void> {
+export async function closeForTab(discard?: DiscardConsent): Promise<void> {
+	const kept = unsavedWorkKept(discard);
+	if (kept) throw kept;
 	if (!(await flushOpenDocument())) {
 		throw new Error("The open roadmap could not be saved, so it stays open.");
 	}
@@ -427,11 +463,38 @@ export async function onExternalFileChange(payload: {
  * dialog that nobody can answer here, and report a timeout 5 s later.
  */
 export function hasUnsavedUntitledEdits(): boolean {
-	const state = useRoadmapStore.getState();
+	return isUnsavedUntitled(useRoadmapStore.getState());
+}
+
+/** The roadmap in `state` is untitled and has work in it that is in no file. */
+function isUnsavedUntitled(state: StoreState): boolean {
 	return (
 		state.schema !== null &&
 		(state.isUntitled || !state.filePath) &&
 		hasUnsavedEdits(state)
+	);
+}
+
+/** A tab's request was refused because it would have replaced an untitled
+ *  roadmap with unsaved work. `code` goes to the tab with the message. */
+export class UnsavedWorkError extends Error {
+	readonly code = UNSAVED_WORK;
+}
+
+/**
+ * A tab asks to replace the open roadmap (New, Close, Open). An untitled one
+ * with unsaved work goes only when the tab says so for the revision the host
+ * is at: the person was asked about exactly this state. Returns the refusal,
+ * or null when the request may go ahead.
+ */
+function unsavedWorkKept(discard?: DiscardConsent): UnsavedWorkError | null {
+	const state = useRoadmapStore.getState();
+	if (!isUnsavedUntitled(state)) return null;
+	if (discard?.revision === state.agentRevision) return null;
+	return new UnsavedWorkError(
+		discard
+			? "The roadmap changed after you chose to discard it, so it stays open. Look again."
+			: "The open roadmap is untitled and has changes that are in no file, so it stays open. Save it or discard it first.",
 	);
 }
 

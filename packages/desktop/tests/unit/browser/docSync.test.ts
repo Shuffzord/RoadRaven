@@ -56,6 +56,7 @@ function snap(
 		schema,
 		filePath: schema ? FILE : null,
 		isUntitled: false,
+		unsaved: false,
 		linkedFiles: [],
 		liveEventMeta: {},
 		...over,

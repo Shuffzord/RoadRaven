@@ -85,6 +85,7 @@ function fakeHost() {
 				schema: structuredClone(host.schema),
 				filePath: host.docKey,
 				isUntitled: false,
+				unsaved: false,
 				linkedFiles: [],
 				liveEventMeta: {},
 			};

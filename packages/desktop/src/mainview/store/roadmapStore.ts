@@ -490,6 +490,11 @@ interface RoadmapState {
 
 	// --- Plan 03-04c: File > New (EDIT-17) ----------------------------------
 	isUntitled: boolean;
+	/** Browser mode: the host's untitled roadmap has work in it that is in no
+	 *  file (DocSnapshot.unsaved), an agent's or another tab's. This tab has no
+	 *  unsaved edit of its own for it, so the guard asks on its account
+	 *  (ensureSafeToDiscard). Always false in the desktop app. */
+	hostUnsaved: boolean;
 
 	// --- v0.8.2 file UX -----------------------------------------------------
 	/** Absolute paths of the ownership-split companion files of the open
@@ -716,6 +721,7 @@ export const INITIAL_STATE = {
 	autosavePaused: false,
 	// Plan 03-04c File > New
 	isUntitled: false,
+	hostUnsaved: false,
 	// v0.8.2 file UX
 	linkedFiles: [] as string[],
 	pendingDiscard: null as {

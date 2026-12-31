@@ -47,6 +47,7 @@ function snap(
 		schema,
 		filePath: file,
 		isUntitled: schema !== null && file === null,
+		unsaved: false,
 		linkedFiles: [],
 		liveEventMeta: {},
 		...over,
@@ -222,9 +223,10 @@ describe("the host has another document and the tab has unsent edits", () => {
 		});
 		pending()?.resolve("mine");
 		await wait();
+		// With the user's word about the roadmap the host had when they chose.
 		expect(link.calls[0]).toEqual({
 			method: "loadFile",
-			params: { path: FILE },
+			params: { path: FILE, _discard: { revision: 2 } },
 		});
 		expect(pending()).toBeNull();
 		expect(store().autosavePaused).toBe(false);

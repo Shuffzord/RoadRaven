@@ -60,6 +60,9 @@ function sideFields(state: Store, snapshot: DocSnapshot): Partial<Store> {
 	if (state.isUntitled !== snapshot.isUntitled) {
 		patch.isUntitled = snapshot.isUntitled;
 	}
+	if (state.hostUnsaved !== snapshot.unsaved) {
+		patch.hostUnsaved = snapshot.unsaved;
+	}
 	if (!jsonEqual(state.linkedFiles, snapshot.linkedFiles)) {
 		patch.linkedFiles = snapshot.linkedFiles;
 	}
@@ -151,6 +154,7 @@ export function replaceDocument(snapshot: DocSnapshot): void {
 	}
 	useRoadmapStore.setState({
 		isUntitled: snapshot.isUntitled,
+		hostUnsaved: snapshot.unsaved,
 		agentRevision: snapshot.revision,
 		liveEventMeta: snapshot.liveEventMeta,
 		schemaErrors: [],

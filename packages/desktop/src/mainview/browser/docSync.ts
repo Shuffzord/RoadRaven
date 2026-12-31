@@ -33,10 +33,12 @@
 import { merge3 } from "../../../../../packages/core/src/merge3";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import type {
+	DiscardConsent,
 	DocSnapshot,
 	SyncStamp,
 } from "../../../../../shared/browserProtocol";
 import { basename } from "../lib/filePath";
+import { useRoadmapStore } from "../store/roadmapStore";
 import { useToastStore } from "../store/toastStore";
 import {
 	type Base,
@@ -93,6 +95,14 @@ export function createDocSync(
 	// of this tab, or an edit, was on its way to the host.
 	let deferred: { snapshot: DocSnapshot; hello: boolean } | null = null;
 	const appliedListeners = new Set<() => void>();
+	// The host revision the user was last asked about before its roadmap is
+	// replaced: the app's discard prompt, or "Keep mine". It goes out with the
+	// next request that replaces the roadmap, once (browserProtocol.ts
+	// DiscardConsent); the host takes it only while it is at that revision.
+	// `foreign`: a host state came in since, someone else's work the user was
+	// not asked about. Without one the word covers the tab's own edits that
+	// the host has taken meanwhile, which also move its revision.
+	let consent: { revision: number; foreign: boolean } | null = null;
 
 	const tab = createStoreWatch();
 	const ledger = createSaveLedger();
@@ -108,8 +118,10 @@ export function createDocSync(
 		onSent: ledger.sent,
 		gated: () => gate.gated(),
 		asking: () => question.held() !== null,
+		takeDiscard,
 		onHello: (snapshot) => receive(snapshot, true),
 		onRefused: tellRefused,
+		onHostKeepsWork: () => void askWhichToKeep(),
 		onSettled: drain,
 	});
 	const gate = createDocumentGate({
@@ -118,6 +130,7 @@ export function createDocSync(
 		outbox,
 		base: () => base,
 		setBase,
+		takeDiscard,
 		onReleased: drain,
 	});
 
@@ -130,6 +143,29 @@ export function createDocSync(
 			source: "sync",
 			detail: `RoadRaven did not take this tab's last edit, so it is not saved yet: ${reason}. The edit stays in this tab; change the roadmap and it is sent again.`,
 		});
+	}
+
+	function takeDiscard(): DiscardConsent | undefined {
+		const given = consent;
+		consent = null;
+		if (!given) return undefined;
+		return { revision: given.foreign ? given.revision : base.revision };
+	}
+
+	/**
+	 * The tab holds a roadmap of its own (a sample, one it kept) and the host
+	 * will not start one for it: the host's untitled roadmap has unsaved work
+	 * the user was not asked about as it is now. They are asked, with the
+	 * host's roadmap as it is (the same question as after a reconnect).
+	 */
+	async function askWhichToKeep(): Promise<void> {
+		const hello = (await link
+			.request("browser.hello", {}, { queue: false })
+			.catch(() => null)) as { snapshot: DocSnapshot } | null;
+		// The connection went; its return brings a hello of its own.
+		if (!hello) return;
+		outbox.halt();
+		question.ask(hello.snapshot);
 	}
 
 	function setBase(next: Base): void {
@@ -169,9 +205,11 @@ export function createDocSync(
 
 	/** "Keep mine" for a file: the host opens that file again, and the edits
 	 *  are merged into what it reads from disk and sent. */
-	async function reopenMine(path: string): Promise<void> {
+	async function reopenMine(path: string, asked: number): Promise<void> {
+		// "Keep mine" is the user's word about the roadmap the host has now.
+		const request = { path, _discard: { revision: asked } };
 		const answer = (await link
-			.request("loadFile", { path }, { queue: false })
+			.request("loadFile", request, { queue: false })
 			.catch(() => null)) as {
 			data?: RoadmapSchema | null;
 			linkedFiles?: string[];
@@ -194,6 +232,7 @@ export function createDocSync(
 				schema: merged,
 				filePath: path,
 				isUntitled: false,
+				unsaved: false,
 				linkedFiles: answer.linkedFiles ?? [],
 				liveEventMeta: {},
 			}),
@@ -206,11 +245,13 @@ export function createDocSync(
 		const path = tab.state().filePath;
 		if (path !== null) {
 			question.busy();
-			void reopenMine(path);
+			void reopenMine(path, snapshot.revision);
 			return;
 		}
 		// An unsaved roadmap: from the host's state on, it is a document the
-		// tab made by itself, and the ordinary path has the host take it.
+		// tab made by itself, and the ordinary path has the host take it. That
+		// replaces the roadmap the user was shown: their word goes with it.
+		consent = { revision: snapshot.revision, foreign: true };
 		question.stop();
 		setBase(baseOf(snapshot));
 		outbox.schedule(0);
@@ -238,6 +279,7 @@ export function createDocSync(
 
 	function receive(snapshot: DocSnapshot, hello: boolean): void {
 		if (setAside(snapshot, hello)) return;
+		if (consent && snapshot.revision !== base.revision) consent.foreign = true;
 		const state = tab.state();
 		if (replacesUnsentEdits(state, base, snapshot)) {
 			// An edit on its way to the host may still get in; its answer
@@ -274,6 +316,13 @@ export function createDocSync(
 
 	function start(): () => void {
 		const unwatch = tab.watch(() => outbox.schedule());
+		// The app's discard prompt opened: the user is asked about the roadmap
+		// as the host has it at this revision.
+		const unprompt = useRoadmapStore.subscribe((next, prev) => {
+			if (next.pendingDiscard && !prev.pendingDiscard) {
+				consent = { revision: base.revision, foreign: false };
+			}
+		});
 		// A tab that is closed or put away must not sit on an edit.
 		const onVisibility = (): void => {
 			if (document.visibilityState === "hidden") outbox.sendNow();
@@ -285,6 +334,7 @@ export function createDocSync(
 		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
 			unwatch();
+			unprompt();
 			outbox.halt();
 			window.removeEventListener("roadraven:trigger-save", ledger.requested);
 			window.removeEventListener("pagehide", outbox.sendNow);
