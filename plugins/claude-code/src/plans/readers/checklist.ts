@@ -97,7 +97,7 @@ const EMOJI_NOISE =
 const STATE_WORD =
 	"(?:done|completed?|in[ -]progress|wip|pending|not started|planned|shipped|blocked)";
 const TRAILING_STATE = new RegExp(
-	`\\s*(?:[([]\\s*${STATE_WORD}[^)\\]]*[)\\]]|[-–—:|]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?)\\s*$`,
+	`\\s*(?:[([]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?\\s*[)\\]]|[-–—:|]\\s*${STATE_WORD}(?:\\s+\\d{4}-\\d{2}-\\d{2})?)\\s*$`,
 	"i",
 );
 const PROGRESS = /\s*[([]\s*(\d+\s*\/\s*\d+|\d{1,3}\s*%)[^)\]]*[)\]]\s*$/;
@@ -112,9 +112,9 @@ function emojiStatus(raw: string): PlanStatus | undefined {
 	return EMOJI.find(([emoji]) => emoji.test(raw))?.[1];
 }
 
-/** The words of a heading or item, without markup, status or number. */
+/** The words of a heading or item, without markup or status. A number stays. */
 function label(raw: string): { title: string; key?: string } {
-	let title = raw
+	const title = raw
 		.replace(HTML_TAG, "")
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
 		.replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, "$1")
@@ -127,9 +127,8 @@ function label(raw: string): { title: string; key?: string } {
 		.trim()
 		// "## [Version 0.3]": an unresolved reference link.
 		.replace(/^\[([^\]]*)\]$/, "$1");
-	const key = KEY.exec(title)?.[1];
-	if (key) title = title.replace(KEY, "");
-	return { title, key };
+	// The key helps tell nodes apart; the title keeps what the user wrote.
+	return { title, key: KEY.exec(title)?.[1] };
 }
 
 interface Raw {

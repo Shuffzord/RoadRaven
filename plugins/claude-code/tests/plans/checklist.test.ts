@@ -76,7 +76,7 @@ Write \`<!--\` to hide things.
 		expect(nodes[0].children?.map((n) => n.title)).toEqual(["yes", "also"]);
 	});
 
-	it("keeps status, number, progress and issue noise out of titles", () => {
+	it("keeps status, progress and issue noise out of titles, not numbers", () => {
 		const nodes = read(`## ✅ Phase 1: Setup (Completed)
 - [ ] T001 **Create** [the repo](http://x) (#12)
 - [ ] 1.2 Add CI - done 2025-01-01
@@ -85,8 +85,8 @@ Write \`<!--\` to hide things.
 		const [done, started] = nodes[0].children ?? [];
 		expect(done.title).toBe("Phase 1: Setup");
 		expect(done.children?.map((n) => [n.key, n.title])).toEqual([
-			["T001", "Create the repo"],
-			["1.2", "Add CI"],
+			["T001", "T001 Create the repo"],
+			["1.2", "1.2 Add CI"],
 		]);
 		expect([started.title, started.status]).toEqual(["Phase 2", "in-progress"]);
 	});
@@ -114,5 +114,21 @@ Write \`<!--\` to hide things.
 	it("drops a loosely named file that tracks nothing", () => {
 		expect(read("# How query plans work\n", "docs/query-plan.md")).toEqual([]);
 		expect(read("", "TODO.md")).toHaveLength(1);
+	});
+});
+
+describe("checklist titles", () => {
+	it("keep the user's words, whatever looks like a number", () => {
+		const titles = [
+			"S3 bucket setup",
+			"HTTP2 support",
+			"2.0 migration guide",
+			"Q3 planning",
+			"ISO8601 dates",
+			"Release (blocked by legal)",
+		];
+		const text = titles.map((t) => `- [ ] ${t}`).join("\n");
+		const { nodes } = checklistReader.read([{ path: "TODO.md", text }]);
+		expect(nodes[0].children?.map((n) => n.title)).toEqual(titles);
 	});
 });
