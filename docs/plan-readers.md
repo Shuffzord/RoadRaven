@@ -42,6 +42,9 @@ with the name of the plan file to edit instead.
 | Backlog.md | `backlog/` task files and `config.yml` |
 | Checklists | `TODO.md`, `PLAN.md`, `ROADMAP.md` and other markdown with checkboxes |
 
+A checklist file shows once it has at least one checkbox or status mark;
+headings and plain bullets alone do not count.
+
 ## Things to know
 
 - The tree is a view. An edit you make to it in RoadRaven is overwritten the
