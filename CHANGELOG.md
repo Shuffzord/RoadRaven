@@ -3,7 +3,7 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.9.5] - 2026-12-30
+## [0.9.5] - 2026-12-31
 
 ### Added
 
