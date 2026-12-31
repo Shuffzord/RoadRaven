@@ -8,7 +8,6 @@ const captured = vi.hoisted(() => ({
 			requests: {
 				confirmClose: (params: Record<string, never>) => Promise<{
 					allow: boolean;
-					asking?: boolean;
 				}>;
 			};
 		};
@@ -53,31 +52,5 @@ describe("mainview rpc — confirmClose", () => {
 		await expect(
 			captured.config?.handlers.requests.confirmClose({}),
 		).resolves.toEqual({ allow: false });
-	});
-
-	it("answers `asking` while the user decides, and asks the user only once", async () => {
-		vi.useFakeTimers();
-		let decide: (allow: boolean) => void = () => undefined;
-		guard.ensureSafeToDiscard.mockReturnValue(
-			new Promise((resolve) => {
-				decide = resolve;
-			}),
-		);
-		const ask = () => captured.config?.handlers.requests.confirmClose({});
-
-		for (let i = 0; i < 3; i++) {
-			const answer = ask();
-			await vi.advanceTimersByTimeAsync(1000);
-			await expect(answer).resolves.toEqual({ allow: false, asking: true });
-		}
-		decide(false);
-		await expect(ask()).resolves.toEqual({ allow: false });
-		expect(guard.ensureSafeToDiscard).toHaveBeenCalledTimes(1);
-
-		// The verdict is used up: the next close asks the user again.
-		guard.ensureSafeToDiscard.mockResolvedValue(true);
-		await expect(ask()).resolves.toEqual({ allow: true });
-		expect(guard.ensureSafeToDiscard).toHaveBeenCalledTimes(2);
-		vi.useRealTimers();
 	});
 });

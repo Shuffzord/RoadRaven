@@ -20,11 +20,6 @@ export function onThemesChanged(listener: () => void): () => void {
 	};
 }
 
-// The unsaved-work question of a close in progress, kept until Bun has its verdict.
-let closeVerdict: Promise<boolean> | null = null;
-const stillAsking = () =>
-	new Promise<undefined>((resolve) => setTimeout(resolve, 1000));
-
 const rpc = Electroview.defineRPC<RoadmapRPCType>({
 	maxRequestTime: 120_000, // 2 min — native file dialogs block until user picks a file
 	handlers: {
@@ -39,16 +34,11 @@ const rpc = Electroview.defineRPC<RoadmapRPCType>({
 			},
 			// v0.8.2 A1: Bun's will-close guard asks whether the window may close.
 			// The guard flushes a file-backed document's edits or prompts for an
-			// untitled one (DiscardChangesDialog), which takes as long as the user
-			// does. Bun treats 3 s of silence as allow, so answer within a second:
-			// `asking` until there is a verdict.
+			// untitled one (DiscardChangesDialog). Bun treats 3 s of silence as
+			// allow, so a flush that outlives that just lets the window close.
 			confirmClose: async () => {
 				const { ensureSafeToDiscard } = await import("./hooks/useFileActions");
-				closeVerdict ??= ensureSafeToDiscard();
-				const allow = await Promise.race([closeVerdict, stillAsking()]);
-				if (allow === undefined) return { allow: false, asking: true };
-				closeVerdict = null;
-				return { allow };
+				return { allow: await ensureSafeToDiscard() };
 			},
 		},
 		messages: {
