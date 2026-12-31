@@ -24,6 +24,7 @@ import {
 	synthesizeMalformedLine,
 } from "./eventsLog";
 import { serverLogger } from "./logging";
+import { isViewFile } from "./planViewGate";
 
 export { getSidecarPath };
 
@@ -276,6 +277,8 @@ export async function startEventServer(
 > {
 	const allowlist: Allowlist = { nodeIds: new Set(), statusIds: new Set() };
 	let sidecarPath: string | null = null;
+	// A view of plan files: its statuses come from those files only.
+	let viewOpen = false;
 	const connections = new Set<ServerWebSocket<WsData>>();
 	const coalescer = new EventCoalescer(FLUSH_MS_DEFAULT, opts.onFlush);
 
@@ -372,6 +375,11 @@ export async function startEventServer(
 						// bypass the coalescer (RESEARCH §Debounce-Bypass).
 						if ("type" in frame && frame.type === "request") {
 							opts.onAgentRequest(ws, frame as AgentRequest);
+							return;
+						}
+
+						if (viewOpen) {
+							serverLogger.warn`Status event ignored: the open roadmap is a view of plan files`;
 							return;
 						}
 
@@ -486,7 +494,9 @@ export async function startEventServer(
 			allowlist.statusAliases = new Map(Object.entries(statusAliases));
 		},
 		setSidecarPath(path) {
-			sidecarPath = path;
+			viewOpen =
+				path !== null && isViewFile(path.replace(/\.events\.jsonl$/, ""));
+			sidecarPath = viewOpen ? null : path;
 		},
 	};
 

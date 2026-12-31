@@ -86,11 +86,13 @@ done yourself and choose **Mark done anyway**.
 
 - **Browser mode** (`npx @roadraven/mcp`, no desktop app) works the same way:
   the host runs and judges the checks, and the tab shows them and asks you.
-- **A view of another tool's plan files** (`.roadraven/plans.roadmap.json`)
-  takes no checks. An agent's edit to it is refused with `plan_view_read_only`,
-  and a status event cannot set one of its nodes done: only the plan files say
-  what is done there. A ticked box is shown as the tool wrote it, without a
-  proof line. To work with checks, plan in a roadmap of your own.
+- **A view of another tool's plan files** (what `roadraven-mcp plans` writes,
+  told by the `planView` mark on its root and not by its folder) takes no
+  checks. An agent's edit to it is refused with `plan_view_read_only`, and
+  status events for it are dropped: only the plan files say what is done there.
+  A ticked box is shown as the tool wrote it, without a proof line. To work with
+  checks, plan in a roadmap of your own, which may lie in `.roadraven` too.
+  Writing the mark on such a roadmap takes no check out of force.
 
 ## Threat model
 

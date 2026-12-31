@@ -47,11 +47,21 @@ headings and plain bullets alone do not count.
 
 ## Things to know
 
-- The tree is a view. An edit you make to it in RoadRaven is overwritten the
-  next time a plan file changes; edit the plan file instead.
+- The tree is a view. An edit you make to it in RoadRaven is undone within a
+  few seconds; edit the plan file instead.
 - Statuses keep the tool's own names. A checkbox has only two states, so "in
   progress" is shown only where the files say it: a partly ticked group, or a
-  tool's "current item" file.
+  tool's "current item" file. spec-kit shows the first unticked task of the
+  feature you are on as in progress: the one `.specify/feature.json` names,
+  else the only partly ticked one.
+- Only checkboxes and status marks count. A section of plain bullets is left
+  out, so a file whose `## Done` section is all ticked and whose `## Next`
+  section is plain bullets shows as done.
 - A node keeps its id when its line is moved, ticked or reworded. A line that is
   rewritten beyond recognition and moved at the same time counts as a new node.
-- `.roadraven/` holds its own `.gitignore`, so it never shows up in `git status`.
+- When the command creates `.roadraven/`, it puts a `.gitignore` in it, so the
+  folder stays out of `git status`. A `.roadraven/` that was already there is
+  left as it is: add the view to your own ignore rules if you need to.
+- A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
+  command says which file. A file that grows past the limit while RoadRaven is
+  running keeps showing what it last said.

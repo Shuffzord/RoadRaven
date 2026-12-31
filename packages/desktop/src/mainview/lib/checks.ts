@@ -14,7 +14,6 @@ import type {
 	CheckRpc,
 	CheckState,
 } from "../../../../../shared/checks";
-import { isPlanView } from "../../planView";
 import { type BareDone, useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 
@@ -144,10 +143,9 @@ export async function startedCheck(
 	return locked;
 }
 
-/** Ids of the open roadmap's nodes with a check of their own; a view has none. */
+/** Ids of the open roadmap's nodes that have a check of their own. */
 export function checkedNodeIds(): string[] {
-	const { filePath, nodeIndex } = useRoadmapStore.getState();
-	if (isPlanView(filePath ?? "")) return [];
+	const { nodeIndex } = useRoadmapStore.getState();
 	return [...nodeIndex.values()].filter((n) => n.check).map((n) => n.id);
 }
 

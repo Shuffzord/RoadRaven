@@ -24,7 +24,9 @@ describe("serve in a folder with another tool's plan files", () => {
 
 	it("leaves a folder without plan files untouched", () => {
 		writeFileSync(join(dir, "README.md"), "# hello\n");
-		expect(followPlans(dir, vi.fn())).toBeNull();
+		const following = followPlans(dir, vi.fn());
+		following?.stop();
+		expect(following?.out).toBeUndefined();
 		expect(followPlans(null, vi.fn())).toBeNull();
 		expect(existsSync(join(dir, ".roadraven"))).toBe(false);
 	});

@@ -16,7 +16,7 @@ import type {
 	RoadmapSchema,
 } from "../../../../../packages/core/src/schema";
 import { type CheckState, commandText } from "../../../../../shared/checks";
-import { isPlanView, planViewReason } from "../../planView";
+import { isGeneratedView, planViewReason } from "../../planView";
 import {
 	checkStates,
 	type NodeChange,
@@ -142,7 +142,7 @@ const locked = (nodeId: string): Refusal => ({
 });
 
 /** The open roadmap is a view another program keeps writing (planView.ts). */
-const inPlanView = () => isPlanView(useRoadmapStore.getState().filePath ?? "");
+const inPlanView = () => isGeneratedView(useRoadmapStore.getState().schema);
 
 /** The main process answers this (planViewGate.ts), unless the view opens now. */
 const IN_A_VIEW: Refusal = {

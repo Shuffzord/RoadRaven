@@ -130,8 +130,20 @@ it("lets no check and no done claim onto a view of another tool's plan files", a
 		JSON.stringify({
 			version: "1.0",
 			title: "Plans",
-			nodes: [{ id: "a", title: "A", status: "not-started" }],
+			nodes: [
+				{
+					id: "root",
+					title: "Plans",
+					status: "not-started",
+					metadata: { planView: true },
+					children: [{ id: "a", title: "A", status: "not-started" }],
+				},
+			],
 		}),
+	);
+	// A roadmap of your own is not saved over it.
+	expect((await agent.request("saveFileAs", { path })).error?.code).toBe(
+		"plan_view_read_only",
 	);
 	await agent.call("openFile", { path });
 	const updates = [{ nodeId: "a", check }];
@@ -140,18 +152,5 @@ it("lets no check and no done claim onto a view of another tool's plan files", a
 			code: "plan_view_read_only",
 			message: expect.stringContaining("plan files"),
 		},
-	);
-	agent.send({ nodeId: "a", status: "completed" });
-	agent.send({ nodeId: "a", status: "in-progress" });
-	await vi.waitFor(
-		async () =>
-			expect((await agent.call("getNode", { nodeId: "a" })).node.status).toBe(
-				"in-progress",
-			),
-		5000,
-	);
-	const onto = { path: join(folder, "other.roadmap.json") };
-	expect((await agent.request("saveFileAs", onto)).error?.code).toBe(
-		"plan_view_read_only",
 	);
 });

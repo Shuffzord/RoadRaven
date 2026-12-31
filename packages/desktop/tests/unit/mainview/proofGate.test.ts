@@ -490,18 +490,41 @@ describe("the event path", () => {
 });
 
 describe("a view of another tool's plan files", () => {
-	it("takes no write and no done event, whatever it holds", async () => {
-		store().loadSchema(makeSchema(), "/p/.roadraven/plans.roadmap.json");
+	const marked = () => {
+		const schema = makeSchema();
+		schema.nodes[0].metadata = { planView: true };
+		return schema;
+	};
+
+	it("takes no write, wherever the marked file lies", async () => {
+		store().loadSchema(marked(), "/p/board.roadmap.json");
 		main.states.phase = "passed";
 		for (const nodeId of ["phase", "free"])
 			expect(await setDone(nodeId)).toMatchObject({
 				code: "plan_view_read_only",
 			});
-		await applyStatusEvents([
-			{ nodeId: "free", status: "completed", lastEventAt: 1 },
+	});
+
+	it("is not any roadmap in .roadraven: one of your own can be proven", async () => {
+		store().loadSchema(makeSchema(), "/p/.roadraven/own.roadmap.json");
+		expect(await setDone("phase")).toMatchObject({ code: "proof_required" });
+		main.states.phase = "passed";
+		expect(await setDone("phase")).toMatchObject({ ok: true });
+	});
+
+	it("keeps every check in force when an agent forges the mark", async () => {
+		await handleAgentRequest("updateNodeMetadata", {
+			nodeId: "goal",
+			patch: { planView: true },
+		});
+		expect(await refreshProof()).toMatchObject([
+			{ nodeId: "phase", state: "not-run" },
+			{ nodeId: "files" },
 		]);
-		expect(statusOf("free")).toBe("in-progress");
-		expect(await refreshProof()).toEqual([]);
+		await applyStatusEvents([
+			{ nodeId: "phase", status: "completed", lastEventAt: 1 },
+		]);
+		expect(statusOf("phase")).toBe("in-progress");
 	});
 });
 

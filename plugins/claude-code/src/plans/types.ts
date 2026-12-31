@@ -34,6 +34,8 @@ export interface PlanFile {
 export interface PlanProblem {
 	path: string;
 	message: string;
+	/** Worth saying, but the file was still read. */
+	notice?: boolean;
 }
 
 export interface PlanResult {

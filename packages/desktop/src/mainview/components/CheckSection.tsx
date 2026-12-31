@@ -6,7 +6,7 @@ import {
 	isDone,
 } from "../../../../../packages/core/src/statusCategory";
 import { type CheckState, commandText } from "../../../../../shared/checks";
-import { isPlanView } from "../../planView";
+import { isGeneratedView } from "../../planView";
 import { type CheckForm, checkToForm, formToCheck } from "../lib/checkForm";
 import {
 	approveChecks,
@@ -85,7 +85,7 @@ export function CheckSection({
 	node: RoadmapNode;
 	isEditing: boolean;
 }) {
-	const inView = useRoadmapStore((s) => isPlanView(s.filePath ?? ""));
+	const inView = useRoadmapStore((s) => isGeneratedView(s.schema));
 	return (
 		<section aria-label={CHECK_SECTION_LABEL} className="mb-4">
 			{inView && !node.check ? (

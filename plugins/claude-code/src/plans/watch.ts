@@ -28,8 +28,10 @@ export interface PlanSync {
 	out: string;
 	/** Read the plan files and rewrite the roadmap if it changed. */
 	sync(): { written: boolean; files: number; problems: PlanProblem[] };
-	/** Look for changes until stop() is called. */
-	watch(onWrite: (problems: PlanProblem[]) => void): { stop(): void };
+	/** Look for changes until stop(); calls back on a write or a new problem. */
+	watch(onChange: (problems: PlanProblem[], written: boolean) => void): {
+		stop(): void;
+	};
 }
 
 function previousRoadmap(out: string): PlanRoadmap | null {
@@ -50,6 +52,24 @@ function fingerprint(roadmap: PlanRoadmap | null): string {
 	return walk(roadmap?.nodes ?? []);
 }
 
+/**
+ * Only a missing or empty file, or a view this command made, is written over:
+ * the path may hold a person's own roadmap, or with --out any file at all.
+ */
+function assertReplaceable(out: string): void {
+	if (!existsSync(out) || readFileSync(out, "utf-8").trim() === "") return;
+	if (previousRoadmap(out)?.nodes[0]?.metadata?.planView !== true)
+		throw new Error(
+			`${out} is not a view this command made: not replacing it. Move or delete it.`,
+		);
+}
+
+const TASKS = new Set(["phase", "plan", "step", "gate"]);
+
+/** A view is only worth a folder once some tool's file holds a task. */
+const hasTask = (nodes: PlanRoadmap["nodes"]): boolean =>
+	nodes.some((n) => TASKS.has(n.type) || hasTask(n.children ?? []));
+
 export function createPlanSync(
 	root: string,
 	readers: readonly PlanReader[],
@@ -59,18 +79,28 @@ export function createPlanSync(
 	// A path the user named may be anywhere; the default one stays in the folder.
 	const within = chosen ? null : root;
 	assertSafeOutput(out, within);
-	// --out could name anything, a plan file included.
-	if (chosen && existsSync(out) && !previousRoadmap(out)?.statusConfig)
-		throw new Error(`${out} is not a roadmap: not replacing it.`);
+	assertReplaceable(out);
 	let paths = findPlanFiles(root, readers);
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
 
 	const lastGood = new Map<string, string>();
 
-	const sync: PlanSync["sync"] = () => {
+	/** The plan files; one grown over the cap keeps the text last read. */
+	const readAll = () => {
 		const tooLarge: PlanProblem[] = [];
 		const files = readPlanFiles(root, paths, tooLarge);
+		let lost = false;
+		for (const { path } of tooLarge) {
+			const text = lastGood.get(path);
+			if (text === undefined) lost = true;
+			else files.push({ path, text });
+		}
+		return { files, tooLarge, lost };
+	};
+
+	const sync: PlanSync["sync"] = () => {
+		const { files, tooLarge, lost } = readAll();
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
@@ -79,13 +109,17 @@ export function createPlanSync(
 			lastGood,
 		);
 		problems.push(...tooLarge);
+		// With nothing to stand in for a file, the tree already shown stays.
+		if (lost && written !== "")
+			return { written: false, files: paths.length, problems };
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		// Nothing to show and nothing shown yet: leave the folder as it is.
-		if (written === "" && !roadmap.nodes[0].children?.length)
+		if (written === "" && !hasTask(roadmap.nodes))
 			return { written: false, files: 0, problems };
 		if (json === written)
 			return { written: false, files: paths.length, problems };
 		assertSafeOutput(out, within);
+		assertReplaceable(out);
 		if (!existsSync(dirname(out))) {
 			mkdirSync(dirname(out), { recursive: true });
 			// The folder ignores itself, so the repo's git status stays clean.
@@ -137,22 +171,27 @@ export function createPlanSync(
 			.join("\n");
 	};
 
-	const watch: PlanSync["watch"] = (onWrite) => {
+	const watch: PlanSync["watch"] = (onChange) => {
 		let last = stamp();
 		let scanned = Date.now();
 		let retryAt = 0;
+		let said = "";
+		/** Looking for new files costs more in a large folder: do it less often. */
+		let rescanMs = RESCAN_MS;
 		let timer: ReturnType<typeof setTimeout>;
 
 		/** True when a plan file, a folder or the view itself changed. */
 		const changed = (): boolean => {
-			if (overwritten()) {
+			if (written !== "" && overwritten()) {
 				written = "";
 				return true;
 			}
 			// Now and then, look for files in folders not watched yet.
-			if (Date.now() - scanned >= RESCAN_MS) {
+			if (Date.now() - scanned >= rescanMs) {
+				const started = Date.now();
 				paths = findPlanFiles(root, readers);
 				scanned = Date.now();
+				rescanMs = Math.max(RESCAN_MS, 50 * (scanned - started));
 			} else if (stamp() === last) return false;
 			else paths = findPlanFiles(root, readers);
 			return stamp() !== last;
@@ -163,7 +202,10 @@ export function createPlanSync(
 				last = stamp();
 				try {
 					const result = sync();
-					if (result.written) onWrite(result.problems);
+					const now = JSON.stringify(result.problems);
+					if (result.written || now !== said)
+						onChange(result.problems, result.written);
+					said = now;
 				} catch (err) {
 					console.error(`could not update ${out}: ${String(err)}`);
 					retryAt = Date.now() + RETRY_MS;

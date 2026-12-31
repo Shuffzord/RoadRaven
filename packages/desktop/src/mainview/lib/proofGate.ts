@@ -9,7 +9,6 @@ import {
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import { categoryOf } from "../../../../../packages/core/src/statusCategory";
 import type { CheckState } from "../../../../../shared/checks";
-import { isPlanView } from "../../planView";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { useToastStore } from "../store/toastStore";
@@ -173,14 +172,10 @@ export async function changeStatus(
  * gate and are dropped when it refuses; `replayed` ones without a toast.
  */
 export async function applyStatusEvents(
-	events: EventUpdates,
+	updates: EventUpdates,
 	replayed = false,
 ): Promise<void> {
-	const { applyEventBatch, filePath } = useRoadmapStore.getState();
-	// In a view of other tools' plan files, only those files say what is done.
-	const updates = isPlanView(filePath ?? "")
-		? events.filter((u) => categoryIn(u.status) !== "done")
-		: events;
+	const { applyEventBatch } = useRoadmapStore.getState();
 	const guarded = updates.map((u) => checksForMove(u.nodeId, u.status));
 	const free = updates.filter((_, i) => guarded[i].length === 0);
 	const started = free.filter((u) => startsWork(u.nodeId, u.status));
