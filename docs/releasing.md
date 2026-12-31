@@ -80,8 +80,24 @@ It cannot publish:
 It checks the npm package with `npm pack --dry-run`, and `server.json` with `mcp-publisher validate` (offline, with fewer rules, if that is not installed). At the end it checks that your repo is as before, and prints a table. It exits with an error if a step failed. `SKIP` means a step was *not* tested; the table says why:
 
 - **CI**: it exists only on GitHub.
-- **Release workflow**: the installers are built on GitHub's machines. With `--artifacts <dir>` the rehearsal checks a directory of built files instead: the full list (`scripts/release-assets.ts`), `SHA256SUMS`, and the version in each `update.json`. They must be built at version X.Y.Z.
+- **Release workflow**: the installers are built on GitHub's machines, so your computer cannot rehearse it. The **Release rehearsal** workflow can, see below.
 - **verify**: the version is not public. It runs the check on the current public version and shows the result.
+
+### On GitHub's machines
+
+Start **Release rehearsal** under Actions on GitHub (`release-rehearsal.yml`), or:
+
+```bash
+gh workflow run release-rehearsal.yml -f version=99.0.0
+```
+
+It builds every installer with the same steps as a release (both call `release-build.yml`). Then it installs them on clean Windows, Linux and macOS machines with the README's one-line commands, changes a node's status in the app that starts, and runs `bun run release 99.0.0 --rehearse --artifacts <the built files>`, which checks the full file list (`scripts/release-assets.ts`), `SHA256SUMS` and the versions. Its token can only read, so it cannot publish. It takes about half an hour.
+
+## macOS
+
+The app is not signed by an Apple-registered developer. The build signs it "ad hoc", which needs no Apple account and is enough for Apple Silicon to start it. `install.sh` works without a warning, because only a browser marks a download for macOS to block. To sign for real one day, see `SIGNING` in `packages/desktop/electrobun.config.ts`.
+
+Nobody on the project has a Mac: `macos.yml` installs and uses the app on GitHub's Macs. **Look at its screenshots before a release.** They showed what no automatic check saw: every card drawn in the wrong place. For a person with a Mac there is the [Mac test kit](mac-test-kit.md).
 
 ## Pitfalls
 
