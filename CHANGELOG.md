@@ -3,7 +3,7 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.9.6] - 2026-12-31
 
 ### Security
 
@@ -12,6 +12,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   browser included. A handshake that carries an `Origin` header is now refused
   with 403. Agents and the MCP server are not affected: their clients send
   none. Browser mode already had this check and a token.
+
+### Fixed
+
+- **Closing the window waits for your answer.** On a roadmap that was never
+  saved, closing the window asked "Save changes?" and then closed by itself
+  after three seconds, losing the work (since 0.8.2). The three-second limit
+  is for a window that no longer answers; it no longer runs while the
+  question is open.
 
 ## [0.9.5] - 2026-12-31
 
