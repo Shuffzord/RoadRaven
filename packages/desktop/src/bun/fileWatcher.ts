@@ -1,10 +1,11 @@
 import type { FSWatcher } from "node:fs";
 import { existsSync, statSync, watch } from "node:fs";
-import { resolve as pathResolve } from "node:path";
+import { basename, dirname, resolve as pathResolve } from "node:path";
+import { isPlanView } from "../planView";
 
 const activeWatchers = new Map<string, FSWatcher>();
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-// Paths whose file is gone for now (rewatch): looked at until it is back.
+// Paths whose folder is gone for now: looked at until the file is back.
 const missingFileTimers = new Map<string, ReturnType<typeof setInterval>>();
 const MISSING_FILE_POLL_MS = 500;
 
@@ -35,18 +36,29 @@ export function markSelfWrite(filePath: string): void {
 	selfWrites.set(path, { at: Date.now(), stamp: stampOf(path) });
 }
 
+/** Still the file as we left it: another program's write right after ours is news. */
 function isRecentSelfWrite(filePath: string): boolean {
 	const path = pathResolve(filePath);
 	const mark = selfWrites.get(path);
 	if (mark === undefined) return false;
 	// Ours only while the file is still as we left it: another program may
 	// have written to it right after we did.
-	if (Date.now() - mark.at < SELF_WRITE_WINDOW_MS) {
+	if (Date.now() - mark.at < SELF_WRITE_WINDOW_MS)
 		return stampOf(path) === mark.stamp;
-	}
 	// Window elapsed — clean up the stale entry so the map doesn't grow unbounded.
 	selfWrites.delete(path);
 	return false;
+}
+
+/** Windows and macOS report the name as stored, whatever case it was opened in. */
+export function sameName(
+	a: string,
+	b: string,
+	platform: string = process.platform,
+): boolean {
+	return platform === "win32" || platform === "darwin"
+		? a.toLowerCase() === b.toLowerCase()
+		: a === b;
 }
 
 /**
@@ -56,17 +68,25 @@ function isRecentSelfWrite(filePath: string): boolean {
 export function watchFile(
 	filePath: string,
 	onChanged: (path: string) => void,
-	debounceMs = 500,
+	debounceMs = isPlanView(filePath) ? 100 : 500,
 ): void {
 	// Close existing watcher for this path if any
 	stopWatching(filePath);
 
-	const watcher = watch(filePath, (eventType) => {
+	// The folder, not the file: a save by rename (ours and most editors') puts a
+	// new file at the path, and a watcher on the old one would hear nothing more.
+	// It hears the file removed and put back as well.
+	const folder = dirname(filePath);
+	const name = basename(filePath);
+	const watched = statSync(folder).ino;
+	const watcher = watch(folder, (eventType, changed) => {
+		// A branch switch can take the folder too, and this watch with it.
+		if (inodeOf(folder) !== watched) {
+			waitForReturn(filePath, onChanged, debounceMs);
+			return;
+		}
+		if (changed && !sameName(changed.toString(), name)) return;
 		if (eventType !== "change" && eventType !== "rename") return;
-		// "rename": another file was put at this path (an atomic save, ours or
-		// an editor's), and this watch stays with the file that was there. Watch
-		// the path again, or every later change goes unseen.
-		if (eventType === "rename") rewatch(filePath, onChanged, debounceMs);
 
 		// Debounce: cancel pending timer, set new one
 		const existing = debounceTimers.get(filePath);
@@ -87,30 +107,35 @@ export function watchFile(
 	});
 
 	watcher.on("error", () => {
-		stopWatching(filePath);
+		waitForReturn(filePath, onChanged, debounceMs);
 	});
 
 	activeWatchers.set(filePath, watcher);
 }
 
-function rewatch(
+function inodeOf(path: string): number | null {
+	try {
+		return statSync(path).ino;
+	} catch {
+		return null;
+	}
+}
+
+/** The folder is gone: say so, look for the file until it is back, watch again. */
+function waitForReturn(
 	filePath: string,
 	onChanged: (path: string) => void,
 	debounceMs: number,
 ): void {
-	try {
+	stopWatching(filePath);
+	const timer = setInterval(() => {
+		if (!existsSync(filePath)) return;
 		watchFile(filePath, onChanged, debounceMs);
-	} catch {
-		// Nothing is at the path. A branch switch or a stash puts the file
-		// back a moment later, changed: wait for it, then say so.
-		const timer = setInterval(() => {
-			if (!existsSync(filePath)) return;
-			rewatch(filePath, onChanged, debounceMs);
-			onChanged(filePath);
-		}, MISSING_FILE_POLL_MS);
-		timer.unref?.();
-		missingFileTimers.set(filePath, timer);
-	}
+		onChanged(filePath);
+	}, MISSING_FILE_POLL_MS);
+	timer.unref?.();
+	missingFileTimers.set(filePath, timer);
+	if (!existsSync(filePath)) onChanged(filePath);
 }
 
 /**
@@ -144,8 +169,8 @@ export function stopAllWatchers(): void {
 }
 
 /**
- * Get the number of active file watchers.
+ * Get the number of watched files that are there.
  */
 export function getActiveWatcherCount(): number {
-	return activeWatchers.size;
+	return [...activeWatchers.keys()].filter((p) => existsSync(p)).length;
 }

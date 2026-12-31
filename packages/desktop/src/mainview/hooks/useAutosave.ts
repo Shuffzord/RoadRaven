@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isGeneratedView } from "../../planView";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { electroview } from "../rpc";
 import { hasUnsavedEdits, useRoadmapStore } from "../store/roadmapStore";
@@ -55,6 +56,12 @@ export function startAutosave(): () => void {
 		if (state.dataKey !== lastDataKey) {
 			lastDataKey = state.dataKey;
 			if (structTimer) clearTimeout(structTimer);
+			// A load or reload moves the keys but leaves nothing to save; writing
+			// then could overwrite a newer version of the file.
+			if (!hasUnsavedEdits(state)) {
+				lastStatusTick = state.statusTick;
+				return;
+			}
 			structTimer = setTimeout(() => {
 				void flushNow();
 			}, STRUCTURAL_DEBOUNCE_MS);
@@ -88,6 +95,9 @@ async function flushNowSerialized(): Promise<void> {
 	if (!state.schema) return;
 	if (state.saveState === "saving") return;
 	if (!electroview?.rpc) return;
+
+	// Writing an unedited plan view back would undo a newer one.
+	if (isGeneratedView(state.schema) && !hasUnsavedEdits(state)) return;
 
 	// Warning 8: capture the keys we are about to persist NOW — on success we
 	// record these as lastSavedDataKey/lastSavedStatusTick so a concurrent

@@ -650,14 +650,21 @@ export async function writeRecoveryFile(dir: string): Promise<string | null> {
 	return path;
 }
 
+/** `path` as the file system sees it, or null when that is not in the folder. */
+function inWorkspace(
+	path: string | undefined,
+	workspaceDir: string | null,
+): string | null {
+	if (!path || !workspaceDir) return null;
+	const resolved = canonicalPath(path, process.cwd());
+	return resolved.startsWith(resolve(workspaceDir) + sep) ? resolved : null;
+}
+
 function lastFileInWorkspace(workspaceDir: string | null): string | null {
 	if (!workspaceDir) return null;
 	const settings = loadSettings();
 	if (settings.reopenLastFile === false) return null;
-	const last = settings.recentFiles?.[0];
-	if (!last) return null;
-	const resolved = canonicalPath(last, process.cwd());
-	return resolved.startsWith(resolve(workspaceDir) + sep) ? resolved : null;
+	return inWorkspace(settings.recentFiles?.[0], workspaceDir);
 }
 
 /**
@@ -665,9 +672,15 @@ function lastFileInWorkspace(workspaceDir: string | null): string | null {
  * but only one inside the workspace directory, so a host started for one
  * project never shows (or lets an agent edit) a roadmap of another.
  */
-async function openBootFile(workspaceDir: string | null): Promise<void> {
+async function openBootFile(
+	workspaceDir: string | null,
+	fallback: string | undefined,
+): Promise<void> {
 	const explicit = process.env.ROADRAVEN_FILE;
-	const named = explicit || lastFileInWorkspace(workspaceDir);
+	const named =
+		explicit ||
+		lastFileInWorkspace(workspaceDir) ||
+		inWorkspace(fallback, workspaceDir);
 	if (!named) return;
 	const path = canonicalPath(named, process.cwd());
 	try {
@@ -689,11 +702,12 @@ async function openBootFile(workspaceDir: string | null): Promise<void> {
  */
 export async function startDocumentHost(
 	workspaceDir: string | null,
+	bootFile?: string,
 ): Promise<() => void> {
 	const stopAutosave = startAutosave();
 	const stopAllowlist = startAllowlistSync();
 
-	await openBootFile(workspaceDir);
+	await openBootFile(workspaceDir, bootFile);
 
 	return () => {
 		stopAutosave();

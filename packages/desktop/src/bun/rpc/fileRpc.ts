@@ -9,6 +9,7 @@ import {
 	NEW_ROADMAP_STATUS_CONFIG,
 } from "../../../../../packages/core/src/statusCategory.ts";
 import type { RoadmapRPCType } from "../../../../../shared/types.ts";
+import { isGeneratedView, isPlanView } from "../../planView";
 import { atomicWrite } from "../atomicWrite";
 import { writeLoadBackup } from "../backups";
 import { canonicalizeSchemaJson } from "../canonicalJson";
@@ -487,9 +488,14 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 			if (!readResult.ok) return readResult.result;
 			const raw = readResult.raw;
 
-			writeLoadBackupSafely(filePath, raw);
-
 			const parseResult = await parseAndValidate(raw);
+			// A view is rebuilt from its plan files, and a copy of it would put
+			// their text outside the project.
+			const view =
+				isPlanView(filePath) ||
+				(parseResult.ok && isGeneratedView(parseResult.schemaData));
+			if (!view) writeLoadBackupSafely(filePath, raw);
+
 			if (!parseResult.ok) return parseResult.result;
 			const { schemaData, errors } = parseResult;
 

@@ -12,6 +12,7 @@ import {
 	resolveWorkspaceDir,
 	stopHost,
 } from "./embeddedHost";
+import { followPlans } from "./plans/follow";
 import { readSentinel, type SentinelData } from "./sentinel";
 
 export interface ServeOptions {
@@ -24,7 +25,7 @@ export interface ServeOptions {
 }
 
 export type Cli =
-	| { mode: "init"; args: string[] }
+	| { mode: "init" | "plans"; args: string[] }
 	| { mode: "mcp" }
 	| ServeOptions;
 
@@ -64,7 +65,9 @@ export function parseCli(
 	where: { stdinIsTty: boolean; hostShipped: boolean },
 ): Cli {
 	const [command, ...rest] = argv;
-	if (command === "init") return { mode: "init", args: rest };
+	if (command === "init" || command === "plans") {
+		return { mode: command, args: rest };
+	}
 	if (command === "serve") return parseServeArgs(rest);
 	if (where.stdinIsTty && where.hostShipped) return parseServeArgs(argv);
 	return { mode: "mcp" };
@@ -78,7 +81,10 @@ serve   Run RoadRaven in your browser until you press Ctrl+C. This is also
         client instead, the same command is the MCP server.
         --no-open   do not open the browser
         --port <n>  port to listen on (default 47921)
-init    Add a RoadRaven planning section to a CLAUDE.md.`;
+init    Add a RoadRaven planning section to a CLAUDE.md.
+plans   Keep <dir>/.roadraven/plans.roadmap.json in step with the plan files
+        other tools wrote there (serve does this by itself in such a folder).
+        roadraven-mcp plans [dir] [--once] [--out <file>]`;
 
 export const CONNECT_HELP = `Connect an agent. Its MCP server starts RoadRaven by itself when nothing is running:
 
@@ -131,6 +137,9 @@ export function describeRunning(
 	return [...lines, "", CONNECT_HELP, "", "Press Ctrl+C to stop."].join("\n");
 }
 
+const currentWorkspaceDir = () =>
+	resolveWorkspaceDir(process.env, process.cwd(), homedir());
+
 const WATCH_MS = 2_000;
 
 const say = (text: string) => {
@@ -146,11 +155,7 @@ async function announce(
 	const sentinel = await readSentinel({ maxAttempts: 1 });
 	if (!sentinel.ok || !sentinel.browserUrl) return shown;
 	if (sentinel.browserUrl === shown) return shown;
-	const workspaceDir = resolveWorkspaceDir(
-		process.env,
-		process.cwd(),
-		homedir(),
-	);
+	const workspaceDir = currentWorkspaceDir();
 	say(
 		describeRunning(sentinel, outcome, opened, workspaceDir, process.platform),
 	);
@@ -161,6 +166,7 @@ async function serveUntilStopped(
 	openBrowser: boolean,
 	port: number | undefined,
 ): Promise<number> {
+	const plans = followPlans(currentWorkspaceDir(), say);
 	const stopped = new Promise<true>((resolve) => {
 		process.once("SIGINT", () => resolve(true));
 		process.once("SIGTERM", () => resolve(true));
@@ -170,7 +176,7 @@ async function serveUntilStopped(
 		// Each round is cheap while something is running. When the process
 		// that hosts RoadRaven stops, this one becomes the host.
 		const outcome = await Promise.race([
-			ensureHost({ openBrowser, port }),
+			ensureHost({ openBrowser, port, bootFile: plans?.out }),
 			stopped,
 		]);
 		if (outcome === true) break;
@@ -184,6 +190,7 @@ async function serveUntilStopped(
 		const wait = new Promise<false>((r) => setTimeout(r, WATCH_MS, false));
 		if (await Promise.race([stopped, wait])) break;
 	}
+	plans?.stop();
 	await stopHost();
 	return 0;
 }

@@ -66,6 +66,8 @@ export interface EnsureHostOptions {
 	 * desktop app does (ROADRAVEN_EVENT_PORT, settings.json, 47921 and up).
 	 */
 	port?: number;
+	/** The roadmap to open when there is none to reopen. */
+	bootFile?: string;
 }
 
 const LOCK_FILENAME = "host.lock";
@@ -350,6 +352,7 @@ export function createHostElection(
 					opts.openBrowser === undefined &&
 					canOpenBrowser(process.env, process.platform),
 				port: opts.port,
+				bootFile: opts.bootFile,
 				userSpecifiedPort: opts.port === undefined ? undefined : true,
 				log,
 			});

@@ -9,6 +9,9 @@ const cli = parseCli(process.argv.slice(2), {
 if (cli.mode === "init") {
 	const { runInit } = await import("./init");
 	await runInit(cli.args);
+} else if (cli.mode === "plans") {
+	const { runPlans } = await import("./plans/cli");
+	runPlans(cli.args);
 } else if (cli.mode === "serve") {
 	process.exit(await runServe(cli));
 } else {

@@ -57,6 +57,11 @@ export interface HostOptions {
 	 */
 	userSpecifiedPort?: boolean;
 	/**
+	 * A roadmap to open at start when neither ROADRAVEN_FILE nor a last used
+	 * one names another: the view of the folder's plan files.
+	 */
+	bootFile?: string;
+	/**
 	 * Receives the host's warnings and errors, one line each. Defaults to
 	 * stderr. The host never writes to stdout.
 	 */

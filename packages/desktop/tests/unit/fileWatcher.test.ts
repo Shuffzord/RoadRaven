@@ -1,10 +1,17 @@
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	getActiveWatcherCount,
 	markSelfWrite,
+	sameName,
 	stopAllWatchers,
 	stopWatching,
 	watchFile,
@@ -33,6 +40,43 @@ describe("fileWatcher", () => {
 		const callback = vi.fn();
 		watchFile(tempFile, callback);
 		expect(getActiveWatcherCount()).toBe(1);
+	});
+
+	it("ignores its own write but not another program's right after it", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		writeFileSync(tempFile, '{"version":"2.0"}', "utf-8");
+		markSelfWrite(tempFile);
+		await new Promise((r) => setTimeout(r, 200));
+		expect(callback).not.toHaveBeenCalled();
+
+		writeFileSync(tempFile, '{"version":"3.0","more":1}', "utf-8");
+		await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+			timeout: 2000,
+		});
+	});
+
+	it("matches names in any letter case where the file system does", () => {
+		expect(sameName("Plan.json", "plan.json", "win32")).toBe(true);
+		expect(sameName("Plan.json", "plan.json", "darwin")).toBe(true);
+		expect(sameName("Plan.json", "plan.json", "linux")).toBe(false);
+	});
+
+	it("keeps hearing changes after the file is replaced by rename", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		for (const version of ["2.0", "3.0"]) {
+			writeFileSync(`${tempFile}.tmp`, `{"version":"${version}"}`, "utf-8");
+			renameSync(`${tempFile}.tmp`, tempFile);
+			await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+				timeout: 2000,
+			});
+			callback.mockClear();
+		}
 	});
 
 	it("should call onChanged after debounce when file changes", async () => {
@@ -225,5 +269,44 @@ describe("fileWatcher", () => {
 		const callback = vi.fn();
 		watchFile(tempFile, callback);
 		expect(getActiveWatcherCount()).toBe(1);
+	});
+});
+
+describe("fileWatcher when the folder goes too", () => {
+	let base: string;
+
+	beforeEach(() => {
+		base = mkdtempSync(join(tmpdir(), "rr-fw-dir-"));
+	});
+	afterEach(() => {
+		stopAllWatchers();
+		rmSync(base, { recursive: true, force: true });
+	});
+
+	it("says so, and watches again when the file is put back", async () => {
+		const folder = join(base, "plans");
+		const file = join(folder, "test.json");
+		mkdirSync(folder);
+		writeFileSync(file, "{}");
+		const callback = vi.fn();
+		watchFile(file, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		rmSync(folder, { recursive: true });
+		await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+			timeout: 2000,
+		});
+		await new Promise((r) => setTimeout(r, 200));
+		callback.mockClear();
+		mkdirSync(folder);
+		writeFileSync(file, '{"v":2}');
+		await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+			timeout: 3000,
+		});
+		callback.mockClear();
+		writeFileSync(file, '{"v":3,"more":1}');
+		await vi.waitFor(() => expect(callback).toHaveBeenCalled(), {
+			timeout: 2000,
+		});
 	});
 });

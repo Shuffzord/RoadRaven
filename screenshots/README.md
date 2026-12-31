@@ -231,3 +231,10 @@ byte-identical after capture.
 ![The event log under the in-flight release, in Amber](rr-events-amber.png)
 
 ![A delivery flow as the roadmap's own statuses, in Dark](sdlc-flow-dark.png)
+
+## Plan readers
+
+`plan-readers/*.png` and `live.gif` are made by their own scripts, from the
+samples in `samples/fixtures/plans`: `bun run screenshots:plans` and
+`bun run screenshots:plans:gif` (see
+[docs/plan-readers.md](../docs/plan-readers.md)).

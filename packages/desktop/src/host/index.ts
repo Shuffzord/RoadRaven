@@ -566,7 +566,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 				fileIsCurrent,
 			}),
 		);
-		started.stopDocument = await startDocumentHost(workspaceDir);
+		started.stopDocument = await startDocumentHost(workspaceDir, opts.bootFile);
 		startThemeWatcher((ids) => router.broadcast("pushThemesChanged", { ids }));
 
 		// 5. The sentinel: from here on an MCP server finds this host. It

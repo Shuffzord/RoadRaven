@@ -17,6 +17,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `npx -y @roadraven/mcp` in a terminal to start it by hand (`--no-open`,
   `--port <n>`). With the desktop app running, nothing changes: the server
   connects to the app as before.
+- **Plan readers: see another tool's plan as a live tree.** In a folder with
+  plan files from spec-kit, GSD, BMAD, Task Master, Backlog.md or markdown
+  checklists, `npx -y @roadraven/mcp serve` shows them as a roadmap that
+  follows the files; `npx @roadraven/mcp plans` keeps that view up to date for
+  the desktop app. The plan files are only read. The view is
+  `.roadraven/plans.roadmap.json`: an edit made to it is undone, agents'
+  edits are refused with the name of the plan file to change, and the app
+  keeps no backup of it. A file that cannot be read keeps its cards only
+  while RoadRaven keeps running; after a restart it is left out and named.
+  GSD Core workstreams and the tasks in its nested `plans/PLAN-NN.md` files
+  are not read yet. Details: [docs/plan-readers.md](docs/plan-readers.md).
 - **What browser mode permits.** Agents may open and save roadmaps inside the
   folder the server was started in (`ROADRAVEN_WORKSPACE` to change it);
   symlinks that lead out of it are refused. `saveFileAs` writes to the
@@ -102,8 +113,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an editor or `git` went unseen and the next save wrote over it. A change
   made within two seconds of the app's own save was taken for that save;
   it is now told apart by the file itself. A file that is removed and put
-  back a moment later, as a branch switch does, is picked up again. In the
-  desktop app and in browser mode.
+  back a moment later, as a branch switch does, is picked up again, also when
+  its folder went with it. In the desktop app and in browser mode.
 - **Browser mode does not rewrite a file nobody edited.** Autosave wrote the
   open file again two seconds after every load and every thirty seconds,
   from its own copy, which could undo what another program had just written

@@ -44,13 +44,37 @@ returns `app_not_running`.
 Full description and security model:
 [Browser mode](https://github.com/Shuffzord/RoadRaven/blob/master/docs/mcp-install.md#browser-mode-no-desktop-app).
 
+## Already have a plan?
+
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/live.gif)
+
+In a folder with plan files from **spec-kit**, **GSD**, **BMAD**, **Task
+Master**, **Backlog.md** or **markdown checklists**, run:
+
+```bash
+npx -y @roadraven/mcp serve
+```
+
+The tree follows your plan files. Change the plan in its own file: an edit made
+in the tree is put back.
+
+Plain bullets without a checkbox are not read, some project layouts are not
+picked up, and a server your agent starts does not follow plan files. A file
+that cannot be read (too big, not permitted, broken or in a merge conflict)
+shows what it last said only while RoadRaven keeps running. Nothing is carried
+across a restart: the file is then left out and named, except that a conflicted
+checklist shows both sides. No copy of your plan files is kept outside the
+project.
+
+[How each tool's files become cards](https://github.com/Shuffzord/RoadRaven/blob/master/docs/plan-readers.md).
+
 ## What it does on your machine
 
 - **Runs the MCP server the RoadRaven app installed** (`mcp/roadraven-mcp.mjs` in RoadRaven's user-data folder) as a local stdio MCP server, through the plugin's `launcher.mjs`. The app updates that copy each time it starts, so the plugin always runs the app's own server version, even if the plugin itself is older. Without the app installed, the server exits with a message saying to install it.
 - **Reads one file:** `event-api.json` in RoadRaven's user-data folder (`~/.config/RoadRaven` on Linux, `%LOCALAPPDATA%\RoadRaven` on Windows), which the desktop app writes with its local port.
 - **Connects only to RoadRaven on this machine** (the desktop app, or the browser-mode host), over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
 - **In browser mode it listens on `127.0.0.1` only** and writes three files in the user-data folder: `event-api.json` (its port), `host.lock`, and `browser-token` (the secret every connection needs; readable by you only). It reads and writes roadmap files only where the agent or you open them.
-- **Writes files only when you run `npx @roadraven/mcp init` yourself:** it offers to add a short RoadRaven section to a `CLAUDE.md`, and asks first.
+- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
 - The skills are instructions for Claude; they run nothing on their own.
 
 ## Install

@@ -60,11 +60,14 @@ let host: HostHandle;
 let hostLog: string[];
 const peers: Peer[] = [];
 
-async function start(extra: { workspaceDir?: string | null } = {}) {
+async function start(
+	extra: { workspaceDir?: string | null; bootFile?: string } = {},
+) {
 	host = await startHost({
 		webDir: sandbox.webDir,
 		workspaceDir:
 			extra.workspaceDir === undefined ? sandbox.workspace : extra.workspaceDir,
+		bootFile: extra.bootFile,
 		version: VERSION,
 		port: 0,
 		userSpecifiedPort: true,
@@ -246,6 +249,22 @@ describe("startHost", () => {
 		expect(state.schema?.title).toBe("Plan");
 	});
 
+	it("opens a boot file only when it lies inside the workspace", async () => {
+		await start();
+		const agent = await producer();
+		const { path } = await savedRoadmap(agent);
+		await agent.close();
+		await host.stop();
+		resetStore();
+		resetSaveFile();
+
+		await start({
+			workspaceDir: join(sandbox.base, "elsewhere"),
+			bootFile: path,
+		});
+		expect(useRoadmapStore.getState().schema).toBeNull();
+	});
+
 	it("reopens the most recent roadmap only when it lies inside the workspace", async () => {
 		await start();
 		const agent = await producer();
@@ -263,6 +282,75 @@ describe("startHost", () => {
 		await start();
 		expect(useRoadmapStore.getState().filePath).toBe(path);
 	});
+});
+
+describe("status events and a view of plan files", () => {
+	const view = JSON.stringify({
+		version: "1.0",
+		title: "plans",
+		nodes: [
+			{
+				id: "root",
+				title: "plans",
+				status: "not-started",
+				metadata: { planView: true },
+				children: [{ id: "n1", title: "one", status: "not-started" }],
+			},
+		],
+	});
+	let path: string;
+
+	beforeEach(() => {
+		mkdirSync(join(sandbox.workspace, ".roadraven"));
+		path = join(sandbox.workspace, ".roadraven", "plans.roadmap.json");
+		writeFileSync(path, view);
+	});
+
+	const status = () => useRoadmapStore.getState().nodeIndex.get("n1")?.status;
+	const sendStatus = async () => {
+		const agent = await producer();
+		agent.send({ nodeId: "n1", status: "completed" });
+		await settle();
+		await agent.close();
+	};
+
+	it("keeps no backup of the view outside the project", async () => {
+		await start({ bootFile: path });
+		const backups = join(getUserDataDir(), "backups");
+		const names = existsSync(backups) ? readdirSync(backups) : [];
+		expect(names.filter((n) => n.startsWith("plans."))).toEqual([]);
+	});
+
+	it("ignores a status frame and writes no events file", async () => {
+		await start({ bootFile: path });
+		await sendStatus();
+		expect(status()).toBe("not-started");
+		expect(existsSync(`${path}.events.jsonl`)).toBe(false);
+	});
+
+	it("does not replay an events file left beside the view", async () => {
+		const line = {
+			t: new Date().toISOString(),
+			nodeId: "n1",
+			status: "completed",
+		};
+		writeFileSync(`${path}.events.jsonl`, `${JSON.stringify(line)}\n`);
+		await start({ bootFile: path });
+		await settle();
+		expect(status()).toBe("not-started");
+	});
+
+	it.skipIf(!canSymlink)(
+		"appends nothing through an events file that is a link",
+		async () => {
+			const outside = join(sandbox.base, "outside.txt");
+			writeFileSync(outside, "mine\n");
+			symlinkSync(outside, `${path}.events.jsonl`);
+			await start({ bootFile: path });
+			await sendStatus();
+			expect(readFileSync(outside, "utf-8")).toBe("mine\n");
+		},
+	);
 });
 
 describe("HTTP", () => {
