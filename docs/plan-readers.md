@@ -139,12 +139,11 @@ installed instead of Playwright's.
   left as it is: add the view to your own ignore rules if you need to.
 - A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
   command says which file.
-- A file that grows past the limit while RoadRaven is running keeps showing
-  what it last said.
-- After a restart RoadRaven no longer has that text. It keeps the items the file
-  held, as the last view showed them, and reads everything else afresh. Not
-  everything a file says is an item, so some is lost until the file is readable
-  again: statuses from a file that only reports them (GSD `STATE.md` and
-  summaries, BMAD `sprint-status.yaml`, Backlog.md `config.yml`), a plan's name
-  taken only from the GSD roadmap, and the status of a group that is worked out
-  from its items. If there is no earlier view, the file's items are left out.
+- **When a plan file cannot be read** (over the size limit, or broken, such as
+  by merge-conflict markers), it is read as it was the last time it could be,
+  while RoadRaven runs and after a restart alike. Every other file is read
+  afresh, so what exists, where it sits and which file wins are decided the same
+  way as always. A file that was never readable, or was renamed while it could
+  not be read, is left out, and the command names it.
+- For that, RoadRaven keeps a copy of each plan file's last readable text in its
+  own data folder (`plan-cache/`, readable by you only), never in your project.

@@ -69,7 +69,7 @@ up, and a server your agent starts does not follow plan files.
 - **Reads one file:** `event-api.json` in RoadRaven's user-data folder (`~/.config/RoadRaven` on Linux, `%LOCALAPPDATA%\RoadRaven` on Windows), which the desktop app writes with its local port.
 - **Connects only to RoadRaven on this machine** (the desktop app, or the browser-mode host), over a WebSocket on `127.0.0.1`, to read and edit the open roadmap. It sends nothing anywhere else and collects no telemetry.
 - **In browser mode it listens on `127.0.0.1` only** and writes three files in the user-data folder: `event-api.json` (its port), `host.lock`, and `browser-token` (the secret every connection needs; readable by you only). It reads and writes roadmap files only where the agent or you open them.
-- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
+- **In your project, writes only when you ask:** `serve` or `plans` in a folder with plan files keeps a `.roadraven/plans.roadmap.json` there (the plan files themselves are only read), and a copy of their last readable text in the user-data folder (`plan-cache/`), and `npx @roadraven/mcp init` offers to add a short RoadRaven section to a `CLAUDE.md`, asking first.
 - The skills are instructions for Claude; they run nothing on their own.
 
 ## Install

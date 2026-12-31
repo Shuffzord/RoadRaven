@@ -1,6 +1,5 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
 
-import { type Carried, restore } from "./carry";
 import { assignIds, type PreviousNode, shownTitle } from "./identity";
 import { boundLines, hasLongLine } from "./text";
 import type {
@@ -9,6 +8,7 @@ import type {
 	PlanProblem,
 	PlanReader,
 	PlanStatus,
+	TextMemory,
 } from "./types";
 
 export interface PlanRoadmapNode extends PreviousNode {
@@ -191,25 +191,6 @@ function emitter(
 	return emit;
 }
 
-/** Put what unread files held back into their formats' groups. */
-function addCarried(
-	groups: Group[],
-	carried: Carried[],
-	statuses: Map<string, PlanStatus>,
-): void {
-	for (const kept of carried) {
-		const group = groups.find((g) => g.format === kept.format);
-		const nodes = restore(kept, group?.nodes ?? []);
-		if (nodes.length === 0) continue;
-		addStatuses(statuses, kept.statuses);
-		if (group) group.nodes = nodes;
-		else {
-			const { format, label } = kept;
-			groups.push({ format, label, nodes, source: listed([]) });
-		}
-	}
-}
-
 /** A group node, with its rolled-up status added to the list if it is new. */
 function groupNode(
 	title: string,
@@ -228,12 +209,10 @@ export function buildRoadmap(
 	readers: readonly PlanReader[],
 	files: PlanFile[],
 	previous: PlanRoadmap | null = null,
-	carried: Carried[] = [],
 ): { roadmap: PlanRoadmap; problems: PlanProblem[] } {
 	const statuses = new Map<string, PlanStatus>([[OPEN.id, OPEN]]);
 	const problems: PlanProblem[] = [];
 	const groups = readGroups(readers, files, statuses, problems);
-	addCarried(groups, carried, statuses);
 	const top = groups.map((g) => ({
 		...groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
 		source: g.source,
@@ -262,10 +241,9 @@ export function buildKeepingLastGood(
 	readers: readonly PlanReader[],
 	files: PlanFile[],
 	previous: PlanRoadmap | null,
-	lastGood: Map<string, string>,
-	carried: Carried[] = [],
+	lastGood: TextMemory,
 ): ReturnType<typeof buildRoadmap> {
-	const first = buildRoadmap(title, readers, files, previous, carried);
+	const first = buildRoadmap(title, readers, files, previous);
 	const broken = new Set(
 		first.problems.filter((p) => !p.notice).map((p) => p.path),
 	);
@@ -275,6 +253,6 @@ export function buildKeepingLastGood(
 	const patched = files.map((f) =>
 		broken.has(f.path) ? { ...f, text: lastGood.get(f.path) ?? f.text } : f,
 	);
-	const again = buildRoadmap(title, readers, patched, previous, carried);
+	const again = buildRoadmap(title, readers, patched, previous);
 	return { roadmap: again.roadmap, problems: first.problems };
 }

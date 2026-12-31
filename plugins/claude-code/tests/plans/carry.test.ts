@@ -1,4 +1,4 @@
-/** After a restart, what an unread file held comes from the last view, and only that. */
+/** After a restart, an unreadable file is read as it was, and everything else afresh. */
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanRoadmapNode } from "../../src/plans/build";
 import { readers } from "../../src/plans/readers/index";
 import { createPlanSync } from "../../src/plans/watch";
@@ -127,15 +127,10 @@ describe("GSD roadmap and phase plans", () => {
 		grow(ROADMAP, roadmap);
 		put(PLAN, `${plan}<task>\n<name>Add tests</name>\n</task>\n`);
 		const after = run();
-		for (const title of ["Base", "Write parser"])
+		for (const title of ["Base", "scaffold", "Write parser"])
 			expect(after.get(title)?.map((n) => n.id)).toEqual(
 				before.get(title)?.map((n) => n.id),
 			);
-		// The plan's name came from the roadmap alone; its node is the same one.
-		expect(after.get("Plan 1-1")?.map((n) => n.id)).toEqual(
-			before.get("scaffold")?.map((n) => n.id),
-		);
-		expect(after.get("scaffold")).toBeUndefined();
 		expect(after.get("Add tests")).toHaveLength(1);
 	});
 });
@@ -205,5 +200,55 @@ describe("spec-kit features and Task Master tags", () => {
 		const before = run();
 		put(tasks, `${json}${" ".repeat(2_600_000)}`);
 		expect(run()).toEqual(before);
+	});
+});
+
+describe("a readable file that says where it sits now", () => {
+	const PARENT = "backlog/tasks/task-1 - One.md";
+	const task = (id: string, title: string, parent?: string) =>
+		`---\nid: ${id}\ntitle: ${title}\nstatus: To Do\n${parent ? `parent_task_id: ${parent}\n` : ""}---\n`;
+
+	it.each([
+		["moved to another parent", "TASK-2", "Two"],
+		["no longer a subtask", undefined, "Backlog.md"],
+	])("is believed: %s", (_, parent, under) => {
+		put(PARENT, task("TASK-1", "One"));
+		put("backlog/tasks/task-2 - Two.md", task("TASK-2", "Two"));
+		put("backlog/tasks/task-3 - Kid.md", task("TASK-3", "Kid", "TASK-1"));
+		const [first] = run().get("Kid") ?? [];
+		grow(PARENT, task("TASK-1", "One"));
+		put("backlog/tasks/task-3 - Kid.md", task("TASK-3", "Kid", parent));
+		expect(run().get("Kid")).toEqual([
+			{ id: first.id, status: "To Do", under },
+		]);
+	});
+});
+
+describe("work to recover an oversized checklist", () => {
+	it("grows with the file, not with its square", () => {
+		const list = Array.from({ length: 4000 }, (_, i) => `- [ ] item ${i}`).join(
+			"\n",
+		);
+		put("TODO.md", list);
+		createPlanSync(dir, readers).sync();
+		grow("TODO.md", list);
+		// Every list element any step walks while recovering, whoever walks it.
+		let visited = 0;
+		const counted = (
+			["filter", "flatMap", "find", "some", "map", "indexOf"] as const
+		).map((name) => {
+			const real = Array.prototype[name] as (...a: unknown[]) => unknown;
+			return vi.spyOn(Array.prototype, name).mockImplementation(function (
+				this: unknown[],
+				...args: unknown[]
+			) {
+				visited += this.length;
+				return real.apply(this, args);
+			} as never);
+		});
+		createPlanSync(dir, readers).sync();
+		for (const spy of counted) spy.mockRestore();
+		expect(visited).toBeLessThan(60 * 4000);
+		expect(run().get("item 3999")).toHaveLength(1);
 	});
 });

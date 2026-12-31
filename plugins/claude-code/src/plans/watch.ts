@@ -11,8 +11,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { buildKeepingLastGood, type PlanRoadmap } from "./build";
-import { carriedOver } from "./carry";
 import { findPlanFiles, readPlanFiles } from "./files";
+import { LastRead } from "./lastRead";
 import { assertSafeOutput, writeInPlace } from "./output";
 import type { PlanProblem, PlanReader } from "./types";
 
@@ -100,30 +100,28 @@ export function createPlanSync(
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
 
-	const lastGood = new Map<string, string>();
+	const lastGood = new LastRead(out);
+	lastGood.keepOnly(paths);
 
 	/** The plan files; one grown over the cap keeps the text last read. */
 	const readAll = () => {
 		const tooLarge: PlanProblem[] = [];
 		const files = readPlanFiles(root, paths, tooLarge);
-		const lost: string[] = [];
 		for (const { path } of tooLarge) {
 			const text = lastGood.get(path);
-			if (text === undefined) lost.push(path);
-			else files.push({ path, text });
+			if (text !== undefined) files.push({ path, text });
 		}
-		return { files, tooLarge, lost };
+		return { files, tooLarge };
 	};
 
 	const sync: PlanSync["sync"] = () => {
-		const { files, tooLarge, lost } = readAll();
+		const { files, tooLarge } = readAll();
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
 			files,
 			previous,
 			lastGood,
-			carriedOver(previous, lost),
 		);
 		problems.push(...tooLarge);
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
