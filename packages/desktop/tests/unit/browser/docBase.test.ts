@@ -43,6 +43,7 @@ function snapshotOf(
 		schema,
 		filePath: docKey.startsWith("/") ? docKey : null,
 		isUntitled: docKey.startsWith("untitled:"),
+		unsaved: false,
 		linkedFiles: [],
 		liveEventMeta: {},
 	};

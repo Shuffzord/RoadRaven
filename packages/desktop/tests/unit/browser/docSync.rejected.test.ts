@@ -51,6 +51,7 @@ function snap(
 		schema,
 		filePath: FILE,
 		isUntitled: false,
+		unsaved: false,
 		linkedFiles: [],
 		liveEventMeta: {},
 		...over,
@@ -245,7 +246,7 @@ describe("one tab uses a status while another removes it", () => {
 		expect(toasts()).toEqual([]);
 	});
 
-	it("sends an undo back to the removed status once, not without end", async () => {
+	it("skips an undo back to the removed status, so nothing the host refuses is made", async () => {
 		const reviewing = make();
 		(reviewing.nodes[0].children ?? [])[0].status = "review";
 		sync.applyHello(snap(reviewing, 7));
@@ -259,14 +260,34 @@ describe("one tab uses a status while another removes it", () => {
 		);
 		await second();
 		expect(host.sent.length).toBe(1);
-		// Undo: the node is on `review` again, which the list no longer has.
-		store().undo();
+		// Undo would put the node on `review`, which the list no longer has.
+		expect(store().undo()).toBeNull();
+		await second();
+		expect(store().nodeIndex.get("A")?.status).toBe("todo");
+		expect(host.sent.length).toBe(1);
+		expect(toasts()).toHaveLength(1);
+		expect(toasts()[0].detail).toContain("Undo skipped a step");
+		expect(toasts()[0].detail).toContain('"review"');
+		expect(sync.base()).toEqual({ docKey: FILE, revision: 9 });
+		// What the tab holds is a roadmap the schema takes, and it can be saved:
+		// nothing of the tab's is unsent.
+		expect(RoadmapSchemaSchema.safeParse(store().schema).success).toBe(true);
+		await expect(sync.flush()).resolves.toBe(true);
+		const write = vi.fn(async () => ({ ok: true }));
+		window.dispatchEvent(new Event("roadraven:trigger-save"));
+		await expect(sync.gate("saveFile", {}, write)).resolves.toEqual({
+			ok: true,
+		});
+		expect(write).toHaveBeenCalledTimes(1);
+		// A later edit that has nothing to do with it syncs as usual.
+		store().renameNode("A", "After the undo");
 		await second();
 		expect(host.sent.length).toBe(2);
-		expect(store().nodeIndex.get("A")?.status).toBe("review");
-		expect(toasts()).toHaveLength(1);
-		expect(toasts()[0].detail).toContain('Status "review"');
-		expect(sync.base()).toEqual({ docKey: FILE, revision: 9 });
+		expect(host.schema?.nodes[0].children?.[0]).toMatchObject({
+			title: "After the undo",
+			status: "todo",
+		});
+		expect(sync.base()).toEqual({ docKey: FILE, revision: 10 });
 	});
 });
 

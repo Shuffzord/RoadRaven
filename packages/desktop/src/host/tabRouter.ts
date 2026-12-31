@@ -22,6 +22,7 @@ import {
 	type BrowserRequestsRouted,
 	type BrowserTabMessages,
 	type DirEntry,
+	type DiscardConsent,
 	type DocSnapshot,
 	hasBrowserRoute,
 	IGNORED_RESPONSE,
@@ -43,6 +44,7 @@ import {
 	saveForTab,
 	syncFromTab,
 	type TabPickPath,
+	UnsavedWorkError,
 } from "./documentHost";
 
 const log = getLogger(["roadraven", "host", "tabs"]);
@@ -86,6 +88,14 @@ export interface TabRouter {
 		payload: TabMessages[K],
 	): void;
 	stop(): void;
+}
+
+/** The `_discard` a tab's document request carries, when it is one. */
+function discardOf(params: unknown): DiscardConsent | undefined {
+	const discard = isRecord(params) ? params._discard : undefined;
+	return isRecord(discard) && typeof discard.revision === "number"
+		? { revision: discard.revision }
+		: undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -326,7 +336,7 @@ export function createTabRouter(opts: {
 		answerReplacing(tab, id, async () => {
 			const path = isRecord(params) ? params.path : undefined;
 			if (typeof path !== "string") throw new Error("loadFile: path missing");
-			const outcome = await openForTab(path);
+			const outcome = await openForTab(path, discardOf(params));
 			return (snapshot) => {
 				if (!outcome.ok) return { data: null, errors: outcome.errors };
 				return {
@@ -348,18 +358,18 @@ export function createTabRouter(opts: {
 		(tab: Tab, id: string, params: unknown) => Promise<void>
 	> = {
 		loadFile,
-		newFile: (tab, id) =>
+		newFile: (tab, id, params) =>
 			answerReplacing(tab, id, async () => {
-				await newForTab();
+				await newForTab(discardOf(params));
 				return (snapshot) => ({
 					data: snapshot.schema,
 					filePath: null,
 					_sync: stampOf(snapshot),
 				});
 			}),
-		closeFile: (tab, id) =>
+		closeFile: (tab, id, params) =>
 			answerReplacing(tab, id, async () => {
-				await closeForTab();
+				await closeForTab(discardOf(params));
 				return (snapshot) => ({ ok: true, _sync: stampOf(snapshot) });
 			}),
 		saveFile: async (tab, id, params) => {
@@ -423,7 +433,8 @@ export function createTabRouter(opts: {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			log.warn`tab request ${method} failed: ${message}`;
-			send(tab, { type: "response", id, error: { message } });
+			const code = err instanceof UnsavedWorkError ? err.code : undefined;
+			send(tab, { type: "response", id, error: { message, code } });
 		}
 	};
 

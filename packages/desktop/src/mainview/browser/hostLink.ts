@@ -72,7 +72,15 @@ function errorMessage(error: unknown): string {
 
 /** The host answered a request with an error. Unlike a lost connection or
  *  an answer that never came, asking again the same way gets the same error. */
-export class HostError extends Error {}
+export class HostError extends Error {
+	/** Names a refusal the tab acts on (browserProtocol.ts UNSAVED_WORK). */
+	readonly code: string | undefined;
+
+	constructor(message: string, code?: string) {
+		super(message);
+		this.code = code;
+	}
+}
 
 export class HostLink {
 	private readonly createSocket: (url: string) => SocketLike;
@@ -307,8 +315,9 @@ export class HostLink {
 		}
 		if (frame.type === "response") {
 			const entry = this.settle(frame.id);
-			if (frame.error) entry?.reject(new HostError(frame.error.message));
-			else entry?.resolve(frame.result);
+			if (frame.error) {
+				entry?.reject(new HostError(frame.error.message, frame.error.code));
+			} else entry?.resolve(frame.result);
 		} else if (frame.type === "request") {
 			void this.answer(frame.id, frame.method, frame.params);
 		} else if (frame.type === "message") {

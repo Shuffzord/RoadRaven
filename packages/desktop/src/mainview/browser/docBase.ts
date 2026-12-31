@@ -26,6 +26,9 @@ export interface Base {
 	docKey: string;
 	revision: number;
 	schema: RoadmapSchema | null;
+	/** The host started this roadmap for a document the tab made (adopt):
+	 *  what the tab holds is that document, though they share no node yet. */
+	fresh?: boolean;
 }
 
 /** The tab's document: the store fields the rules below read. */
@@ -43,12 +46,20 @@ export function keyAfterEdit(docKey: string, schema: RoadmapSchema): string {
 	return isUntitledKey(docKey) ? untitledKey(schema) : docKey;
 }
 
+function sharesNode(a: RoadmapSchema | null, b: RoadmapSchema | null): boolean {
+	if (!a || !b) return false;
+	const ids = buildNodeIndex(b.nodes);
+	return [...buildNodeIndex(a.nodes).keys()].some((id) => ids.has(id));
+}
+
 function holds(state: TabDocument, base: Base): boolean {
-	return (
-		state.schema !== null &&
-		base.schema !== null &&
-		state.filePath === fileOfKey(base.docKey)
-	);
+	if (state.schema === null || base.schema === null) return false;
+	if (state.filePath !== fileOfKey(base.docKey)) return false;
+	// A file is one document whatever is in it. Two unsaved roadmaps are one
+	// only while they share a node: a sample the tab opened over the host's
+	// untitled roadmap is another document, not an edit of it.
+	if (state.filePath !== null || base.fresh) return true;
+	return sharesNode(state.schema, base.schema);
 }
 
 /** The host state a snapshot stands for, on a copy the store cannot touch. */
@@ -58,12 +69,6 @@ export function baseOf(snapshot: DocSnapshot): Base {
 		revision: snapshot.revision,
 		schema: snapshot.schema ? structuredClone(snapshot.schema) : null,
 	};
-}
-
-function sharesNode(a: RoadmapSchema | null, b: RoadmapSchema | null): boolean {
-	if (!a || !b) return false;
-	const ids = buildNodeIndex(b.nodes);
-	return [...buildNodeIndex(a.nodes).keys()].some((id) => ids.has(id));
 }
 
 /**

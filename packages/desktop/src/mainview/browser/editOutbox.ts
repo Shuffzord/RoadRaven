@@ -12,10 +12,12 @@
 import { getLogger } from "@logtape/logtape";
 import { sameContent } from "../../../../../packages/core/src/equality";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
-import type {
-	BrowserHostRequests,
-	DocSnapshot,
-	SyncStamp,
+import {
+	type BrowserHostRequests,
+	type DiscardConsent,
+	type DocSnapshot,
+	type SyncStamp,
+	UNSAVED_WORK,
 } from "../../../../../shared/browserProtocol";
 import { type Base, keyAfterEdit, type Plan, planFor } from "./docBase";
 import { HostError } from "./hostLink";
@@ -53,10 +55,16 @@ export interface OutboxDeps {
 	gated(): boolean;
 	/** The user is being asked which document to keep: nothing is sent. */
 	asking(): boolean;
+	/** The user's word that the host's unsaved roadmap may go, if they gave
+	 *  it since the last request that replaces it. Handed out once. */
+	takeDiscard(): DiscardConsent | undefined;
 	/** The host's state, asked for again after a misunderstanding. */
 	onHello(snapshot: DocSnapshot): void;
 	/** The host answered a send with an error; `reason` is its message. */
 	onRefused(reason: string): void;
+	/** The host will not start a roadmap for the tab's own document: its
+	 *  untitled one has unsaved work the user has not given up. */
+	onHostKeepsWork(): void;
 	/** A send ended, whatever came of it. */
 	onSettled(): void;
 }
@@ -146,7 +154,12 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 
 	/** Have the host start an unsaved document for the one the tab made. */
 	async function adopt(): Promise<void> {
-		const result = (await link.request("newFile", {}, { queue: false })) as {
+		const discard = deps.takeDiscard();
+		const result = (await link.request(
+			"newFile",
+			discard ? { _discard: discard } : {},
+			{ queue: false },
+		)) as {
 			data?: RoadmapSchema;
 			_sync?: SyncStamp;
 		};
@@ -154,10 +167,13 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 			armResync();
 			return;
 		}
+		// The host's roadmap is a new one now: nothing unsaved in it.
+		if (tab.state().hostUnsaved) tab.patch({ hostUnsaved: false });
 		deps.setBase({
 			docKey: result._sync.docKey,
 			revision: result._sync.revision,
 			schema: structuredClone(result.data),
+			fresh: true,
 		});
 	}
 
@@ -217,6 +233,8 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 				// it again, or asks (docSync.ts receive).
 				if (!(error instanceof HostError)) return;
 				log.warn`Host answered an edit with an error; keeping it unsent: ${error.message}`;
+				// Which roadmap stays is the user's to say; then it is sent again.
+				if (error.code === UNSAVED_WORK) return deps.onHostKeepsWork();
 				refused = sent;
 				deps.onRefused(error.message);
 			})
