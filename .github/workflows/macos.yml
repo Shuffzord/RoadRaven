@@ -63,3 +63,42 @@ jobs:
           path: packages/desktop/artifacts/
           if-no-files-found: error
           retention-days: 7
+
+  exercise:
+    name: Install and use (${{ matrix.runner }})
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: arm64, runner: macos-26 }
+          - { arch: x64, runner: macos-15-intel }
+    # A fresh machine: nothing from the build is on it but the artifacts.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/release
+      - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/release" "$RUNNER_TEMP/exercise"
+      - name: Look at the installed app
+        if: ${{ !cancelled() }}
+        run: |
+          cd /Applications/RoadRaven.app/Contents && find . -maxdepth 2 | head -60
+          codesign --verify --deep --strict --verbose=2 /Applications/RoadRaven.app || true
+          xattr -lr /Applications/RoadRaven.app | head -5
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/* "$RUNNER_TEMP/exercise/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: exercise-${{ matrix.runner }}
+          path: ${{ runner.temp }}/exercise/
+          retention-days: 30

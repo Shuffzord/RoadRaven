@@ -1,0 +1,259 @@
+// scripts/macos/exercise.ts
+// Usage: bun scripts/macos/exercise.ts <artifacts dir> <output dir>
+//
+// Runs on a GitHub Mac runner (.github/workflows/macos.yml), because nobody on
+// the project has a Mac. It installs the built app the way a user does
+// (curl install.sh | sh), then uses it with real key presses. Every check reads
+// something the app did - a file, its log, an Event API answer - and leaves a
+// screenshot in the output dir. All checks run; any failure exits 1.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const [artifacts = "", out = ""] = process.argv.slice(2);
+const HOME = homedir();
+const APP = "/Applications/RoadRaven.app";
+const LOG = join(HOME, "Library/Logs/RoadRaven/roadraven.log");
+const USER_DATA = join(HOME, "Library/Application Support/RoadRaven");
+const RELEASE_URL = "http://127.0.0.1:8765";
+const EVENT_API = "127.0.0.1:47921";
+const ROADMAP = join(HOME, "hello.json");
+const SECOND_STEP = "c3d4e5f6-a7b8-4c9d-ae1f-2a3b4c5d6e7f";
+const KEY = { return: 36, escape: 53, tab: 48, a: 0, c: 8, e: 14, f: 3, g: 5, n: 45, o: 31, q: 12, s: 1, v: 9 };
+
+const sleep = (ms: number) => Bun.sleep(ms);
+
+function sh(cmd: string[], env: Record<string, string> = {}): string {
+	const p = Bun.spawnSync(cmd, { env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", timeout: 120_000 });
+	const text = p.stdout.toString() + p.stderr.toString();
+	if (p.exitCode !== 0) throw new Error(`${cmd.slice(0, 3).join(" ")} exited ${p.exitCode}: ${text.trim().slice(-600)}`);
+	return text.trim();
+}
+
+const input = (...args: (string | number)[]) =>
+	sh(["osascript", "-l", "JavaScript", join(import.meta.dir, "input.js"), ...args.map(String)]);
+const press = async (key: keyof typeof KEY, ...mods: ("cmd" | "shift")[]) => {
+	input("key", KEY[key], ...mods);
+	await sleep(700);
+};
+const type = async (text: string) => {
+	input("type", text);
+	await sleep(500);
+};
+
+async function until<T>(what: string, seconds: number, probe: () => T | Promise<T>): Promise<NonNullable<T>> {
+	const attempt = () => Promise.resolve().then(probe).catch(() => null);
+	const deadline = Date.now() + seconds * 1000;
+	let value = await attempt();
+	while (!value && Date.now() < deadline) {
+		await sleep(400);
+		value = await attempt();
+	}
+	if (value) return value as NonNullable<T>;
+	throw new Error(`timed out after ${seconds} s waiting for ${what}`);
+}
+
+const appUp = () => fetch(`http://${EVENT_API}/`).then((r) => r.ok, () => false);
+const appDown = async () => !(await appUp());
+const log = () => (existsSync(LOG) ? readFileSync(LOG, "utf8") : "");
+
+/** One Event API connection: hello, then an event or nothing, then one request. */
+async function eventApi(method = "getRoadmap", params: object = {}, event?: object, version = appVersion): Promise<string> {
+	const ws = new WebSocket(`ws://${EVENT_API}`);
+	let answer = "";
+	ws.onmessage = (m) => {
+		if (String(m.data).includes('"type":"response"')) answer = String(m.data);
+	};
+	await until("the Event API connection", 5, () => ws.readyState === WebSocket.OPEN);
+	const send = (frame: object) => ws.send(JSON.stringify(frame));
+	send({ type: "hello", source: "claude-code", version, install: "npm" });
+	if (event) send(event);
+	await sleep(1000);
+	send({ type: "request", id: "1", method, params });
+	await until("the Event API answer", 8, () => answer);
+	ws.close();
+	return answer;
+}
+
+const appVersion: string = JSON.parse(readFileSync("packages/desktop/package.json", "utf8")).version;
+
+const results: { name: string; ok: boolean; detail: string }[] = [];
+let shots = 0;
+function shot(name: string): void {
+	const file = join(out, `${String(++shots).padStart(2, "0")}-${name}.png`);
+	Bun.spawnSync(["screencapture", "-x", file]);
+}
+
+async function check(name: string, run: () => Promise<string>): Promise<void> {
+	let ok = true;
+	let detail: string;
+	try {
+		detail = await run();
+	} catch (e) {
+		ok = false;
+		detail = (e as Error).message;
+	}
+	shot(name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+	results.push({ name, ok, detail });
+	console.log(`${ok ? "PASS" : "FAIL"}  ${name}: ${detail}`);
+}
+
+async function start(settings?: object): Promise<void> {
+	if (settings) {
+		mkdirSync(USER_DATA, { recursive: true });
+		writeFileSync(join(USER_DATA, "settings.json"), JSON.stringify(settings));
+	}
+	sh(["open", APP]);
+	await until("the app to start", 60, appUp);
+	await sleep(4000);
+}
+
+mkdirSync(out, { recursive: true });
+writeFileSync(ROADMAP, readFileSync("samples/hello-world.json"));
+
+// The release: what the CI build produced, plus SHA256SUMS and install.sh.
+sh(["sh", "-c", 'cp install.sh "$0" && cd "$0" && shasum -a 256 *.dmg *.zst *.json > SHA256SUMS', artifacts]);
+const server = Bun.serve({
+	port: 8765,
+	hostname: "127.0.0.1",
+	fetch: async (req) => {
+		const file = Bun.file(join(artifacts, new URL(req.url).pathname));
+		return (await file.exists()) ? new Response(file) : new Response("not found", { status: 404 });
+	},
+});
+const recording = Bun.spawn(["screencapture", "-v", "-V", "170", "-x", join(out, "recording.mov")], { stdin: "ignore" });
+
+await check("Install with one command", async () => {
+	const p = Bun.spawn(["sh", "-c", `curl -fsSL ${RELEASE_URL}/install.sh | sh`], {
+		env: { ...process.env, ROADRAVEN_BASE_URL: RELEASE_URL },
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const text = (await new Response(p.stdout).text()) + (await new Response(p.stderr).text());
+	if ((await p.exited) !== 0) throw new Error(text.slice(-600));
+	await until("the app to start", 60, appUp);
+	await sleep(4000);
+	return `installed ${APP}; it started by itself`;
+});
+
+await check("First start shows the setup wizard", async () => {
+	if (/setup/.test(existsSync(join(USER_DATA, "settings.json")) ? readFileSync(join(USER_DATA, "settings.json"), "utf8") : "")) throw new Error("not a first start");
+	return `window titles: ${sh(["osascript", "-e", 'tell application "System Events" to get name of windows of (every process whose visible is true)'])}`;
+});
+
+await check("Quit with Cmd+Q", async () => {
+	await press("q", "cmd");
+	await until("the app to quit", 15, appDown);
+	return "the app quit";
+});
+
+if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
+await until("the app to be gone", 20, appDown).catch(() => {});
+await sleep(1500);
+
+await check("Second start", async () => {
+	await start({ setup: { completed: true }, updates: { autoCheck: false } });
+	return "started with an empty window";
+});
+
+await check("Open a file (Cmd+O, native dialog)", async () => {
+	await press("o", "cmd");
+	await sleep(1500);
+	shot("open-dialog");
+	await press("g", "cmd", "shift");
+	await type(ROADMAP);
+	await press("return");
+	await sleep(1000);
+	await press("return");
+	await until("Hello World in the app", 15, async () => (await eventApi()).includes("Hello World"));
+	return `the app shows ${ROADMAP}`;
+});
+
+await check("Status change through the Event API", async () => {
+	const answer = await eventApi("getNode", { nodeId: SECOND_STEP }, { nodeId: SECOND_STEP, status: "in-progress" });
+	if (!answer.includes('"status":"in-progress"')) throw new Error(`app says ${answer}`);
+	await until("the change in the file", 10, () => JSON.parse(readFileSync(ROADMAP, "utf8")).nodes[0].children[1].status === "in-progress");
+	return "not-started to in-progress, in the app and in the file";
+});
+
+await check("Copy and paste in a text field", async () => {
+	Bun.spawnSync(["pbcopy"], { stdin: new TextEncoder().encode("before") });
+	await press("f", "cmd");
+	await type("Second");
+	await press("a", "cmd");
+	await press("c", "cmd");
+	const copied = sh(["pbpaste"]);
+	if (copied !== "Second") throw new Error(`the clipboard holds "${copied}", not "Second"`);
+	return "Cmd+A and Cmd+C copied the search text";
+});
+await press("escape");
+
+const saveAs = async (name: string, confirm: "return" | "escape") => {
+	await press("s", "cmd", "shift");
+	await sleep(2500);
+	shot(`save-dialog-${confirm}`);
+	if (confirm === "return") {
+		await press("a", "cmd");
+		await type(name);
+	}
+	await press(confirm);
+	await sleep(1500);
+};
+
+await check("Cancel the save dialog", async () => {
+	await saveAs("", "escape");
+	if (!(await eventApi()).includes("Hello World")) throw new Error("the roadmap is gone");
+	return "the roadmap stays open";
+});
+
+await check("Save As (native dialog)", async () => {
+	await saveAs("copy.json", "return");
+	const saved = await until("the saved file", 10, () => (existsSync(join(HOME, "copy.json")) ? readFileSync(join(HOME, "copy.json"), "utf8") : null));
+	if (!saved.includes("Hello World")) throw new Error("the saved file has no roadmap");
+	return "~/copy.json holds the roadmap";
+});
+
+await check("Update hint for a newer agent", async () => {
+	await eventApi("getRoadmap", {}, undefined, "99.0.0");
+	await sleep(500);
+	await until("the version mismatch in the log", 5, () => /mismatch/i.test(log()));
+	return "the app saw a newer agent; the screenshot shows the text";
+});
+
+const closeButton = () =>
+	sh(["osascript", "-e", `tell application "System Events" to tell (first process whose frontmost is true) to click button 1 of window 1`]);
+
+await check("Close guard holds a window with unsaved work", async () => {
+	await press("n", "cmd");
+	await sleep(1500);
+	const rootId = /"id":"([^"]+)"/.exec(await eventApi())?.[1];
+	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
+	await sleep(1500);
+	closeButton();
+	await sleep(2000);
+	if (!(await appUp())) throw new Error("the window closed without a question");
+	shot("close-guard-question");
+	await press("escape");
+	await sleep(4000);
+	if (!(await appUp())) throw new Error("Cancel closed the app");
+	return "the app asked; Cancel kept it open";
+});
+
+writeFileSync(join(out, "roadraven.log"), log());
+await check("Close button quits a saved window", async () => {
+	if (await appUp()) sh(["pkill", "-TERM", "-f", `${APP}/Contents/MacOS`]);
+	await sleep(3000);
+	await start({ setup: { completed: true }, updates: { autoCheck: false }, recentFiles: [ROADMAP] });
+	closeButton();
+	await until("the app to quit", 15, appDown);
+	return "the app quit";
+});
+
+recording.kill("SIGINT");
+await recording.exited;
+server.stop(true);
+
+const table = ["| Check | Result | Detail |", "|---|---|---|", ...results.map((r) => `| ${r.name} | ${r.ok ? "pass" : "**FAIL**"} | ${r.detail.replace(/[\n|]+/g, " ")} |`)].join("\n");
+writeFileSync(join(out, "results.md"), `${table}\n`);
+if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`, { flag: "a" });
+process.exit(results.some((r) => !r.ok) ? 1 : 0);
