@@ -27,7 +27,8 @@
 	"scripts": {
 		"build": "bun build src/index.ts --outdir dist --target node && bun run --cwd ../../packages/desktop build:host && bun run --cwd ../../packages/desktop build:web",
 		"prepublishOnly": "bun run build",
-		"test": "vitest run"
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
 		"@modelcontextprotocol/sdk": "^1.29.0",

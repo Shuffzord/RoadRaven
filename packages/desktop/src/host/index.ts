@@ -51,11 +51,14 @@ import {
 	withDialogRequester,
 } from "./dialogRequester";
 import {
+	fileIsCurrent,
 	flushOpenDocument,
+	guardAgentReplace,
 	hasUnsavedUntitledEdits,
 	installWindowGlobal,
 	isUntitledDocument,
 	onExternalFileChange,
+	openRoadmapWatch,
 	startDocumentHost,
 	writeRecoveryFile,
 } from "./documentHost";
@@ -65,6 +68,7 @@ import { setupHostLogging } from "./logging";
 import { createMainHandlers } from "./mainRpc";
 import { type BoundServer, bindNodeServer } from "./nodeServer";
 import { openInDefaultApp } from "./openBrowser";
+import { withReplaceGuard } from "./replaceGuard";
 import { canonicalPath, hostRules, loadOrCreateToken } from "./security";
 import { createTabRouter, type TabRouter } from "./tabRouter";
 
@@ -132,12 +136,12 @@ function writePrivateSentinel(data: SentinelShape): void {
 	renameSync(tmp, path);
 }
 
-/** Keeps an untitled roadmap with edits from vanishing when the host stops. */
-async function rescueUntitled(workspaceDir: string | null): Promise<void> {
+/** Keeps edits that are in no file from vanishing when the host stops. */
+async function rescueUnsaved(workspaceDir: string | null): Promise<void> {
 	const dir = workspaceDir ?? join(getUserDataDir(), "recovered");
 	const path = await writeRecoveryFile(dir);
 	if (path) {
-		log.warn`The untitled roadmap was never saved to a file. RoadRaven is stopping, so it was written to ${path}`;
+		log.warn`The open roadmap has changes that are in no file: it was never saved, or the last save failed. RoadRaven is stopping, so it was written to ${path}`;
 	}
 }
 
@@ -173,13 +177,75 @@ function withCanonicalPath(
 function describeSaveAsFailure(result: AgentResult): AgentResult {
 	if (result.ok || result.code !== "save_error") return result;
 	const requester = currentDialogRequester();
-	const refusal = requester?.kind === "agent" ? requester.refusal : undefined;
+	const agent = requester?.kind === "agent" ? requester : undefined;
+	if (agent?.replaced) {
+		return {
+			...result,
+			error:
+				"The roadmap that was open when saveFileAs was called has been replaced, so nothing was saved.",
+			hint: "Call getOpenFile to see what is open now.",
+		};
+	}
+	const refusal = agent?.refusal;
 	return {
 		...result,
 		error: refusal
 			? `Cannot save there: ${refusal}.`
 			: "The roadmap was not saved.",
 		hint: "In browser mode saveFileAs writes to the path you pass. Use an absolute path ending in .json, in an existing directory inside the workspace; an existing file is replaced only when it is a roadmap.",
+	};
+}
+
+/**
+ * The dispatcher answers saveFile with ok as soon as it has asked for the
+ * save. Here the answer waits for the write, so an agent is not told ok for
+ * a file that could not be written, or whose turn has not come because a
+ * tab's dialog is open. (The write the dispatcher asked for is the one that
+ * is waited for: a save of a file that holds everything writes nothing.)
+ */
+async function savedOrNot(result: AgentResult): Promise<AgentResult> {
+	if (!result.ok || (await flushOpenDocument())) return result;
+	return {
+		ok: false,
+		error: "The roadmap could not be written to its file.",
+		code: "save_error",
+		hint: "Retry saveFile in a few seconds (another file operation, such as a Save As dialog in a tab, may be in the way), or call saveFileAs(path) to write it somewhere else.",
+	};
+}
+
+/**
+ * An agent's createRoadmap on its way to the dispatcher, which would replace
+ * the open roadmap without a look at it (./documentHost.ts guardAgentReplace
+ * says what would be lost). The two refusals use the codes openFile gives
+ * for the same two reasons.
+ */
+async function createRoadmapGuarded(
+	params: Parameters<typeof forwardAgentTool>[0],
+): Promise<AgentResult> {
+	const guard = await guardAgentReplace();
+	if (!guard) {
+		return {
+			ok: false,
+			error:
+				"The open roadmap has changes that could not be written to its file, so it stays open.",
+			code: "autosave_timeout",
+			hint: "Retry in a few seconds, or call saveFileAs(path) to write it somewhere else first.",
+		};
+	}
+	try {
+		const result = await withReplaceGuard(guard, () =>
+			requestRenderer("agentRequest", params),
+		);
+		if (!guard.refused) return result;
+	} catch (err) {
+		if (!guard.refused) throw err;
+	}
+	return {
+		ok: false,
+		error:
+			"The roadmap changed while createRoadmap waited for another file operation to finish, so it was not replaced.",
+		code: "stale_write",
+		hint: "Read it again (getRoadmap), then call createRoadmap again if it should still be replaced.",
 	};
 }
 
@@ -209,7 +275,9 @@ async function forwardAgentTool(params: {
 			hint: "Call saveFileAs(path) with a path inside the workspace folder; later edits then save on their own.",
 		};
 	}
+	if (params.tool === "createRoadmap") return createRoadmapGuarded(params);
 	const result = await requestRenderer("agentRequest", params);
+	if (params.tool === "saveFile") return savedOrNot(result);
 	return params.tool === "saveFileAs" ? describeSaveAsFailure(result) : result;
 }
 
@@ -285,7 +353,7 @@ async function shutdown(
 		async () => {
 			if (!started.stopDocument) return;
 			await flushOpenDocument();
-			await rescueUntitled(workspaceDir);
+			await rescueUnsaved(workspaceDir);
 			started.stopDocument();
 		},
 		stopAllWatchers,
@@ -375,7 +443,11 @@ async function startEventApi(ctx: {
 			// stand-in (./platform/dialogs.ts) past two unchanged modules.
 			const path = request.params.path;
 			if (request.method === "saveFileAs" && typeof path === "string") {
-				const requester: DialogRequester = { kind: "agent", path };
+				const requester: DialogRequester = {
+					kind: "agent",
+					path,
+					stillOpen: openRoadmapWatch(),
+				};
 				void withDialogRequester(requester, () =>
 					agentRequestHandler(ws, request, mainWindowStandIn),
 				);
@@ -493,6 +565,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 				getMainWindow: () => mainWindowStandIn,
 				getEventServerHandle: () => started.eventServer,
 				getEventApiState: eventApiState,
+				fileIsCurrent,
 			}),
 		);
 		started.stopDocument = await startDocumentHost(workspaceDir, opts.bootFile);

@@ -37,16 +37,17 @@ bun run build:canary  # Production build (canary channel)
 # global cache than the workspace-pinned one — silent version drift.
 bun run test                          # Full suite across all workspaces
 bun run test:desktop                  # Desktop package only (faster)
+bun run test:mcp                      # MCP Vitest, including plans and browser-host processes (Node 24)
 bun run test:file path/to/file.test.ts  # Single file
-bun run test:typecheck                # tsc --noEmit
+bun run test:typecheck                # Desktop + MCP source and test types
 bun run test:typecheck:tests          # tsc over src + all test files (vitest strips types)
 bun run test:coverage                 # vitest + istanbul -> packages/desktop/coverage/coverage-final.json
 bun run test:e2e:ui                   # Playwright ui project (Vite dev server, single worker)
-bun run test:lint                     # biome lint (matches CI)
+bun run test:lint                     # Full configured Biome check (matches CI)
 bun run verify                        # test + typecheck + build + lint + fallow (PR-readiness)
 
 # Linting (biome) — bunx is fine for biome (root devDep)
-bunx @biomejs/biome lint packages/desktop/src/ shared/  # Lint source
+bun run test:lint                                      # Check configured files
 bunx @biomejs/biome check --write .                      # Auto-fix
 ```
 
@@ -56,11 +57,22 @@ See `docs/` for detailed architecture documentation, design system guide, and de
 
 ## Verification
 
-Before creating a PR, ensure:
-1. `bun run verify` — all tests pass
-2. `bun run test:build` (or `bunx vite build` from `packages/desktop`; there is no vite config at the repo root) — production build succeeds (catches import/CSS issues that unit tests miss)
-3. `bunx @biomejs/biome lint packages/desktop/src/ shared/` — no lint errors
-4. The fallow audit passes — see the Fallow section of [AGENTS.md](AGENTS.md)
+Before creating a PR, run `bun run verify` (workspace tests, source and test
+types, production renderer/host/web builds, full Biome check and Fallow), then
+the changed-code Fallow audit described in [AGENTS.md](AGENTS.md).
+
+Focused checks for unreadable plan files, identity and live following, and the
+desktop watcher (run from the repository root):
+
+```bash
+bun run --cwd plugins/claude-code test tests/plans/unreadable.test.ts tests/plans/shared.test.ts tests/plans/follow.test.ts
+bun run test:file tests/unit/fileWatcher.test.ts
+```
+
+The focused checks supplement `test:mcp`; the full MCP suite builds fresh
+browser-mode artifacts for its process tests. They go through `bun run`, like
+every test here: `bun test` runs Bun's own runner, which lacks the Vitest
+functions these files use.
 
 ## Orchestrated phases
 

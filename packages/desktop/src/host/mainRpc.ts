@@ -17,6 +17,7 @@ import {
 } from "../bun/rpc/windowRpc";
 import { loadSettings, saveSettings } from "../bun/settings";
 import type { MainHandlers } from "./bridge";
+import { refuseChangedRoadmap } from "./replaceGuard";
 
 type EventApiState =
 	RoadmapRPCType["bun"]["requests"]["getEventApiState"]["response"];
@@ -28,15 +29,31 @@ export function createMainHandlers(
 		WindowRpcContext & {
 			version: string;
 			getEventApiState: () => EventApiState;
+			/** The file holds all of the open roadmap (documentHost.ts fileIsCurrent). */
+			fileIsCurrent: (filePath: string | undefined) => boolean;
 		},
 ): MainHandlers {
 	const noUpdates = () => ({ status: "idle" as const });
+	const file = createFileRpcHandlers(ctx);
 	return {
 		logMessage: ({ level, category, message, data }) => {
 			getLogger(category)[level](message, data ? { ...data } : undefined);
 		},
 
-		...createFileRpcHandlers(ctx),
+		...file,
+		// The two places where the host answers differently from the app.
+		// A save of a file that already holds everything writes nothing: it
+		// would only undo what another program wrote there meanwhile.
+		saveFile: (params) =>
+			ctx.fileIsCurrent(params.filePath)
+				? { ok: true as const }
+				: file.saveFile(params),
+		// An agent's createRoadmap is stopped here when the roadmap changed
+		// while it waited for its turn (./replaceGuard.ts).
+		newFile: (params) => {
+			refuseChangedRoadmap();
+			return file.newFile(params);
+		},
 		...createDialogRpcHandlers(),
 		...createCheckRpcHandlers(),
 		...createWindowRpcHandlers(ctx),

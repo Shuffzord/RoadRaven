@@ -93,7 +93,7 @@ describe("status inputs in both tool-schema mirrors", () => {
 });
 
 describe("hideCompleted uses the done category", () => {
-	const tree = {
+	const tree: Parameters<typeof shapeRoadmap>[0] = {
 		schema: {
 			statusConfig: [
 				{ id: "building", label: "Building", category: "active" },
