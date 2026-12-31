@@ -8,7 +8,7 @@
 // (curl install.sh | sh), then uses it with real key presses. Every check reads
 // something the app did - a file, its log, an Event API answer - and leaves a
 // screenshot in the output dir. All checks run; any failure exits 1.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -205,6 +205,17 @@ await check("Status change through the Event API", async () => {
 	if (!answer.includes('"status":"in-progress"')) throw new Error(`app says ${answer}`);
 	await until("the change in the file", 10, () => JSON.parse(readFileSync(ROADMAP, "utf8")).nodes[0].children[1].status === "in-progress");
 	return "not-started to in-progress, in the app and in the file";
+});
+
+await check("A change made outside the app shows up", async () => {
+	const rename = (from: string, to: string) => readFileSync(ROADMAP, "utf8").replace(from, to);
+	writeFileSync(ROADMAP, rename("Blocked Step", "Written outside"));
+	await until("the written change in the app", 15, async () => (await eventApi()).includes("Written outside"));
+	// Most editors save by replacing the file.
+	writeFileSync(`${ROADMAP}.tmp`, rename("Written outside", "Replaced outside"));
+	renameSync(`${ROADMAP}.tmp`, ROADMAP);
+	await until("the replaced file in the app", 15, async () => (await eventApi()).includes("Replaced outside"));
+	return "after a plain write and after the file was replaced";
 });
 
 await check("Copy and paste in a text field", async () => {

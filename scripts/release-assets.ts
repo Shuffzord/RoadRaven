@@ -27,7 +27,7 @@ const macos = ["arm64", "x64"].flatMap((arch) => [
 
 // The last release without a macOS build. Verifying it or an older one must
 // not fail for files it never had.
-const LAST_WITHOUT_MACOS = "0.9.4";
+const LAST_WITHOUT_MACOS = "0.9.5";
 
 export function expectedAssets(version: string): string[] {
 	return compareVersions(version, LAST_WITHOUT_MACOS) > 0 ? [...everyRelease, ...macos] : everyRelease;

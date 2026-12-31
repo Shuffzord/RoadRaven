@@ -67,9 +67,9 @@ describe("versions and arguments", () => {
 		expect(parseArgs(["1.2.3", "--rehearse"]).rehearsal).toBe(true);
 	});
 
-	it("asks for macOS files only after 0.9.4, the last release without them", () => {
-		expect(expectedAssets("0.9.4").filter((a) => a.includes("macos"))).toEqual([]);
-		expect(expectedAssets("0.9.5").filter((a) => a.includes("macos"))).toEqual([
+	it("asks for macOS files only after 0.9.5, the last release without them", () => {
+		expect(expectedAssets("0.9.5").filter((a) => a.includes("macos"))).toEqual([]);
+		expect(expectedAssets("0.9.6").filter((a) => a.includes("macos"))).toEqual([
 			"macos-arm64-RoadRaven.dmg",
 			"stable-macos-arm64-RoadRaven.app.tar.zst",
 			"stable-macos-arm64-update.json",

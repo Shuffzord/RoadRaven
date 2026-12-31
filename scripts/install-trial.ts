@@ -3,9 +3,10 @@
 //
 // On a fresh Windows, Linux or macOS machine (release-rehearsal.yml): serves
 // the built release files locally, installs them with the one-line command from
-// the README, and checks that the app that starts is <version>, opens a roadmap
-// and writes a status change from the Event API to the file.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// the README, and checks that the app that starts is <version>, opens a roadmap,
+// writes a status change from the Event API to the file and picks up changes
+// that something else makes to the file.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { getUserDataDir } from "../packages/desktop/src/bun/settings.ts";
@@ -63,6 +64,20 @@ await until("a status change reaches the file", 60, () => {
 	ws.send(JSON.stringify({ nodeId: NODE, status: "in-progress" }));
 	return JSON.parse(readFileSync(roadmap, "utf8")).nodes[0].children[1].status === "in-progress";
 });
+
+let shown = "";
+ws.onmessage = (m) => (shown = String(m.data));
+const appShows = (title: string) => () => {
+	ws.send(JSON.stringify({ type: "request", id: "1", method: "getRoadmap", params: {} }));
+	return shown.includes(title);
+};
+const rename = (from: string, to: string) => readFileSync(roadmap, "utf8").replace(from, to);
+writeFileSync(roadmap, rename("First Step", "Written outside"));
+await until("the app shows a change written to the file from outside", 30, appShows("Written outside"));
+// Most editors save by replacing the file.
+writeFileSync(`${roadmap}.tmp`, rename("Written outside", "Replaced outside"));
+renameSync(`${roadmap}.tmp`, roadmap);
+await until("the app shows a change after the file was replaced", 30, appShows("Replaced outside"));
 ws.close();
 await until("the installer command ends", 60, () => installer.exitCode !== null);
 if (installer.exitCode !== 0) throw new Error(`the installer command exited ${installer.exitCode}`);
