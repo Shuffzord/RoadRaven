@@ -53,6 +53,11 @@ export async function openSaveDialog(
 	if (!requester) return null;
 
 	if (requester.kind === "agent") {
+		if (!requester.stillOpen()) {
+			requester.replaced = true;
+			log.warn`saveFileAs: the roadmap it was called for is no longer open`;
+			return null;
+		}
 		const problem = saveTargetProblem(requester.path);
 		if (problem) {
 			requester.refusal = problem;

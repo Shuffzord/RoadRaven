@@ -5,7 +5,7 @@
 // tabs mirror this document; this module is what they and the host's main
 // half call to read it and to change it.
 
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { getLogger } from "@logtape/logtape";
 import type { RoadmapSchema } from "../../../../packages/core/src/schema";
@@ -46,6 +46,7 @@ import {
 	useRoadmapStore,
 } from "../mainview/store/roadmapStore";
 import { type DialogRequester, withDialogRequester } from "./dialogRequester";
+import type { ReplaceGuard } from "./replaceGuard";
 import { canonicalPath } from "./security";
 
 const log = getLogger(["roadraven", "host", "document"]);
@@ -203,16 +204,17 @@ function assertValidSchema(schema: unknown, request: string): void {
 }
 
 /**
- * Write the pending edits of a file-backed document, before a tab's request
- * replaces or closes it and before the host stops. An untitled one has no
- * file to write to — the person in the tab chose to leave it, as with the
- * desktop app's Discard. False when the write failed; a tab's request then
- * leaves the document open.
+ * Have the open roadmap's file hold all of it, before a tab's request
+ * replaces or closes the roadmap and before the host stops: pending edits
+ * are written, and so is a file another program has removed. An untitled
+ * roadmap has no file to write to — the person in the tab chose to leave
+ * it, as with the desktop app's Discard. False when the write failed; a
+ * tab's request then leaves the document open.
  */
 export async function flushOpenDocument(): Promise<boolean> {
 	const state = useRoadmapStore.getState();
-	if (!state.schema || !hasUnsavedEdits(state)) return true;
-	if (!state.filePath || state.isUntitled) return true;
+	if (!state.schema || !state.filePath || state.isUntitled) return true;
+	if (fileIsCurrent(state.filePath)) return true;
 	return flushUnsavedEdits();
 }
 
@@ -234,19 +236,30 @@ function isAnotherRoadmap(state: StoreState, schema: RoadmapSchema): boolean {
 async function replaceWithUntitled(
 	schema: RoadmapSchema,
 ): Promise<DocSyncResponse> {
-	// A tab's own document comes with no word about the one it replaces.
-	if (hasUnsavedUntitledEdits()) return { ok: false, reason: "doc_changed" };
-	if (!(await flushOpenDocument())) return { ok: false, reason: "doc_changed" };
-	return serializeFileOperation<DocSyncResponse>(async () => {
-		// Main half first: it drops the previous file's path, watchers' target
-		// and save cache, so nothing can write the new document over that file.
-		await electroview?.rpc?.request.newFile({});
-		withoutHistory(() => {
-			useRoadmapStore.getState().loadSchema(schema, null);
-			useRoadmapStore.setState({ isUntitled: true });
-		});
-		return { ok: true, revision: useRoadmapStore.getState().agentRevision };
-	});
+	try {
+		// A tab's own document comes with no word about the one it replaces.
+		return await whenRoadmapMayGo(undefined, (mayGo) =>
+			serializeFileOperation(async () => {
+				if (!mayGo()) return AGAIN;
+				// Main half first: it drops the previous file's path, watchers'
+				// target and save cache, so nothing can write the new document
+				// over that file.
+				await electroview?.rpc?.request.newFile({});
+				withoutHistory(() => {
+					useRoadmapStore.getState().loadSchema(schema, null);
+					useRoadmapStore.setState({ isUntitled: true });
+				});
+				return {
+					ok: true as const,
+					revision: useRoadmapStore.getState().agentRevision,
+				};
+			}),
+		);
+	} catch (err) {
+		if (err instanceof StaysOpenError)
+			return { ok: false, reason: "doc_changed" };
+		throw err;
+	}
 }
 
 /**
@@ -318,46 +331,35 @@ export async function openForTab(
 ): Promise<
 	{ ok: true; filePath: string } | { ok: false; errors: SchemaError[] }
 > {
-	const kept = unsavedWorkKept(discard);
-	if (kept) {
-		return {
-			ok: false,
-			errors: [{ path: "", message: kept.message, code: kept.code }],
-		};
-	}
-	if (!(await flushOpenDocument())) {
-		return {
-			ok: false,
-			errors: [
-				{
-					path: "",
-					message: "The open roadmap could not be saved, so it stays open.",
-					code: "autosave_timeout",
-				},
-			],
-		};
-	}
-	// allowDirtySnapshot: only an untitled document can still be dirty here.
 	// Canonical, like an agent's path (./index.ts withCanonicalPath): the
 	// file's directory becomes the permitted one, and the two must compare.
-	const outcome = await requestAndApply(
-		canonicalPath(path, process.cwd()),
-		true,
-	);
-	if (outcome.ok) return outcome;
-	if (outcome.reason === "read_error") {
-		return { ok: false, errors: outcome.errors };
+	const file = canonicalPath(path, process.cwd());
+	try {
+		const outcome = await whenRoadmapMayGo(discard, async (mayGo) => {
+			const turn = { again: false };
+			// allowDirtySnapshot: an untitled roadmap the tab discards is dirty
+			// here; mayGo is what decides, in the queue, whether it goes.
+			const loaded = await requestAndApply(file, true, () => {
+				turn.again = !mayGo();
+				return turn.again;
+			});
+			return turn.again ? AGAIN : loaded;
+		});
+		if (outcome.ok) return outcome;
+		if (outcome.reason === "read_error") {
+			return { ok: false, errors: outcome.errors };
+		}
+		throw new StaysOpenError(
+			"The roadmap changed while the file was loading. Try again.",
+			"conflict",
+		);
+	} catch (err) {
+		if (!(err instanceof StaysOpenError)) throw err;
+		return {
+			ok: false,
+			errors: [{ path: "", message: err.message, code: err.code }],
+		};
 	}
-	return {
-		ok: false,
-		errors: [
-			{
-				path: "",
-				message: "The roadmap changed while the file was loading. Try again.",
-				code: "conflict",
-			},
-		],
-	};
 }
 
 /** saveFile from a tab: the host writes its own document and reports the result. */
@@ -377,8 +379,9 @@ export async function saveForTab(
 	}
 	adoptFromSave(params.schema, [before.filePath], provenRevision);
 	const state = useRoadmapStore.getState();
-	if (state.saveState === "saved" && !hasUnsavedEdits(state))
+	if (state.saveState === "saved" && fileIsCurrent(before.filePath)) {
 		return { ok: true };
+	}
 	if (await flushUnsavedEdits()) return { ok: true };
 	return {
 		ok: false,
@@ -401,38 +404,45 @@ export function saveAsForTab(
 		docKeys.push(resolve(params.defaultPath, params.defaultName));
 	}
 	adoptFromSave(params.schema, docKeys, provenRevision);
-	return withDialogRequester({ kind: "tab", pickPath }, () => saveAs());
+	// The dialog opens when the save's turn in the queue has come. Another
+	// tab's Open or New may have had its turn first: the roadmap that is
+	// open then is not the one this tab asked to save, and is not written
+	// under the name it would pick. Asked there, a cancel is the answer.
+	const pickForThisRoadmap: TabPickPath = (dialog) =>
+		docKeys.includes(docKeyOf(useRoadmapStore.getState()))
+			? pickPath(dialog)
+			: Promise.resolve(null);
+	return withDialogRequester(
+		{ kind: "tab", pickPath: pickForThisRoadmap },
+		() => saveAs(),
+	);
 }
 
 /** newFile from a tab: a fresh untitled document on the host. */
-export async function newForTab(discard?: DiscardConsent): Promise<void> {
-	const kept = unsavedWorkKept(discard);
-	if (kept) throw kept;
-	if (!(await flushOpenDocument())) {
-		throw new Error("The open roadmap could not be saved, so it stays open.");
-	}
-	await serializeFileOperation(async () => {
-		const rpc = electroview?.rpc;
-		if (!rpc) throw new Error("The document host is not loaded.");
-		const created = await rpc.request.newFile({});
-		withoutHistory(() => {
-			useRoadmapStore.getState().loadSchema(created.data, null);
-			useRoadmapStore.setState({ isUntitled: true });
-		});
-	});
+export function newForTab(discard?: DiscardConsent): Promise<void> {
+	return whenRoadmapMayGo(discard, (mayGo) =>
+		serializeFileOperation(async () => {
+			if (!mayGo()) return AGAIN;
+			const rpc = electroview?.rpc;
+			if (!rpc) throw new Error("The document host is not loaded.");
+			const created = await rpc.request.newFile({});
+			withoutHistory(() => {
+				useRoadmapStore.getState().loadSchema(created.data, null);
+				useRoadmapStore.setState({ isUntitled: true });
+			});
+		}),
+	);
 }
 
 /** closeFile from a tab: back to no document. */
-export async function closeForTab(discard?: DiscardConsent): Promise<void> {
-	const kept = unsavedWorkKept(discard);
-	if (kept) throw kept;
-	if (!(await flushOpenDocument())) {
-		throw new Error("The open roadmap could not be saved, so it stays open.");
-	}
-	await serializeFileOperation(async () => {
-		await electroview?.rpc?.request.closeFile({});
-		useRoadmapStore.getState().closeSchema();
-	});
+export function closeForTab(discard?: DiscardConsent): Promise<void> {
+	return whenRoadmapMayGo(discard, (mayGo) =>
+		serializeFileOperation(async () => {
+			if (!mayGo()) return AGAIN;
+			await electroview?.rpc?.request.closeFile({});
+			useRoadmapStore.getState().closeSchema();
+		}),
+	);
 }
 
 // -- what the app shell does around the stores --------------------------------------
@@ -475,26 +485,140 @@ function isUnsavedUntitled(state: StoreState): boolean {
 	);
 }
 
-/** A tab's request was refused because it would have replaced an untitled
- *  roadmap with unsaved work. `code` goes to the tab with the message. */
-export class UnsavedWorkError extends Error {
-	readonly code = UNSAVED_WORK;
+/** A tab's request to replace the open roadmap was turned down: the roadmap
+ *  stays as it is. `code` says why, where the tab is told (loadFile). */
+class StaysOpenError extends Error {
+	constructor(
+		message: string,
+		readonly code: string,
+	) {
+		super(message);
+	}
+}
+
+/** It stays because of work in it that is in no file and that the user in
+ *  the tab has not given up. The tab acts on this one (UNSAVED_WORK). */
+export class UnsavedWorkError extends StaysOpenError {
+	constructor(message: string) {
+		super(message, UNSAVED_WORK);
+	}
 }
 
 /**
  * A tab asks to replace the open roadmap (New, Close, Open). An untitled one
  * with unsaved work goes only when the tab says so for the revision the host
- * is at: the person was asked about exactly this state. Returns the refusal,
- * or null when the request may go ahead.
+ * is at: the person was asked about exactly this state. Throws the refusal.
  */
-function unsavedWorkKept(discard?: DiscardConsent): UnsavedWorkError | null {
+function refuseUnsavedWork(discard?: DiscardConsent): void {
 	const state = useRoadmapStore.getState();
-	if (!isUnsavedUntitled(state)) return null;
-	if (discard?.revision === state.agentRevision) return null;
-	return new UnsavedWorkError(
+	if (!isUnsavedUntitled(state)) return;
+	if (discard?.revision === state.agentRevision) return;
+	throw new UnsavedWorkError(
 		discard
 			? "The roadmap changed after you chose to discard it, so it stays open. Look again."
 			: "The open roadmap is untitled and has changes that are in no file, so it stays open. Save it or discard it first.",
+	);
+}
+
+/** `replace` found the roadmap changed when its turn came; see below. */
+const AGAIN = Symbol("again");
+/** How often a request goes back in line behind a save of what was written
+ *  while it waited. Once is enough unless the queue is held again each time. */
+const REPLACE_ATTEMPTS = 3;
+
+/**
+ * Runs a tab's request that replaces or closes the open roadmap, once that
+ * roadmap may go. `replace` takes its turn in the file-operation queue and
+ * calls `mayGo` there, at the last moment before it replaces anything.
+ *
+ * The answer on arrival is not enough: another tab's Save As dialog can hold
+ * the queue for minutes, and an agent or a tab may write meanwhile. So in the
+ * queue the question is put again, to the roadmap as it is by then:
+ *   - untitled with unsaved work: the tab's discard has to be for the
+ *     revision it is at now, or the request is refused (UnsavedWorkError) and
+ *     the person is asked again;
+ *   - a file with edits made since it was written at the start: `mayGo` is
+ *     false, `replace` answers AGAIN having changed nothing, and the request
+ *     starts over, which writes those edits first.
+ * A refusal is thrown as a StaysOpenError.
+ */
+async function whenRoadmapMayGo<T>(
+	discard: DiscardConsent | undefined,
+	replace: (mayGo: () => boolean) => Promise<T | typeof AGAIN>,
+): Promise<T> {
+	const mayGo = (): boolean => {
+		refuseUnsavedWork(discard);
+		const state = useRoadmapStore.getState();
+		return isUntitledDocument() || !hasUnsavedEdits(state);
+	};
+	for (let attempt = 1; ; attempt++) {
+		refuseUnsavedWork(discard);
+		if (!(await flushOpenDocument())) {
+			throw new StaysOpenError(
+				"The open roadmap could not be saved, so it stays open.",
+				"autosave_timeout",
+			);
+		}
+		const result = await replace(mayGo);
+		if (result !== AGAIN) return result;
+		if (attempt === REPLACE_ATTEMPTS) {
+			throw new StaysOpenError(
+				"The open roadmap kept changing while this waited for its turn, so it stays open. Try again.",
+				"conflict",
+			);
+		}
+	}
+}
+
+/**
+ * An agent's createRoadmap replaces the open roadmap, and the dispatcher does
+ * that without a look at what is in it (agentRpcHandler.ts, as in the desktop
+ * app). In browser mode two things would go with it:
+ *   - a file's edits that autosave has not written yet (a tab's, up to two
+ *     seconds old). They are written here, before the request goes on; null
+ *     when they cannot be, and the roadmap then stays.
+ *   - what is written to the roadmap while the request waits for its turn in
+ *     the file-operation queue (a tab's Save As dialog can hold it for
+ *     minutes). The guard this returns answers that at the moment the
+ *     dispatcher's operation is about to replace the roadmap
+ *     (./replaceGuard.ts): the agent decided about a roadmap that is another
+ *     by then, so it is told, and decides again.
+ * An untitled roadmap has no file to write to: createRoadmap is how an agent
+ * leaves one.
+ */
+export async function guardAgentReplace(): Promise<ReplaceGuard | null> {
+	if (!(await flushOpenDocument())) return null;
+	const revision = useRoadmapStore.getState().agentRevision;
+	return {
+		unchanged: () => useRoadmapStore.getState().agentRevision === revision,
+		refused: false,
+	};
+}
+
+/**
+ * True while the roadmap that is open now is still the open one. An agent's
+ * saveFileAs asks when its turn to write has come: a tab's Open or New may
+ * have had its turn first, and that roadmap is not the one it meant.
+ */
+export function openRoadmapWatch(): () => boolean {
+	const key = docKeyOf(useRoadmapStore.getState());
+	return () => docKeyOf(useRoadmapStore.getState()) === key;
+}
+
+/**
+ * The file at `filePath` is the open roadmap's and holds everything in it: a
+ * save would write the same content again. Autosave asks for such saves (two
+ * seconds after every load, and every thirty), and each one would write over
+ * what another program has put in the file since the host last read it. A
+ * file that is gone is written again.
+ */
+export function fileIsCurrent(filePath: string | undefined): boolean {
+	const state = useRoadmapStore.getState();
+	return (
+		filePath !== undefined &&
+		filePath === state.filePath &&
+		!hasUnsavedEdits(state) &&
+		existsSync(filePath)
 	);
 }
 
@@ -505,18 +629,24 @@ export function isUntitledDocument(): boolean {
 }
 
 /**
- * The host is stopping and the open roadmap is untitled with edits: nobody
- * can be asked where to save it, and it would be gone. Writes it next to the
- * project's other files (`dir`) under a name that says what it is, and
- * returns that path; null when there is nothing to rescue.
+ * The host is stopping and the open roadmap is not all in a file: it is
+ * untitled with edits and nobody can be asked where to save it, or the last
+ * write to its file failed (flushOpenDocument ran first), which also covers a
+ * file that is gone and could not be written again. Either way it would be
+ * lost. Writes the roadmap next to the project's other files (`dir`) under a
+ * name that says what it is, and returns that path; null when there is
+ * nothing to rescue.
  */
 export async function writeRecoveryFile(dir: string): Promise<string | null> {
-	const { schema } = useRoadmapStore.getState();
-	if (!schema || !hasUnsavedUntitledEdits()) return null;
+	const state = useRoadmapStore.getState();
+	if (!state.schema) return null;
+	const fileGone =
+		state.filePath !== null && !state.isUntitled && !existsSync(state.filePath);
+	if (!hasUnsavedEdits(state) && !fileGone) return null;
 	const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
 	const path = join(dir, `roadmap-recovered-${stamp}.json`);
 	mkdirSync(dir, { recursive: true });
-	await atomicWrite(path, canonicalizeSchemaJson(schema));
+	await atomicWrite(path, canonicalizeSchemaJson(state.schema));
 	return path;
 }
 

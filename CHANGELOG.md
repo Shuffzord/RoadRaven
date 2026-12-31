@@ -17,6 +17,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `npx -y @roadraven/mcp` in a terminal to start it by hand (`--no-open`,
   `--port <n>`). With the desktop app running, nothing changes: the server
   connects to the app as before.
+- **Plan readers: see another tool's plan as a live tree.** In a folder with
+  plan files from spec-kit, GSD, BMAD, Task Master, Backlog.md or markdown
+  checklists, `npx -y @roadraven/mcp serve` shows them as a roadmap that
+  follows the files; `npx @roadraven/mcp plans` keeps that view up to date for
+  the desktop app. The plan files are only read. The view is
+  `.roadraven/plans.roadmap.json`: an edit made to it is undone, agents'
+  edits are refused with the name of the plan file to change, and the app
+  keeps no backup of it. A file that cannot be read keeps its cards only
+  while RoadRaven keeps running; after a restart it is left out and named.
+  GSD Core workstreams and the tasks in its nested `plans/PLAN-NN.md` files
+  are not read yet. Details: [docs/plan-readers.md](docs/plan-readers.md).
 - **What browser mode permits.** Agents may open and save roadmaps inside the
   folder the server was started in (`ROADRAVEN_WORKSPACE` to change it);
   symlinks that lead out of it are refused. `saveFileAs` writes to the
@@ -46,6 +57,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the tab with one notice saying why, and is not sent again until something
   changes. Undo skips a step that needs a status the roadmap no longer has,
   and says so.
+- **A request that had to wait looks again before it replaces a roadmap.**
+  New, Close File and Open from a tab wait while another tab's Save As
+  dialog is open. If an agent or a tab writes to the roadmap in that time,
+  an untitled one stays open and the tab asks again, and a file's new edits
+  are written to it before it is replaced. An agent's `createRoadmap` that
+  waited the same way answers `stale_write` when the roadmap changed
+  meanwhile, and writes a file's pending edits before replacing it
+  (`autosave_timeout` when they cannot be written). A Save As, from a tab or
+  an agent, that gets its turn after another tab opened a different roadmap
+  saves nothing. An agent's `saveFile` answers once the file is written, and
+  with `save_error` when it could not be.
 - **The tab opens for any agent.** The browser opens on the first tool call
   of whichever agent session makes it, not only the one that started the
   server.
@@ -55,7 +77,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   still had to save, so a change another program saved to the roadmap file a
   moment earlier is kept. When the agent host sends a stop signal and closes
   the connection at the same time, the server still finishes writing before
-  it exits.
+  it exits. Edits that cannot be written to their file at that point go to
+  `roadmap-recovered-<time>.json` in the workspace folder, like those of a
+  roadmap that was never saved.
 
 ### Changed
 
@@ -83,10 +107,31 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The slot is now as tall as the roadmap's tallest card. Trees whose cards fit
   the old slot look exactly as before.
 
+- **A change another program makes to the open roadmap is noticed after a
+  save.** The app stopped watching a roadmap file after its own first save to
+  it, and never watched one created by Save As, so a later change made by
+  an editor or `git` went unseen and the next save wrote over it. A change
+  made within two seconds of the app's own save was taken for that save;
+  it is now told apart by the file itself. A file that is removed and put
+  back a moment later, as a branch switch does, is picked up again, also when
+  its folder went with it. In the desktop app and in browser mode.
+- **Browser mode does not rewrite a file nobody edited.** Autosave wrote the
+  open file again two seconds after every load and every thirty seconds,
+  from its own copy, which could undo what another program had just written
+  there. In browser mode a save now writes only when the roadmap has changes
+  the file does not have, or the file is gone: a roadmap file another
+  program removed is written again on Save, before the roadmap is replaced
+  or closed, and when the server stops.
+
 ### Known limits
 
-- Browser mode was measured on Linux only. macOS and Windows have not been
-  run yet.
+- Browser mode's start-up is tested on macOS, Windows and Linux on every
+  pull request; the tool-by-tool comparison with the desktop app and the
+  hostile-page tests ran on Linux only.
+- When another program changes the roadmap file while browser mode has
+  edits of its own that are not written yet, RoadRaven keeps its own version
+  and writes it. The desktop app still writes the open file every thirty
+  seconds whether or not it changed.
 - The Claude Code plugin still starts the server copy that the desktop app
   installs, which has no browser mode: with the app closed its tools answer
   `app_not_running`. Use `npx @roadraven/mcp` for browser mode.
