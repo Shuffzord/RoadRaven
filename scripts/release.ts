@@ -450,7 +450,7 @@ async function waitForRun(ctx: Context, workflow: string, sha: string, event: st
 }
 
 async function ci(ctx: Context): Promise<string> {
-	if (ctx.rehearsal) throw new Skip("GitHub only; the checks step ran the same tests here");
+	if (ctx.rehearsal) throw new Skip("GitHub only; the checks step does not cover its Playwright and Windows jobs");
 	return (await waitForRun(ctx, "ci.yml", (await openPull(ctx)).head.sha, "pull_request")).html_url;
 }
 

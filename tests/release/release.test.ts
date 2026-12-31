@@ -277,6 +277,8 @@ describe("on a fixture repo", () => {
 
 	beforeEach(() => {
 		temp = mkdtempSync(join(tmpdir(), "rr-release-test-"));
+		// Where os.tmpdir() looks, per system: the command's own temp dirs go too.
+		for (const name of ["TMPDIR", "TEMP", "TMP"]) vi.stubEnv(name, temp);
 		repo = join(temp, "repo");
 		origin = join(temp, "origin.git");
 		calls = [];
@@ -301,6 +303,7 @@ describe("on a fixture repo", () => {
 	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
 		rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
 	});
 
