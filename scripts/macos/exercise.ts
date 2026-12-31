@@ -22,7 +22,7 @@ const RELEASE_URL = "http://127.0.0.1:8765";
 const EVENT_API = "127.0.0.1:47921";
 const ROADMAP = join(HOME, "hello.json");
 const SECOND_STEP = "c3d4e5f6-a7b8-4c9d-ae1f-2a3b4c5d6e7f";
-const KEY = { return: 36, escape: 53, tab: 48, a: 0, c: 8, e: 14, f: 3, g: 5, n: 45, o: 31, q: 12, s: 1, v: 9 };
+const KEY = { return: 36, escape: 53, a: 0, c: 8, d: 2, f: 3, g: 5, n: 45, o: 31, q: 12, s: 1, v: 9 };
 
 const sleep = (ms: number) => Bun.sleep(ms);
 
@@ -179,7 +179,8 @@ const recording = Bun.spawn(["screencapture", "-v", "-V", "75", "-x", join(out, 
 await check("Second start", async () => {
 	await start(QUIET);
 	// WebKit misplaces the cards, and no other check sees that (electrobun.config.ts).
-	sh(["pgrep", "-f", `${APP}/Contents/Frameworks/.*Helper \\(Renderer\\)`]);
+	const helpers = sh(["ps", "-Axo", "command"]).split("\n").filter((c) => c.startsWith(`${APP}/Contents/Frameworks/`));
+	if (!helpers.some((c) => c.includes("--type=renderer"))) throw new Error(`no Chromium renderer among: ${helpers.map((c) => c.slice(0, 160)).join(" | ")}`);
 	return "started with an empty window, drawn by the bundled Chromium";
 });
 
@@ -236,21 +237,23 @@ await press("escape");
 const clickInWindow = (x: number, y: number) =>
 	systemEvents(`tell (first process whose frontmost is true) to click at {(item 1 of (get position of window 1)) + ${x}, (item 2 of (get position of window 1)) + ${y}}`);
 
-await check("Copy and paste a node on the canvas", async () => {
-	const count = async () => (await eventApi()).split('"title":"First Step"').length - 1;
-	const before = await count();
+const copies = async () => (await eventApi()).split('"title":"First Step"').length - 1;
+const makesOneCopy = async (...keys: (keyof typeof KEY)[]) => {
+	const before = await copies();
 	clickInWindow(385, 235);
-	await sleep(500);
-	await press("c", "command");
-	await press("v", "command");
+	await sleep(700);
+	for (const key of keys) await press(key, "command");
 	await sleep(1000);
-	const after = await count();
+	const after = await copies();
 	if (after !== before + 1) throw new Error(`"First Step" is there ${after} times, was ${before}`);
-	return "Cmd+C and Cmd+V on a card made a copy of it";
-});
+	return `one more "First Step" (${after})`;
+};
+await check("Duplicate a card with Cmd+D", () => makesOneCopy("d"));
+await check("Copy and paste a card with Cmd+C and Cmd+V", () => makesOneCopy("c", "v"));
 
 const saveAs = async (name: string, confirm: "return" | "escape") => {
 	await press("s", "command", "shift");
+	await until("the native save dialog", 8, () => sh(["pgrep", "-f", "choose file name"]));
 	await sleep(2500);
 	shot(`save-dialog-${confirm}`);
 	if (confirm === "return") {
@@ -287,17 +290,19 @@ const closeButton = () =>
 await check("Close guard holds a window with unsaved work", async () => {
 	await press("n", "command");
 	await sleep(1500);
-	const rootId = /"id":"([^"]+)"/.exec(await eventApi())?.[1];
+	const rootId = JSON.parse(await eventApi()).result.schema.nodes[0].id;
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
 	await sleep(1500);
 	closeButton();
 	await sleep(2000);
 	if (!(await appUp())) throw new Error("the window closed without a question");
 	shot("close-guard-question");
+	await sleep(8000);
+	if (!(await appUp())) throw new Error("the app closed while its question was open");
 	await press("escape");
 	await sleep(4000);
-	if (!(await appUp())) throw new Error("Cancel closed the app");
-	return "the app asked; Cancel kept it open";
+	if (!(await eventApi()).includes("Unsaved node")) throw new Error("the work is gone after Cancel");
+	return "the app asked, waited 10 seconds for the answer, and kept the work after Cancel";
 });
 
 writeFileSync(join(out, "roadraven.log"), log());

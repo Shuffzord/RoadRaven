@@ -440,9 +440,10 @@ export type RoadmapRPCType = {
 			// v0.8.2 A1 close guard: Bun asks the renderer whether the window may
 			// close (renderer flushes autosave / prompts for untitled edits). Bun
 			// treats a 3 s silence as allow so a hung renderer cannot trap the user.
+			// `asking`: no verdict yet, the user is still choosing; ask again.
 			confirmClose: {
 				params: Record<string, never>;
-				response: { allow: boolean };
+				response: { allow: boolean; asking?: boolean };
 			};
 		};
 		messages: {

@@ -103,29 +103,35 @@ function formatWindowsFilter(filters?: FileFilter[]): string {
 async function saveFileMacOS(
 	options: SaveDialogOptions,
 ): Promise<string | null> {
+	return runDialog(["osascript", "-e", macSaveScript(options)]);
+}
+
+/** Exported for tests. */
+export function macSaveScript(options: SaveDialogOptions): string {
 	const promptArg = options.title
 		? ` with prompt "${escapeAS(options.title)}"`
 		: "";
 	const defaultNameArg = options.defaultName
 		? ` default name "${escapeAS(options.defaultName)}"`
 		: "";
+	// `default location` takes an alias; a plain path string is an error (-1700).
 	const defaultLocationArg = options.defaultPath
-		? ` default location "${escapeAS(options.defaultPath)}"`
+		? ` default location (POSIX file "${escapeAS(options.defaultPath)}" as alias)`
 		: "";
 
 	// AppleScript `choose file name` returns a file reference; POSIX path
-	// converts it to a /usr/style path. Wrap in try/on error to map cancel
-	// (error -128) to an empty string instead of a non-zero exit.
-	const script = [
+	// converts it to a /usr/style path. Cancel (error -128) becomes an empty
+	// string; any other error must fail loudly, or Save As silently does nothing.
+	// `activate` puts the dialog in front of the app and gives it the keyboard.
+	return [
+		"activate",
 		"try",
 		`  set f to choose file name${promptArg}${defaultNameArg}${defaultLocationArg}`,
 		"  return POSIX path of f",
-		"on error",
+		"on error number -128",
 		'  return ""',
 		"end try",
 	].join("\n");
-
-	return runDialog(["osascript", "-e", script]);
 }
 
 // ─── Linux ────────────────────────────────────────────────────────────────────
@@ -153,9 +159,12 @@ async function runDialog(cmd: string[]): Promise<string | null> {
 		const proc = spawn(cmd, { stdout: "pipe", stderr: "pipe" });
 		const exitCode = await proc.exited;
 		const output = (await new Response(proc.stdout).text()).trim();
-		// Non-zero exit on cancel is normal for zenity (1 = cancel) and may
-		// also occur for AppleScript user-cancel — treat empty output as null
-		// regardless of exit code.
+		// Non-zero exit on cancel is normal for zenity (1 = cancel), so empty
+		// output is a cancel whatever the exit code. osascript exits 0 on cancel:
+		// a non-zero exit there is a broken script.
+		if (!output && exitCode !== 0 && cmd[0] === "osascript") {
+			throw new Error((await new Response(proc.stderr).text()).trim());
+		}
 		if (!output) return null;
 		// Successful dialogs always return the path on stdout; if exit was
 		// non-zero AND we got output, log but still return the path.
