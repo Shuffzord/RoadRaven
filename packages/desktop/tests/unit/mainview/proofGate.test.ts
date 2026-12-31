@@ -451,6 +451,138 @@ describe("an agent and the check itself", () => {
 	});
 });
 
+describe("work that began under a check", () => {
+	const reset = (nodeId: string) =>
+		call("updateNodeStatus", { nodeId, status: "not-started" });
+	const move = (nodeId: string, newParentId: string) =>
+		call("moveNode", { nodeId, newParentId });
+	const start = (nodeId: string) =>
+		call("updateNodeStatus", { nodeId, status: "in-progress" });
+	const giveCheck = (nodeId: string) =>
+		call("updateNodes", {
+			updates: [{ nodeId, check: { run: ["true"] } }],
+		});
+	const create = async (parentId: string, title: string) => {
+		const made = await call("createNode", { parentId, title });
+		return (made as { data: { nodeId: string } }).data.nodeId;
+	};
+	const locked = { code: "check_locked" };
+	beforeEach(async () => {
+		// The way it is in a running plan: the start was seen and noted.
+		await reset("task");
+		await start("task");
+	});
+
+	it("does not leave it by a reset to open", async () => {
+		expect((await reset("task")).ok).toBe(true);
+		expect(await move("task", "free")).toMatchObject(locked);
+		expect(await setDone("task")).toMatchObject({ code: "proof_required" });
+		expect(statusOf("task")).toBe("not-started");
+	});
+
+	it("nor by a reset sent as an event or in a batch", async () => {
+		await applyStatusEvents([
+			{ nodeId: "task", status: "not-started", lastEventAt: 1 },
+		]);
+		expect(await move("task", "free")).toMatchObject(locked);
+		await start("task");
+		await call("updateNodes", {
+			updates: [{ nodeId: "task", status: "not-started" }],
+		});
+		expect(await move("task", "free")).toMatchObject(locked);
+	});
+
+	it("nor with a check of its own, or inside a node that gets one or moves", async () => {
+		await reset("task");
+		expect((await giveCheck("task")).ok).toBe(false);
+		const group = await create("phase", "Group");
+		expect((await move("task", group)).ok).toBe(true);
+		expect(await move(group, "free")).toMatchObject(locked);
+		expect((await giveCheck(group)).ok).toBe(false);
+	});
+
+	it("nor when it is deleted and made again elsewhere under its id", async () => {
+		await reset("task");
+		expect((await call("deleteNode", { nodeId: "task" })).ok).toBe(true);
+		const again = { id: "task", title: "Task" };
+		expect(
+			await call("createNode", { ...again, parentId: "free" }),
+		).toMatchObject(locked);
+		expect((await call("createNode", { ...again, parentId: "phase" })).ok).toBe(
+			true,
+		);
+	});
+
+	it("nor once it is done", async () => {
+		const stage = await create("goal", "Stage");
+		expect((await move("phase", stage)).ok).toBe(true);
+		main.states.phase = "passed";
+		expect((await setDone("task")).ok).toBe(true);
+		expect(await move("task", "free")).toMatchObject(locked);
+		expect((await setDone("phase")).ok).toBe(true);
+		// The stage could then be done whatever becomes of the phase.
+		expect(await move("phase", "goal")).toMatchObject(locked);
+	});
+
+	it("counts when the start was never noted, as in a file written by hand", async () => {
+		store().loadSchema(makeSchema(), "/p/plan.json");
+		await reset("phase");
+		await reset("task");
+		expect((await giveCheck("phase")).ok).toBe(false);
+		expect(await move("task", "free")).toMatchObject(locked);
+		store().loadSchema(makeSchema(), "/p/plan.json");
+		await applyStatusEvents([
+			{ nodeId: "task", status: "not-started", lastEventAt: 1 },
+		]);
+		expect(await move("task", "free")).toMatchObject(locked);
+	});
+
+	it("counts for a task a file has as done, once it is set back", async () => {
+		const finished = () => {
+			const schema = makeSchema();
+			const [phase] = schema.nodes[0].children ?? [];
+			phase.status = "not-started";
+			if (phase.children) phase.children[0].status = "completed";
+			store().loadSchema(schema, "/p/plan.json");
+		};
+		finished();
+		// Finished work alone locks nothing: its check may come later.
+		expect(
+			(await call("updateNodeStatus", { nodeId: "free", status: "blocked" }))
+				.ok,
+		).toBe(true);
+		expect(checkOf(node("phase"))?.locked).toBeUndefined();
+		await reset("task");
+		expect(await move("task", "free")).toMatchObject(locked);
+		finished();
+		await applyStatusEvents([
+			{ nodeId: "task", status: "not-started", lastEventAt: 1 },
+		]);
+		expect(await move("task", "free")).toMatchObject(locked);
+	});
+
+	it("does not make the write that notes it a stale one", async () => {
+		store().loadSchema(makeSchema(), "/p/plan.json");
+		const expectedRevision = store().agentRevision;
+		const rename = { nodeId: "free", status: "blocked", expectedRevision };
+		expect((await call("updateNodeStatus", rename)).ok).toBe(true);
+		expect(await call("updateNodeStatus", rename)).toMatchObject({
+			code: "stale_write",
+		});
+	});
+
+	it("is yours to move, and agents can go on from there", async () => {
+		store().moveNode("task", "free");
+		expect((await start("free")).ok).toBe(true);
+		expect((await setDone("task")).ok).toBe(true);
+	});
+
+	it("does not hold a task that never started", async () => {
+		const later = await create("phase", "Later");
+		expect((await move(later, "free")).ok).toBe(true);
+	});
+});
+
 describe("a noted start", () => {
 	it("is a write that every window gets, with the revision answered", async () => {
 		const updates = [{ nodeId: "files", status: "in-progress" }];

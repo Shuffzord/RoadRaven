@@ -19,6 +19,7 @@ import type {
 import { type CheckState, commandText } from "../../../../../shared/checks";
 import { isGeneratedView, planViewReason } from "../../planView";
 import {
+	checkedNodeIds,
 	checkStates,
 	type NodeChange,
 	refreshProof,
@@ -35,10 +36,10 @@ import {
 	categoryIn,
 	guardAbove,
 	inTurn,
-	isUnderWay,
 	judgeCurrent,
 	noteLateStarts,
 	noteStart,
+	setBackBy,
 	unprovenOf,
 	writeCheck,
 } from "../lib/proofGate";
@@ -309,25 +310,56 @@ function batchRefusal(items: Item[], refusals: (Refusal | null)[]): Refusal {
 	};
 }
 
+/** Work on `nodeId` began under the check on `guard`, whatever its status now. */
+const beganUnder = (guard: string, nodeId: string) =>
+	!!checkOf(nodeOf(guard))?.startedUnder?.includes(nodeId);
+
+const takenOut = (nodeId: string, guard: string): Refusal => ({
+	...locked(guard),
+	error: `Work on "${nodeOf(nodeId)?.title ?? nodeId}" has started under the check on "${titleOf(guard)}", so an agent cannot take it out from under that check.`,
+	hint: FINISH_THERE,
+	data: { nodeId },
+});
+
+const hasBegun = (guard: string, nodeId: string) =>
+	beganUnder(guard, nodeId) ||
+	categoryIn(nodeOf(nodeId)?.status ?? "") !== "open";
+
+type Guards = ReturnType<typeof guardsIn>;
+
 /**
  * A node that work has started on and that this write would take out from
  * under the check that guards it: moved away, or given another one.
  */
-function escapes(plan: PlanNode[] | undefined): Refusal | undefined {
-	if (!plan) return undefined;
+function escapes(plan: PlanNode[], after: Guards): Refusal | undefined {
 	const nodes = useRoadmapStore.getState().schema?.nodes ?? [];
-	const after = guardsIn(plan);
 	for (const [nodeId, guard] of guardsIn(nodes)) {
 		if (!guard || guard === after.get(nodeId)) continue;
-		if (!isUnderWay(nodeOf(nodeId)?.status)) continue;
-		return {
-			...locked(guard),
-			error: `Work on "${titleOf(nodeId)}" has started under the check on "${titleOf(guard)}", so an agent cannot take it out from under that check.`,
-			hint: FINISH_THERE,
-			data: { nodeId },
-		};
+		if (hasBegun(guard, nodeId)) return takenOut(nodeId, guard);
 	}
 	return leaves(nodes, plan);
+}
+
+/** One that was deleted and is made again somewhere else. */
+function comesBack(newId: string, after: Guards): Refusal | undefined {
+	if (nodeOf(newId)) return undefined; // the write answers duplicate_id
+	const guard = checkedNodeIds().find((id) => beganUnder(id, newId));
+	return guard && after.get(NEW_NODE) !== guard
+		? takenOut(newId, guard)
+		: undefined;
+}
+
+function leavesItsCheck(
+	args: Record<string, unknown>,
+	plan: PlanNode[] | undefined,
+): Refusal | undefined {
+	if (!plan) return undefined;
+	const after = guardsIn(plan);
+	const isNew = after.has(NEW_NODE) && args.id !== undefined;
+	return (
+		(isNew ? comesBack(String(args.id), after) : undefined) ??
+		escapes(plan, after)
+	);
 }
 
 const FINISH_THERE =
@@ -352,8 +384,7 @@ function leaves(
 	const after = ancestorsIn(plan);
 	for (const [nodeId, above] of ancestorsIn(nodes)) {
 		const node = nodeOf(nodeId);
-		if (!node || !checkOf(node)?.locked || categoryIn(node.status) === "done")
-			continue;
+		if (!node || !checkOf(node)?.locked) continue;
 		const left = above.find((id) => !after.get(nodeId)?.includes(id));
 		if (!left) continue;
 		return {
@@ -445,7 +476,7 @@ async function judged(
 	const resolveStatus = (input: string) => resolveIn(schema, input);
 	const no =
 		forbidden(tool, args) ??
-		escapes(planAfter(tool, args, schema.nodes, resolveStatus));
+		leavesItsCheck(args, planAfter(tool, args, schema.nodes, resolveStatus));
 	if (no) return logRefusal(tool, no, targetOf(args));
 	const items = itemsOf(args);
 	const changes = changesOf(items);
@@ -497,7 +528,11 @@ export function gateAgentWrite(
 	if (tool === "saveFileAs") return write(args).finally(noteLateStarts);
 	if (!GATED.has(tool)) return write(args);
 	return inTurn(async () => {
-		const verdict = await judged(tool, args, resolveIn);
+		const verdict = await judged(
+			tool,
+			await withStarts(args, resolveIn),
+			resolveIn,
+		);
 		if (typeof verdict !== "number") return verdict;
 		const items = itemsOf(args);
 		keepNotes(items);
@@ -505,6 +540,20 @@ export function gateAgentWrite(
 		if (result.ok) await noteStarts(tool, items, result.data);
 		return withRevision(result);
 	});
+}
+
+/**
+ * Notes work the checks do not know of yet, before a write can hide that it
+ * began. That is a write too, which `expectedRevision` has not to answer for.
+ */
+async function withStarts(args: Record<string, unknown>, resolveIn: ResolveIn) {
+	const current = () => useRoadmapStore.getState().agentRevision;
+	const wasCurrent = args.expectedRevision === current();
+	const schema = useRoadmapStore.getState().schema ?? {};
+	const category = (status: string) =>
+		categoryIn(resolveIn(schema, status) ?? status);
+	await noteLateStarts(setBackBy(itemsOf(args), category));
+	return wasCurrent ? { ...args, expectedRevision: current() } : args;
 }
 
 async function noteStarts(tool: string, items: Item[], data: unknown) {

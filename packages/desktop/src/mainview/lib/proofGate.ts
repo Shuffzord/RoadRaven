@@ -7,7 +7,7 @@ import {
 	guardsIn,
 	type NodeCheck,
 } from "../../../../../packages/core/src/check";
-import type { RoadmapNode } from "../../../../../packages/core/src/schema";
+import { jsonEqual } from "../../../../../packages/core/src/equality";
 import { categoryOf } from "../../../../../packages/core/src/statusCategory";
 import type { CheckState } from "../../../../../shared/checks";
 import { useProofStore } from "../store/proofStore";
@@ -108,21 +108,37 @@ export function writeCheck(nodeId: string, check: NodeCheck): void {
 	useRoadmapStore.getState().updateNodesBatch([{ nodeId, check }]);
 }
 
-async function lockCheck(holder: RoadmapNode | undefined) {
-	const check = checkOf(holder);
-	if (!holder || !check) return;
-	const { base } = await startedCheck(check, holder.git?.branch);
-	const now = checkNow(holder.id);
-	// Another window may have noted the start meanwhile.
-	if (now && !now.base) noteBase(holder.id, now, base);
+/**
+ * Lock the check of `holderId`, note the commit, and that work on `ids` began
+ * under it.
+ */
+async function noteUnder(holderId: string, ids: string[]): Promise<void> {
+	const check = checkNow(holderId);
+	if (!check) return;
+	const branch = useRoadmapStore.getState().nodeIndex.get(holderId)
+		?.git?.branch;
+	const { base } = await startedCheck(check, branch);
+	// Another window may have noted something meanwhile.
+	const now = checkNow(holderId);
+	if (!now) return;
+	const below = ids.filter((id) => id !== holderId);
+	const noted = withStart(now, base, below);
+	if (jsonEqual(noted, now)) return;
+	writeCheck(holderId, noted);
+	// At once: autosave would wait, and another file could be opened first.
+	const { filePath, triggerSave } = useRoadmapStore.getState();
+	if (filePath) triggerSave();
 }
 
 const checkNow = (id: string) =>
 	checkOf(useRoadmapStore.getState().nodeIndex.get(id));
 
-function noteBase(id: string, check: NodeCheck, base: string | undefined) {
-	if (base) writeCheck(id, { ...check, locked: true, base });
-	else if (!check.locked) writeCheck(id, { ...check, locked: true });
+function withStart(check: NodeCheck, base = check.base, ids: string[] = []) {
+	const started = new Set([...(check.startedUnder ?? []), ...ids]);
+	const noted: NodeCheck = { ...check, locked: true };
+	if (base && !check.base) noted.base = base;
+	if (started.size > 0) noted.startedUnder = [...started];
+	return noted;
 }
 
 /**
@@ -134,25 +150,57 @@ export async function noteStart(nodeId: string): Promise<void> {
 	const node = nodeIndex.get(nodeId);
 	if (!node || categoryIn(node.status ?? "") === "open") return;
 	const guard = guardsIn(schema?.nodes ?? []).get(nodeId);
-	if (guard) await lockCheck(nodeIndex.get(guard));
+	if (guard) await noteUnder(guard, [nodeId]);
 }
 
 /** Whether work on a node with this status goes on: neither open nor done. */
 export const isUnderWay = (status = "") =>
 	!["open", "done"].includes(categoryIn(status) ?? "open");
 
-/** Work can start before the roadmap is saved, when no commit is known yet. */
-export async function noteLateStarts(): Promise<void> {
-	const { filePath, schema, nodeIndex } = useRoadmapStore.getState();
-	if (!filePath) return;
-	const holders = new Set(
-		[...guardsIn(schema?.nodes ?? [])].flatMap(([id, guard]) =>
-			guard && isUnderWay(nodeIndex.get(id)?.status) ? guard : [],
-		),
-	);
-	for (const id of holders)
-		if (!checkNow(id)?.base) await lockCheck(nodeIndex.get(id));
+/** Whether the check on `guard` knows its commit and that work on `id` began. */
+function isNoted(guard: string, id: string): boolean {
+	const check = checkNow(guard);
+	if (!check?.base) return false;
+	return id === guard || !!check.startedUnder?.includes(id);
 }
+
+/**
+ * Work that its check does not know of yet: the node and the guard. Finished
+ * work counts only when it is one of `setBack`, about to be open again.
+ */
+function unnoted(setBack: ReadonlySet<string>): [string, string][] {
+	const { schema, nodeIndex } = useRoadmapStore.getState();
+	return [...guardsIn(schema?.nodes ?? [])].filter(
+		(pair): pair is [string, string] =>
+			!!pair[1] &&
+			(isUnderWay(nodeIndex.get(pair[0])?.status) ||
+				(setBack.has(pair[0]) &&
+					categoryIn(nodeIndex.get(pair[0])?.status ?? "") === "done")) &&
+			!isNoted(pair[1], pair[0]),
+	);
+}
+
+/**
+ * Work can start before the roadmap is saved, when no commit is known yet, or
+ * in a file that was written by hand.
+ */
+export async function noteLateStarts(
+	setBack: ReadonlySet<string> = new Set(),
+): Promise<void> {
+	if (!useRoadmapStore.getState().filePath) return;
+	for (const [id, guard] of unnoted(setBack)) await noteUnder(guard, [id]);
+}
+
+/** Those that a write sets to an open status. */
+export const setBackBy = (
+	items: { nodeId: string; status?: string }[],
+	categoryOfInput = categoryIn,
+): Set<string> =>
+	new Set(
+		items
+			.filter((i) => i.status && categoryOfInput(i.status) === "open")
+			.map((i) => i.nodeId),
+	);
 
 /** Set a status the user chose; an unproven done asks them first. */
 export async function changeStatus(
@@ -180,6 +228,10 @@ export async function applyStatusEvents(
 	replayed = false,
 ): Promise<void> {
 	const { applyEventBatch } = useRoadmapStore.getState();
+	// Before a status is set back, so that the start is not forgotten.
+	const setBack = setBackBy(updates);
+	if (setBack.size > 0 && unnoted(setBack).length > 0)
+		await noteLateStarts(setBack);
 	const guarded = updates.map((u) => checksForMove(u.nodeId, u.status));
 	const free = updates.filter((_, i) => guarded[i].length === 0);
 	const started = free.filter((u) => startsWork(u.nodeId, u.status));

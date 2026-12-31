@@ -3,7 +3,13 @@
 // (docs/node-proof.md).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type CheckedNode, checkOf } from "../../../../packages/core/src/check";
+import {
+	type CheckedNode,
+	checkOf,
+	guardsIn,
+} from "../../../../packages/core/src/check";
+import type { RoadmapSchema } from "../../../../packages/core/src/schema";
+import { categoryOf } from "../../../../packages/core/src/statusCategory";
 import { planViewRefusal } from "./planViewGate";
 
 interface FileRefusal {
@@ -12,15 +18,21 @@ interface FileRefusal {
 	hint?: string;
 }
 
-const hasStarted = (node: CheckedNode): boolean =>
-	!!checkOf(node)?.locked || !!node.children?.some(hasStarted);
+type SavedNode = CheckedNode & { status: string; children?: SavedNode[] };
 
 function holdsStartedChecks(path: string): boolean {
 	try {
-		const { nodes } = JSON.parse(readFileSync(path, "utf-8")) as {
-			nodes: CheckedNode[];
-		};
-		return nodes.some(hasStarted);
+		const roadmap = JSON.parse(readFileSync(path, "utf-8")) as Pick<
+			RoadmapSchema,
+			"statusConfig"
+		> & { nodes: SavedNode[] };
+		const isOpen = (n: SavedNode) => categoryOf(roadmap, n.status) === "open";
+		const guards = guardsIn(roadmap.nodes);
+		const hasStarted = (node: SavedNode): boolean =>
+			!!checkOf(node)?.locked ||
+			(!!guards.get(node.id) && !isOpen(node)) ||
+			!!node.children?.some(hasStarted);
+		return roadmap.nodes.some(hasStarted);
 	} catch {
 		return false; // no such file, or no roadmap
 	}

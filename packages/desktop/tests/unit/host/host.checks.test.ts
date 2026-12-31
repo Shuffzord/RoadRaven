@@ -116,6 +116,36 @@ it("refuses done until the tab allowed the command and it passed", async () => {
 	]);
 });
 
+/** The phase is allowed, started, committed and has passed. */
+async function pass() {
+	await agent.call("updateNodeStatus", { nodeId, status: "building" });
+	const [question] = await tab.call("askApproval", asTab());
+	await tab.call("allowChecks", { id: question.id });
+	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
+		mayBeDone: true,
+	});
+}
+
+it("finishes nothing on a pass that a later edit, not committed, would break", async () => {
+	await pass();
+	writeFileSync(join(sandbox.workspace, "done.txt"), "no");
+	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
+		mayBeDone: false,
+		checks: [{ reason: expect.stringContaining("uncommitted changes") }],
+	});
+	expect((await done()).error?.code).toBe("proof_required");
+	const updates = [{ nodeId, status: "completed" }];
+	expect((await agent.request("updateNodes", { updates })).error?.code).toBe(
+		"batch_validation_failed",
+	);
+	agent.send({ nodeId, status: "completed" });
+	await new Promise((after) => setTimeout(after, 500));
+	const { node } = await agent.call("getNode", { nodeId });
+	expect(node.status).toBe("building");
+	git("checkout", "done.txt");
+	expect((await done()).error).toBeUndefined();
+});
+
 it("asks the orchestrator about a changed test, and proves it after the answer", async () => {
 	const { workspace } = sandbox;
 	const commit = (text: string) => {
@@ -230,6 +260,36 @@ it("saves no other roadmap over one whose checks are in force", async () => {
 	expect(await agent.call("getNode", { nodeId })).toMatchObject({
 		node: { check: { locked: true } },
 	});
+	// Also when the file was written by hand and only its status says so.
+	const byHand = JSON.parse(readFileSync(path, "utf-8"));
+	byHand.nodes[0].children[0].check = check;
+	writeFileSync(path, JSON.stringify(byHand));
+	expect(await over()).toBe("check_locked");
+	// Or the status of a task below, on which work began.
+	byHand.nodes[0].children[0].status = "not-started";
+	byHand.nodes[0].children[0].children = [
+		{ id: "task", title: "Task", status: "building" },
+	];
+	writeFileSync(path, JSON.stringify(byHand));
+	expect(await over()).toBe("check_locked");
+});
+
+it("has a start in the file before anything else can be opened", async () => {
+	const path = join(sandbox.workspace, "plan.json");
+	const { nodeId: task } = await agent.call("createNode", {
+		parentId: nodeId,
+		title: "Task",
+	});
+	await agent.call("saveFile", {});
+	await agent.call("updateNodeStatus", { nodeId: task, status: "building" });
+	await agent.call("saveFileAs", { path: join(sandbox.workspace, "b.json") });
+	await agent.call("openFile", { path });
+	await agent.call("updateNodeStatus", { nodeId: task, status: "not-started" });
+	const { schema } = await agent.call("getRoadmap", {});
+	const away = { nodeId: task, newParentId: schema.nodes[0].id };
+	expect((await agent.request("moveNode", away)).error?.code).toBe(
+		"check_locked",
+	);
 });
 
 it("gives an agent no way to ask for or answer the approval", async () => {

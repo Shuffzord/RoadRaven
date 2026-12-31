@@ -28,14 +28,16 @@ and a leading `!` are refused.
 
 When work starts, on the node itself or on a task its check guards, the app
 writes `check.locked` and `check.base`, the commit it is at then. File and pull
-request conditions count from there.
+request conditions count from there. It also notes in `check.startedUnder` on
+which nodes below work began, so that setting one back to an open status, or
+deleting it and making it again, does not take it out of the check.
 
 Agents set a check with `createNode` or `updateNodes` and run it with
 `checkNode`. **Once work on the node has started, no agent can change or remove
 its check,** and no agent can delete the node: only you can, in the side panel.
 Before that a plan can still be corrected. Nor can an agent take a task that has
 started out from under its check, by moving it or by giving it a check of its
-own; move a started node with a check away from a node that has to wait for it;
+own, whatever its status is now; move a started node with a check away from a node that has to wait for it;
 or save another roadmap over a file whose checks are in force.
 
 ## What a move to done needs
@@ -98,6 +100,8 @@ correction. If you disagree, have the old test restored and the node reopened.
 - The working tree must be clean (the roadmap's own files do not count).
   A result on uncommitted changes belongs to no commit, and with several agents
   in one tree it may belong to somebody else's half-finished edit.
+  The same goes for a pass that is there already: with uncommitted changes it
+  finishes nothing. The card keeps naming the commit it was proven at.
 - `HEAD` and the tree are compared before and after the run. If either moved,
   the result is thrown away.
 - Checks in one worktree run one at a time. The same command for several nodes

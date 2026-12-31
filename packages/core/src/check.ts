@@ -88,6 +88,9 @@ export const NodeCheckSchema = NewNodeCheckSchema.safeExtend({
 	// agents cannot change the check, and `base` is the commit it counts from.
 	locked: z.literal(true).optional(),
 	base: Commit.optional(),
+	// The ids of the nodes below on which work began under this check. A status
+	// can be set back; that it began under this check cannot.
+	startedUnder: z.array(z.string()).optional(),
 	// Oldest first; files.unchanged counts from the last one's commit.
 	corrections: z.array(CorrectionSchema).optional(),
 });

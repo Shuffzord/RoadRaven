@@ -221,6 +221,7 @@ async function writeCheck(nodeId: string, check: NodeCheck | null) {
 						...check,
 						base: checkOf(node)?.base,
 						corrections: checkOf(node)?.corrections,
+						startedUnder: checkOf(node)?.startedUnder,
 					},
 					node.git?.branch,
 				)
