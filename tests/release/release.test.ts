@@ -138,8 +138,8 @@ describe("version pins in the docs", () => {
 	it("moves every pin of the current README and docs, and only the pins", () => {
 		const version = JSON.parse(readFileSync(join(ROOT, "packages/desktop/package.json"), "utf8")).version;
 		for (const file of ["README.md", "docs/index.md", "docs/mcp-install.md"]) {
-			const { text } = replacePins(readFileSync(join(ROOT, file), "utf8"), version, "99.0.0");
-			expect(text).toContain("@roadraven/mcp@99.0.0");
+			const { text } = replacePins(readFileSync(join(ROOT, file), "utf8"), version, "999.0.0");
+			expect(text).toContain("@roadraven/mcp@999.0.0");
 			expect(text).not.toMatch(new RegExp(`(@roadraven/mcp@|VERSION ?= ?'?v|as of v)${version.replaceAll(".", "\\.")}\\b`));
 		}
 	});
@@ -173,7 +173,7 @@ describe("npm and the MCP Registry", () => {
 		const server = json("server.json");
 		expect(serverJsonProblems(server, json("package.json"), server.version)).toEqual([]);
 		expect(serverJsonProblems({ ...server, description: "x".repeat(101) }, json("package.json"), server.version)).toHaveLength(1);
-		expect(serverJsonProblems(server, json("package.json"), "99.0.0")).toHaveLength(2);
+		expect(serverJsonProblems(server, json("package.json"), "999.0.0")).toHaveLength(2);
 	});
 });
 
@@ -194,7 +194,8 @@ describe("on a fixture repo", () => {
 		"docs/mcp-install.md",
 	];
 	const current: string = JSON.parse(readFileSync(join(ROOT, "packages/desktop/package.json"), "utf8")).version;
-	const NEXT = "99.0.0";
+	// Higher than any current version: a rehearsal runs this test at 99.0.0.
+	const NEXT = "999.0.0";
 	const BRANCH = `chore/release-${NEXT}`;
 
 	let temp: string;
@@ -326,7 +327,7 @@ describe("on a fixture repo", () => {
 		expect(git(origin, "rev-parse", `v${NEXT}`)).toBe(git(origin, "rev-parse", "master"));
 		expect(git(origin, "log", "-1", "--format=%s", "master")).toBe(`chore(release): bump version to ${NEXT}`);
 		expect(git(origin, "show", "master:README.md")).toContain(`@roadraven/mcp@${NEXT}`);
-		expect(git(origin, "show", "master:CHANGELOG.md")).toMatch(/## \[99\.0\.0\] - \d{4}-\d\d-\d\d\n\n### Fixed/);
+		expect(git(origin, "show", "master:CHANGELOG.md")).toMatch(/## \[999\.0\.0\] - \d{4}-\d\d-\d\d\n\n### Fixed/);
 		expect(world.notes).toContain("Another item.");
 	}, 60_000);
 

@@ -52,7 +52,13 @@ const command = process.platform === "win32"
 	? ["powershell", "-NoProfile", "-Command", `irm ${URL_BASE}/install.ps1 | iex`]
 	: ["sh", "-c", `curl -fsSL ${URL_BASE}/install.sh | sh`];
 console.log(`$ ${command.at(-1)}`);
-const installer = Bun.spawn(command, { env: { ...process.env, ROADRAVEN_BASE_URL: URL_BASE }, stdout: "inherit", stderr: "inherit" });
+const installer = Bun.spawn(command, {
+	// On Windows, Setup.exe waits for a click on Close before it starts the app;
+	// this Electrobun switch clicks it.
+	env: { ...process.env, ROADRAVEN_BASE_URL: URL_BASE, ELECTROBUN_INSTALLER_UI_AUTOCLOSE: "1" },
+	stdout: "inherit",
+	stderr: "inherit",
+});
 
 await until("the installed app answers", 240, async () => (await fetch(`http://${EVENT_API}/`)).ok);
 await until(`the installed version is ${version}`, 10, () => JSON.parse(readFileSync(VERSION_FILES[process.platform], "utf8")).version === version);
