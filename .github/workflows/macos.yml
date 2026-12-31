@@ -103,6 +103,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cd "$RUNNER_TEMP/exercise"
+          ls -la
           for f in *.png; do
             sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" >/dev/null
             echo "SHOT-BEGIN $f"; base64 -b 3000 -i "$f.jpg"; echo "SHOT-END"; rm "$f.jpg"

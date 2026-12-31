@@ -62,7 +62,7 @@ async function until<T>(what: string, seconds: number, probe: () => T | Promise<
 	throw new Error(`timed out after ${seconds} s waiting for ${what}`);
 }
 
-const appUp = () => fetch(`http://${EVENT_API}/`).then((r) => r.ok, () => false);
+const appUp = () => fetch(`http://${EVENT_API}/`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
 const appDown = async () => !(await appUp());
 const log = () => (existsSync(LOG) ? readFileSync(LOG, "utf8") : "");
 
@@ -134,7 +134,6 @@ const server = Bun.serve({
 		return (await file.exists()) ? new Response(file) : new Response("not found", { status: 404 });
 	},
 });
-const recording = Bun.spawn(["screencapture", "-v", "-V", "400", "-x", join(out, "recording.mov")], { stdin: "ignore" });
 
 async function install(): Promise<string> {
 	const p = Bun.spawn(["sh", "-c", `curl -fsSL ${RELEASE_URL}/install.sh | sh`], {
@@ -173,6 +172,9 @@ async function stop(): Promise<void> {
 }
 
 await stop();
+
+// A short clip of the app in use. screencapture ignores signals, so it gets a length.
+const recording = Bun.spawn(["screencapture", "-v", "-V", "75", "-x", join(out, "recording.mov")], { stdin: "ignore" });
 
 await check("Second start", async () => {
 	await start(QUIET);
@@ -374,7 +376,6 @@ await check("The report for the friend test kit", async () => {
 	return `${Math.round(report.length / 1024)} KB on the Desktop`;
 });
 
-recording.kill("SIGINT");
 await recording.exited;
 server.stop(true);
 

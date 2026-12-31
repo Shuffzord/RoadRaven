@@ -122,11 +122,13 @@ Full changelog: [CHANGELOG.md](https://github.com/${repo}/blob/master/CHANGELOG.
 export function packProblems(packJson: string, version: string): string[] {
 	const [pack] = JSON.parse(packJson) as { id: string; files: { path: string }[] }[];
 	const files = pack.files.map((f) => f.path);
-	const allowed = ["dist/index.js", "package.json", "README.md", "LICENSE"];
+	// The server, and browser mode's host process and page.
+	const needed = ["package.json", "dist/index.js", "dist/host.js", "dist/web/index.html"];
+	const allowed = (f: string) => [...needed, "README.md", "LICENSE"].includes(f) || f.startsWith("dist/web/assets/");
 	return [
 		...(pack.id === `@roadraven/mcp@${version}` ? [] : [`the tarball is ${pack.id}, not @roadraven/mcp@${version}`]),
-		...["dist/index.js", "package.json"].filter((f) => !files.includes(f)).map((f) => `the tarball has no ${f}`),
-		...files.filter((f) => !allowed.includes(f)).map((f) => `the tarball has an unexpected file: ${f}`),
+		...needed.filter((f) => !files.includes(f)).map((f) => `the tarball has no ${f}`),
+		...files.filter((f) => !allowed(f)).map((f) => `the tarball has an unexpected file: ${f}`),
 	];
 }
 

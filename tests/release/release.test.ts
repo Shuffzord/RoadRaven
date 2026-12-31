@@ -162,10 +162,12 @@ describe("npm and the MCP Registry", () => {
 
 	const pack = (id: string, ...paths: string[]) => JSON.stringify([{ id, files: paths.map((path) => ({ path })) }]);
 
+	const BUILT = ["dist/index.js", "dist/host.js", "dist/web/index.html", "package.json"];
+
 	it("refuses a tarball without the server, with extra files or at another version", () => {
-		expect(packProblems(pack("@roadraven/mcp@1.0.0", "dist/index.js", "package.json", "README.md"), "1.0.0")).toEqual([]);
-		expect(packProblems(pack("@roadraven/mcp@1.0.0", "package.json"), "1.0.0")).toEqual(["the tarball has no dist/index.js"]);
-		expect(packProblems(pack("@roadraven/mcp@0.9.0", "dist/index.js", "package.json", ".env"), "1.0.0")).toHaveLength(2);
+		expect(packProblems(pack("@roadraven/mcp@1.0.0", ...BUILT, "dist/web/assets/main-1a.js", "README.md"), "1.0.0")).toEqual([]);
+		expect(packProblems(pack("@roadraven/mcp@1.0.0", ...BUILT.slice(1)), "1.0.0")).toEqual(["the tarball has no dist/index.js"]);
+		expect(packProblems(pack("@roadraven/mcp@0.9.0", ...BUILT, ".env"), "1.0.0")).toHaveLength(2);
 	});
 
 	it("checks the real server.json", () => {
@@ -239,7 +241,7 @@ describe("on a fixture repo", () => {
 			[/\/runs\/1\/jobs/, () => ({ jobs: [{ id: 2, name: "Publish @roadraven/mcp to npm" }] })],
 			[/\/jobs\/2\/logs/, () => STAGE_LOG.replaceAll("@0.9.4", `@${NEXT}`)],
 			[/\/releases\/tags\//, () => ({ id: 5, body: world.notes })],
-			[/^npm pack/, () => [{ id: `@roadraven/mcp@${NEXT}`, files: [{ path: "dist/index.js" }, { path: "package.json" }] }]],
+			[/^npm pack/, () => [{ id: `@roadraven/mcp@${NEXT}`, files: ["package.json", "dist/index.js", "dist/host.js", "dist/web/index.html"].map((path) => ({ path })) }]],
 		];
 		return known.find(([pattern]) => pattern.test(line))?.[1]() ?? "";
 	}
