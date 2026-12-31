@@ -21,7 +21,6 @@ import {
 	type BrowserHostRequests,
 	type BrowserRequestsRouted,
 	type BrowserTabMessages,
-	type BrowserTabRequests,
 	type DirEntry,
 	type DocSnapshot,
 	hasBrowserRoute,
@@ -76,8 +75,6 @@ interface Tab {
 	replacing: number;
 	/** browser.pickPath requests this tab has not answered yet. */
 	picks: Map<string, (path: string | null) => void>;
-	/** browser.confirm requests this tab has not answered yet. */
-	questions: Map<string, (yes: boolean) => void>;
 }
 
 export interface TabRouter {
@@ -105,12 +102,6 @@ function pathParam(params: unknown): string | null {
 /** The path a tab's `browser.pickPath` response chose; null = cancelled. */
 function pickedPath(response: Record<string, unknown>): string | null {
 	return (response.error ? null : pathParam(response.result)) || null;
-}
-
-/** A tab's answer to `browser.confirm`: yes only when it says exactly that. */
-function saidYes(response: Record<string, unknown>): boolean {
-	const { error, result } = response;
-	return !error && isRecord(result) && result.yes === true;
 }
 
 async function entryKind(
@@ -247,21 +238,6 @@ export function createTabRouter(opts: {
 					method: "browser.pickPath",
 					params,
 				});
-			});
-
-	/** The native yes / no window's stand-in for `tab`; silence is a no. */
-	const confirmIn =
-		(tab: Tab) => (params: BrowserTabRequests["browser.confirm"]["params"]) =>
-			new Promise<boolean>((resolveAnswer) => {
-				const id = randomUUID();
-				const settle = (yes: boolean): void => {
-					clearTimeout(timer);
-					tab.questions.delete(id);
-					resolveAnswer(yes);
-				};
-				const timer = setTimeout(() => settle(false), PICK_PATH_TIMEOUT_MS);
-				tab.questions.set(id, settle);
-				send(tab, { type: "request", id, method: "browser.confirm", params });
 			});
 
 	const hello = (tab: Tab): HelloResponse => {
@@ -420,7 +396,7 @@ export function createTabRouter(opts: {
 		if (hasBrowserRoute(method, "main")) return requestMain(method, params);
 		if (hasBrowserRoute(method, "dialog")) {
 			return withDialogRequester(
-				{ kind: "tab", pickPath: pickPathIn(tab), confirm: confirmIn(tab) },
+				{ kind: "tab", pickPath: pickPathIn(tab) },
 				() => requestMain(method, params),
 			);
 		}
@@ -463,7 +439,6 @@ export function createTabRouter(opts: {
 			void handleRequest(tab, frame.id, frame.method, frame.params);
 		} else if (frame.type === "response") {
 			tab.picks.get(frame.id)?.(pickedPath(frame));
-			tab.questions.get(frame.id)?.(saidYes(frame));
 		}
 	};
 
@@ -476,7 +451,6 @@ export function createTabRouter(opts: {
 				provenRevision: -1,
 				replacing: 0,
 				picks: new Map(),
-				questions: new Map(),
 			};
 			tabs.add(tab);
 			log.info`tab connected (${tabs.size} open)`;
@@ -487,7 +461,6 @@ export function createTabRouter(opts: {
 				tabs.delete(tab);
 				// Nobody is left to answer: every open dialog is a cancel.
 				for (const settle of [...tab.picks.values()]) settle(null);
-				for (const settle of [...tab.questions.values()]) settle(false);
 				log.info`tab disconnected (${tabs.size} open)`;
 			});
 			ws.on("error", (err) => {

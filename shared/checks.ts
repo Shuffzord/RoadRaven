@@ -50,6 +50,16 @@ export interface CheckRequest {
 	targets: CheckTarget[];
 }
 
+/** Written by the main process, which keeps what a yes would allow. */
+export interface ApprovalQuestion {
+	id: string;
+	message: string;
+	/** The commands, as they would run; empty when only git is read. */
+	commands: string[];
+	folder: string;
+	note: string;
+}
+
 /** The renderer's requests to the main process about checks. */
 export type CheckRpc = {
 	getCheckStates: { params: CheckRequest; response: CheckState[] };
@@ -61,8 +71,10 @@ export type CheckRpc = {
 		params: CheckRequest & { waitMs: number; again?: boolean };
 		response: CheckState[];
 	};
-	/** Opens the native window that asks to allow the targets' commands. */
-	approveChecks: { params: CheckRequest; response: { approved: boolean } };
+	/** What to ask the user before the targets' commands may run. */
+	askApproval: { params: CheckRequest; response: ApprovalQuestion[] };
+	/** The user said yes to one of those questions, by its one-time id. */
+	allowChecks: { params: { id: string }; response: { ok: boolean } };
 	/** Records that the user marked the targets done without a passing check. */
 	acceptUnproven: { params: CheckRequest; response: { ok: boolean } };
 	/** Pops the folder picker for a roadmap kept outside its project. */

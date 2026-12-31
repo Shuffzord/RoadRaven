@@ -110,13 +110,13 @@ export const BROWSER_REQUEST_ROUTES = {
 
 	importTheme: "dialog",
 
-	// Node checks (docs/node-proof.md). The host runs and judges them; the tab
-	// that asks to allow a command shows the question.
+	// Node checks (docs/node-proof.md): the host runs and judges them.
 	getCheckStates: "main",
 	runChecks: "main",
 	acceptUnproven: "main",
 	currentCommit: "main",
-	approveChecks: "dialog",
+	askApproval: "main",
+	allowChecks: "main",
 
 	resolveRef: "main",
 	revealInFolder: "main",
@@ -213,7 +213,7 @@ export interface BrowserHostRequests {
 	};
 }
 
-/** Requests the host sends to a tab, for the person in front of it. */
+/** Requests the host sends to a tab. */
 export interface BrowserTabRequests {
 	/** Stands in for the native open / save dialog. `path: null` = cancelled. */
 	"browser.pickPath": {
@@ -225,17 +225,6 @@ export interface BrowserTabRequests {
 			extensions?: string[];
 		};
 		response: { path: string | null };
-	};
-	/** Stands in for the native yes / no window. */
-	"browser.confirm": {
-		params: {
-			title: string;
-			message: string;
-			detail: string;
-			yes: string;
-			no: string;
-		};
-		response: { yes: boolean };
 	};
 }
 

@@ -46,14 +46,6 @@ const asTab = () => ({
 	targets: [{ nodeId, check, done: false }],
 });
 
-async function answerApproval(yes: boolean) {
-	const from = tab.frames.length;
-	const approving = tab.call("approveChecks", asTab());
-	const question = await tab.next((f) => f.method === "browser.confirm", from);
-	tab.send({ type: "response", id: question.id, result: { yes } });
-	return { question, answer: await approving };
-}
-
 beforeEach(async () => {
 	for (const key of Object.keys(process.env))
 		if (key.startsWith("GIT_")) delete process.env[key];
@@ -104,12 +96,14 @@ afterEach(async () => {
 
 it("refuses done until the tab allowed the command and it passed", async () => {
 	expect((await done()).error?.code).toBe("proof_required");
-	const { question, answer } = await answerApproval(true);
-	expect(question.params).toMatchObject({
-		yes: "Allow",
-		detail: expect.stringContaining("grep -q yes done.txt"),
+	const [question] = await tab.call("askApproval", asTab());
+	expect(question.commands).toEqual(["grep -q yes done.txt"]);
+	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
+		checks: [{ state: "needs-approval" }],
 	});
-	expect(answer).toEqual({ approved: true });
+	expect(await tab.call("allowChecks", { id: question.id })).toEqual({
+		ok: true,
+	});
 	expect((await done()).error?.code).toBe("proof_required");
 	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
 		mayBeDone: true,
@@ -120,28 +114,11 @@ it("refuses done until the tab allowed the command and it passed", async () => {
 	]);
 });
 
-it("takes a no, and a tab that goes away, for a no", async () => {
-	expect((await answerApproval(false)).answer).toEqual({ approved: false });
-	const from = tab.frames.length;
-	tab.send({
-		type: "request",
-		id: "x",
-		method: "approveChecks",
-		params: asTab(),
-	});
-	await tab.next((f) => f.method === "browser.confirm", from);
-	await tab.close();
-	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
-		checks: [{ state: "needs-approval" }],
-	});
-});
-
 it("gives an agent no way to ask for or answer the approval", async () => {
-	for (const method of ["approveChecks", "browser.confirm", "acceptUnproven"])
+	for (const method of ["askApproval", "allowChecks", "acceptUnproven"])
 		expect((await agent.request(method, asTab())).error?.code).toBe(
 			"unknown_tool",
 		);
-	expect(tab.frames.some((f) => f.method === "browser.confirm")).toBe(false);
 });
 
 it("refuses a check on a view of another tool's plan files", async () => {

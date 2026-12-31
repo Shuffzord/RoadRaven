@@ -74,9 +74,7 @@ that it passed.
 ## Browser mode and plan views
 
 - **Browser mode** (`npx @roadraven/mcp`, no desktop app) works the same way:
-  the host runs and judges the checks. The question whether a command may run is
-  asked in the browser tab that you clicked in, because there is no native
-  window.
+  the host runs and judges the checks, and the tab shows them and asks you.
 - **A view of another tool's plan files** (`.roadraven/plans.roadmap.json`)
   takes no checks. RoadRaven never writes to those files and rebuilds the view
   when they change, so a check on it would vanish without a word. A ticked box
@@ -123,7 +121,10 @@ download). So a command in a node is untrusted input.
   link. Name the folder it leads to as well.
 - **Files that git ignores.** They are not part of the commit and do not make
   the tree dirty, so a check may pass because of one.
-
+- **A compromised app window.** The question is shown in the app's own window,
+  not in a native one, which can fall behind it and then holds up the whole app
+  and every agent. Code that already runs inside that window could answer for
+  you. It has other ways to run things, so this gives it nothing new.
 - **Whoever holds the browser-mode address.** Its token opens a tab, and a tab
   can allow a command. It is in `event-api.json` in the data folder, readable by
   you alone, so an agent with a shell that goes looking for it can pose as your
@@ -134,9 +135,10 @@ download). So a command in a node is untrusted input.
 1. **Nothing runs until you approve it.** The unit is the exact argv, the exact
    folder within the project and the project itself. No patterns, no prefixes.
    The same command in another project needs its own approval.
-2. **Approval happens in a native window of the main process** (in browser mode,
-   in your tab) that shows exactly what will be stored. No socket tool can approve, and the webview can
-   only ask for that window.
+2. **You approve what you were shown.** The main process writes the question and
+   keeps what it covers. A yes names that question by an id that works once, so
+   nothing else can be stored with it. The question starts on "Don't allow".
+   No socket tool can ask or answer it.
 3. **No shell, ever.** argv goes to the operating system as is. Arguments with
    control, bidirectional or invisible characters are refused when the check is
    written, so what you read is what runs.

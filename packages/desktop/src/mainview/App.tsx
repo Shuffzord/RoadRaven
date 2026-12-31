@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { startAllowlistSync } from "./allowlistSync";
+import { ApprovalDialog } from "./components/ApprovalDialog";
 import { Canvas } from "./components/Canvas";
 import { ConfirmationDialog } from "./components/ConfirmationDialog";
 import { DiscardChangesDialog } from "./components/DiscardChangesDialog";
@@ -104,6 +105,7 @@ export default function App() {
 			<ConfirmationDialog />
 			<DiscardChangesDialog />
 			<UnprovenDialog />
+			<ApprovalDialog />
 			<UpdateAvailableDialog />
 			<SaveFailureModal />
 			<ExternalEditToast />

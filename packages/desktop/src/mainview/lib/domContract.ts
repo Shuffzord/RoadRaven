@@ -313,8 +313,10 @@ export function openPullRequestLabel(repo: string, pr: number): string {
 export const CHECK_SECTION_LABEL = "Check";
 /** On the card's proof line; its value is the check's state. */
 export const NODE_PROOF_ATTR = "data-proof";
-/** Opens the native window that asks to allow a check's command. */
+/** Asks to allow a check's command (ApprovalDialog.tsx), and its answers. */
 export const CHECK_ALLOW_LABEL = "Allow…";
+export const CHECK_YES_LABEL = "Allow";
+export const CHECK_DENY_LABEL = "Don't allow";
 export const CHECK_RUN_LABEL = "Run check";
 export const CHECK_SAVE_LABEL = "Save check";
 export const CHECK_REMOVE_LABEL = "Remove check";

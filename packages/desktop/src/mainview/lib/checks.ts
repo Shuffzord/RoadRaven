@@ -9,6 +9,7 @@ import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import type {
+	ApprovalQuestion,
 	CheckRequest,
 	CheckRpc,
 	CheckState,
@@ -84,8 +85,25 @@ export async function runChecks(
 	return (await ask("runChecks", params)) ?? checkStates(nodeIds);
 }
 
+function askUser(question: ApprovalQuestion): Promise<boolean> {
+	// Never swap the text under a click.
+	if (useProofStore.getState().asking) return Promise.resolve(false);
+	return new Promise((resolve) => {
+		const answer = (yes: boolean) => {
+			useProofStore.setState({ asking: null });
+			resolve(yes);
+		};
+		useProofStore.setState({ asking: { question, answer } });
+	});
+}
+
+/** Ask the user to allow what these nodes' checks run, until the first no. */
 export async function approveChecks(nodeIds: string[]): Promise<void> {
-	await ask("approveChecks", requestFor(nodeIds, []));
+	const questions = await ask("askApproval", requestFor(nodeIds, []));
+	for (const question of questions ?? []) {
+		if (!(await askUser(question))) break;
+		await ask("allowChecks", { id: question.id });
+	}
 	await refreshProof();
 }
 

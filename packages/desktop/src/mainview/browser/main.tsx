@@ -14,7 +14,6 @@ import { useBrowserModeStore } from "../store/browserModeStore";
 import { EVENT_LOG_ROW_CAP, useEventLogStore } from "../store/eventLogStore";
 import { applyTheme } from "../theme/applyTheme";
 import { DEFAULT_THEME_ID, themeForId } from "../themes";
-import { askConfirm, ConfirmDialog } from "./ConfirmDialog";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { createDocSync } from "./docSync";
 import { setDocumentGate } from "./electroviewWs";
@@ -50,7 +49,6 @@ async function boot(token: string): Promise<void> {
 	link.onMessage("browser.snapshot", sync.applySnapshot);
 	link.onMessage("browser.view", runViewCommand);
 	link.onRequest("browser.pickPath", pickPath);
-	link.onRequest("browser.confirm", askConfirm);
 	// Runs on every new socket, so a reconnect takes the host's state again.
 	link.setHandshake(async (send) => {
 		const hello = (await send("browser.hello", {})) as Hello;
@@ -81,7 +79,6 @@ async function boot(token: string): Promise<void> {
 			<ConnectionBanner />
 			<PathDialog listDir={listDir} />
 			<ReplaceDialog />
-			<ConfirmDialog />
 		</StrictMode>,
 	);
 

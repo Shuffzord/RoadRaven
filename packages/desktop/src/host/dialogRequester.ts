@@ -2,8 +2,7 @@
 // host has none, so its dialog twins (./platform/dialogs.ts) need to know
 // what started the call that reached them:
 //
-//   - a tab's own request (Save As, Import theme, allowing a node check): that
-//     tab shows the dialog;
+//   - a tab's own request (Save As, Import theme): that tab shows the dialog;
 //   - an agent's saveFileAs: the path the agent passed stands in for the pick;
 //   - anything else — the host's own autosave of an untitled document above
 //     all — has nobody to ask and is a cancel.
@@ -15,15 +14,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { BrowserTabRequests } from "../../../../shared/browserProtocol.ts";
 
 type PickPathParams = BrowserTabRequests["browser.pickPath"]["params"];
-type ConfirmParams = BrowserTabRequests["browser.confirm"]["params"];
 
 export type DialogRequester =
 	| {
 			kind: "tab";
 			/** Shows the path dialog in that tab; null = cancelled. */
 			pickPath: (params: PickPathParams) => Promise<string | null>;
-			/** Asks yes or no in that tab; absent where nothing asks. */
-			confirm?: (params: ConfirmParams) => Promise<boolean>;
 	  }
 	| {
 			kind: "agent";

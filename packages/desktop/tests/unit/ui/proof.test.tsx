@@ -37,9 +37,7 @@ const { request, states } = vi.hoisted(() => {
 		request: {
 			getCheckStates: vi.fn<Requests["getCheckStates"]>(answer),
 			runChecks: vi.fn<Requests["runChecks"]>(answer),
-			approveChecks: vi.fn<Requests["approveChecks"]>(async () => ({
-				approved: true,
-			})),
+			askApproval: vi.fn<Requests["askApproval"]>(async () => []),
 			acceptUnproven: vi.fn<Requests["acceptUnproven"]>(async () => ({
 				ok: true,
 			})),
@@ -184,8 +182,8 @@ describe("ProofPill", () => {
 		]);
 		render(<ProofPill />);
 		click("2 checks need your OK");
-		await waitFor(() => expect(request.approveChecks).toHaveBeenCalledOnce());
-		const [{ filePath, targets }] = request.approveChecks.mock.calls[0];
+		await waitFor(() => expect(request.askApproval).toHaveBeenCalledOnce());
+		const [{ filePath, targets }] = request.askApproval.mock.calls[0];
 		expect(filePath).toBe(PATH);
 		expect(targets.map((t) => t.nodeId)).toEqual(["n1", "n2"]);
 	});
@@ -277,7 +275,7 @@ describe("CheckSection, reading", () => {
 		view();
 		click(CHECK_ALLOW_LABEL);
 		await waitFor(() =>
-			expect(request.approveChecks).toHaveBeenCalledWith({
+			expect(request.askApproval).toHaveBeenCalledWith({
 				filePath: PATH,
 				targets: [expect.objectContaining({ nodeId: "n1", check: RUN })],
 			}),

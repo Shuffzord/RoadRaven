@@ -44,18 +44,6 @@ export async function openFileDialog(
 }
 
 /**
- * The yes / no question: asked in the requesting tab. With nobody to ask, and
- * for an agent above all, the answer is no.
- */
-export async function confirmDialog(
-	opts: Parameters<typeof Desktop.confirmDialog>[0],
-): Promise<boolean> {
-	const requester = currentDialogRequester();
-	if (requester?.kind !== "tab" || !requester.confirm) return false;
-	return requester.confirm(opts);
-}
-
-/**
  * The "save as" picker. A tab's request is answered by that tab; an agent's
  * saveFileAs by the path it passed (already inside the permitted directory:
  * agentRequestHandler's path gate ran first). Either way the path must pass
@@ -103,6 +91,5 @@ export async function openSaveDialog(
 ({
 	canPickFolders,
 	openFileDialog,
-	confirmDialog,
 	openSaveDialog,
 }) satisfies typeof Desktop;

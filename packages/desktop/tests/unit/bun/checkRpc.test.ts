@@ -1,13 +1,12 @@
-// The native approval window and the socket's side of node checks
+// The approval question and the socket's side of node checks
 // (docs/node-proof.md, rules 2, 3 and 9).
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type NodeCheck,
 	NodeCheckSchema,
 } from "../../../../../packages/core/src/check";
 
 vi.mock("../../../src/bun/platform/dialogs", () => ({
-	confirmDialog: vi.fn(async () => true),
 	openFileDialog: vi.fn(async () => []),
 }));
 vi.mock("../../../src/bun/platform/window", () => ({
@@ -17,10 +16,8 @@ vi.mock("../../../src/bun/platform/window", () => ({
 import { agentRequestHandler } from "../../../src/bun/agentRequestHandler";
 import type { CheckEngine } from "../../../src/bun/checks/engine";
 import { platformArgv } from "../../../src/bun/checks/runCommand";
-import { confirmDialog } from "../../../src/bun/platform/dialogs";
 import { createCheckRpcHandlers } from "../../../src/bun/rpc/checkRpc";
 
-const ask = vi.mocked(confirmDialog);
 const request = { filePath: "/p/plan.json", targets: [] };
 
 function handlers(checks: NodeCheck[]) {
@@ -30,36 +27,47 @@ function handlers(checks: NodeCheck[]) {
 	return { rpc: createCheckRpcHandlers(engine), allow };
 }
 
-beforeEach(() => ask.mockReset().mockResolvedValue(true));
-
-describe("the approval window", () => {
+describe("the approval question", () => {
 	it("shows the whole command, unusual text escaped, and the folder", async () => {
 		const run = ["bun", "run", "te st", "ża"];
 		const { rpc, allow } = handlers([{ run, cwd: "packages/a" }]);
-		expect(await rpc.approveChecks(request)).toEqual({ approved: true });
-		expect(ask.mock.calls[0][0].detail).toMatch(
-			/^bun run "te st" "\\u017ca" {3}\(in packages\/a\)\n\nProject: \/p\n/,
-		);
+		const [question] = await rpc.askApproval(request);
+		expect(question).toMatchObject({
+			commands: ['bun run "te st" "\\u017ca"   (in packages/a)'],
+			folder: "/p",
+		});
+		expect(allow).not.toHaveBeenCalled();
+		expect(await rpc.allowChecks({ id: question.id })).toEqual({ ok: true });
 		expect(allow).toHaveBeenCalledWith("p", [{ run, cwd: "packages/a" }]);
 	});
 
-	it("allows only what was shown and agreed to", async () => {
+	it("allows only what was in the question that got the yes", async () => {
 		const checks = Array.from({ length: 7 }, (_, i) => ({ run: [`c${i}`] }));
 		const { rpc, allow } = handlers(checks);
-		ask.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-		expect(await rpc.approveChecks(request)).toEqual({ approved: false });
-		expect(ask.mock.calls[0][0].detail).not.toContain("c5");
+		const questions = await rpc.askApproval(request);
+		expect(questions.map((q) => q.commands.length)).toEqual([5, 2]);
+		await rpc.allowChecks({ id: questions[0].id });
 		expect(allow.mock.calls).toEqual([["p", checks.slice(0, 5)]]);
 	});
 
-	it("is open once at a time", async () => {
-		const { rpc } = handlers([{ run: ["a"] }]);
-		const answers = await Promise.all([
-			rpc.approveChecks(request),
-			rpc.approveChecks(request),
-		]);
-		expect(answers.map((a) => a.approved)).toEqual([true, false]);
-		expect(ask).toHaveBeenCalledTimes(1);
+	it("takes one yes per question, and none for a question not asked", async () => {
+		const { rpc, allow } = handlers([{ run: ["a"] }]);
+		const [{ id }] = await rpc.askApproval(request);
+		await rpc.allowChecks({ id });
+		expect(await rpc.allowChecks({ id })).toEqual({ ok: false });
+		expect(await rpc.allowChecks({ id: "x" })).toEqual({ ok: false });
+		expect(allow).toHaveBeenCalledOnce();
+	});
+
+	it("says that no command is allowed when git is only read", async () => {
+		const { rpc } = handlers([{ landedOn: "main" }]);
+		const [question] = await rpc.askApproval(request);
+		expect(question.commands).toEqual([]);
+		expect(question.note).toContain("No command");
+	});
+
+	it("asks nothing when nothing is pending", async () => {
+		expect(await handlers([]).rpc.askApproval(request)).toEqual([]);
 	});
 });
 
