@@ -50,6 +50,7 @@ import {
 	withDialogRequester,
 } from "./dialogRequester";
 import {
+	agentMayNotReplace,
 	flushOpenDocument,
 	hasUnsavedUntitledEdits,
 	installWindowGlobal,
@@ -131,12 +132,12 @@ function writePrivateSentinel(data: SentinelShape): void {
 	renameSync(tmp, path);
 }
 
-/** Keeps an untitled roadmap with edits from vanishing when the host stops. */
-async function rescueUntitled(workspaceDir: string | null): Promise<void> {
+/** Keeps edits that are in no file from vanishing when the host stops. */
+async function rescueUnsaved(workspaceDir: string | null): Promise<void> {
 	const dir = workspaceDir ?? join(getUserDataDir(), "recovered");
 	const path = await writeRecoveryFile(dir);
 	if (path) {
-		log.warn`The untitled roadmap was never saved to a file. RoadRaven is stopping, so it was written to ${path}`;
+		log.warn`The open roadmap has changes that are in no file: it was never saved, or the last save failed. RoadRaven is stopping, so it was written to ${path}`;
 	}
 }
 
@@ -183,6 +184,34 @@ function describeSaveAsFailure(result: AgentResult): AgentResult {
 }
 
 /**
+ * createRoadmap's answer when the open roadmap stays (./documentHost.ts
+ * agentMayNotReplace), in the codes openFile uses for the same two reasons;
+ * null when it may be replaced.
+ */
+async function createRoadmapRefusal(): Promise<AgentResult | null> {
+	const why = await agentMayNotReplace();
+	if (why === "changed") {
+		return {
+			ok: false,
+			error:
+				"The roadmap changed while createRoadmap waited for another file operation to finish, so it was not replaced.",
+			code: "stale_write",
+			hint: "Read it again (getRoadmap), then call createRoadmap again if it should still be replaced.",
+		};
+	}
+	if (why === "unsaved") {
+		return {
+			ok: false,
+			error:
+				"The open roadmap has changes that could not be written to its file, so it stays open.",
+			code: "autosave_timeout",
+			hint: "Call saveFileAs(path) to write it somewhere else, then retry createRoadmap.",
+		};
+	}
+	return null;
+}
+
+/**
  * An agent tool call on its way to the document (the renderer's dispatcher,
  * in this process), with the answers that only browser mode gives.
  */
@@ -207,6 +236,10 @@ async function forwardAgentTool(params: {
 			code: "save_error",
 			hint: "Call saveFileAs(path) with a path inside the workspace folder; later edits then save on their own.",
 		};
+	}
+	if (params.tool === "createRoadmap") {
+		const kept = await createRoadmapRefusal();
+		if (kept) return kept;
 	}
 	const result = await requestRenderer("agentRequest", params);
 	return params.tool === "saveFileAs" ? describeSaveAsFailure(result) : result;
@@ -283,7 +316,7 @@ async function shutdown(
 		async () => {
 			if (!started.stopDocument) return;
 			await flushOpenDocument();
-			await rescueUntitled(workspaceDir);
+			await rescueUnsaved(workspaceDir);
 			started.stopDocument();
 		},
 		stopAllWatchers,

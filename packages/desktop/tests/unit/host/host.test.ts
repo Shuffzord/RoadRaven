@@ -11,12 +11,13 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electrobun/view", () => import("../../../src/host/electroview"));
@@ -479,6 +480,33 @@ describe("agent tools", () => {
 		expect(onDisk(path).title).toBe("External edit");
 	});
 
+	it("sees another program's change to a file it wrote itself, by Save As and then by autosave", async () => {
+		const agent = await producer();
+		// Save As creates the file (nothing has loaded it), and two seconds on
+		// autosave puts a new file at the path, as every save does.
+		const { path } = await savedRoadmap(agent);
+		const created = statSync(path).ino;
+		await vi.waitFor(() => expect(statSync(path).ino).not.toBe(created), {
+			timeout: 4000,
+		});
+		// Past the time in which the watcher takes a change for the host's
+		// own write (fileWatcher.ts SELF_WRITE_WINDOW_MS).
+		await settle(2100);
+
+		writeFileSync(
+			path,
+			JSON.stringify({ ...onDisk(path), title: "Edited elsewhere" }),
+		);
+
+		await vi.waitFor(
+			async () =>
+				expect((await agent.call("getOpenFile")).title).toBe(
+					"Edited elsewhere",
+				),
+			{ timeout: 3000 },
+		);
+	}, 15_000);
+
 	it("stops with an agent's edit still waiting for autosave: the edit is on disk", async () => {
 		const agent = await producer();
 		const { path, nodeId } = await savedRoadmap(agent);
@@ -501,6 +529,82 @@ describe("agent tools", () => {
 		expect(
 			onDisk(path).nodes[0].children.map((n: { title: string }) => n.title),
 		).toEqual(["First", "Second"]);
+	});
+
+	/** A tab's Save As with its path dialog left open: the queue is held. */
+	async function saveAsDialogOpen(): Promise<void> {
+		const { peer, hello } = await tab();
+		peer.send({
+			type: "request",
+			id: "save-as",
+			method: "saveFileAs",
+			params: {
+				schema: hello.snapshot.schema,
+				...(hello.snapshot.filePath
+					? {
+							defaultPath: dirname(hello.snapshot.filePath),
+							defaultName: basename(hello.snapshot.filePath),
+						}
+					: { defaultName: "roadmap.json" }),
+			},
+		});
+		await peer.next((f) => f.method === "browser.pickPath");
+	}
+
+	const recoveredFiles = (): string[] =>
+		readdirSync(sandbox.workspace).filter((name) =>
+			name.startsWith("roadmap-recovered-"),
+		);
+
+	it("stops while a tab's Save As dialog is open: an edit of the file made meanwhile is on disk", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		await saveAsDialogOpen();
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+
+		await host.stop();
+
+		expect(
+			onDisk(path).nodes[0].children.map((n: { title: string }) => n.title),
+		).toEqual(["First", "Second"]);
+		expect(recoveredFiles()).toEqual([]);
+	});
+
+	it("stops while a tab's Save As dialog is open on an untitled roadmap: the recovery file has the latest edit", async () => {
+		const agent = await producer();
+		const created = await agent.call("createRoadmap", { title: "Plan" });
+		const parentId = created.schema.nodes[0].id;
+		await agent.call("createNode", { parentId, title: "Before the dialog" });
+		await saveAsDialogOpen();
+		await agent.call("createNode", { parentId, title: "During the dialog" });
+
+		await host.stop();
+
+		const [recovered] = recoveredFiles();
+		expect(
+			onDisk(join(sandbox.workspace, recovered)).nodes[0].children.map(
+				(n: { title: string }) => n.title,
+			),
+		).toEqual(["Before the dialog", "During the dialog"]);
+	});
+
+	it("stops with an edit its file cannot take: the roadmap goes to a recovery file", async () => {
+		const agent = await producer();
+		const { path, rootId } = await savedRoadmap(agent);
+		// Nothing can be written over a directory.
+		rmSync(path);
+		mkdirSync(path);
+		await agent.call("createNode", { parentId: rootId, title: "Second" });
+
+		await host.stop();
+
+		const [recovered] = recoveredFiles();
+		expect(
+			onDisk(join(sandbox.workspace, recovered)).nodes[0].children.map(
+				(n: { title: string }) => n.title,
+			),
+		).toEqual(["First", "Second"]);
+		expect(hostLog.join("\n")).toContain(recovered);
 	});
 
 	it("leaves no recovery file for a saved roadmap or an untouched new one", async () => {
