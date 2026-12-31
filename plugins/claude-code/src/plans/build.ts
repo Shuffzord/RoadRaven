@@ -1,5 +1,6 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
 
+import type { Carried } from "./carry";
 import { assignIds, type PreviousNode, shownTitle } from "./identity";
 import { boundLines, hasLongLine } from "./text";
 import type {
@@ -172,6 +173,35 @@ function emitter(
 	return emit;
 }
 
+const sourcesOf = (nodes: PlanNode[]): string[] =>
+	nodes.flatMap((n) => [n.source ?? "", ...sourcesOf(n.children ?? [])]);
+
+/**
+ * Add what the last view showed for unread files to its format's group. A file
+ * the readers still produced nodes for (GSD names its roadmap on all of them)
+ * adds nothing, so no node shows twice.
+ */
+function addCarried(
+	groups: Group[],
+	carried: Carried[],
+	statuses: Map<string, PlanStatus>,
+): void {
+	for (const kept of carried) {
+		let group = groups.find((g) => g.format === kept.format);
+		const read = new Set(sourcesOf(group?.nodes ?? []));
+		const nodes = kept.nodes.filter((n) => !read.has(n.node.source ?? ""));
+		if (nodes.length === 0) continue;
+		addStatuses(statuses, kept.statuses);
+		if (!group) {
+			const { format, label } = kept;
+			group = { format, label, nodes: [], source: listed([]) };
+			groups.push(group);
+		}
+		group.nodes = [...group.nodes];
+		for (const { at, node } of nodes) group.nodes.splice(at, 0, node);
+	}
+}
+
 /** A group node, with its rolled-up status added to the list if it is new. */
 function groupNode(
 	title: string,
@@ -194,10 +224,13 @@ export function buildRoadmap(
 	readers: readonly PlanReader[],
 	files: PlanFile[],
 	previous: PlanRoadmap | null = null,
+	carried: Carried[] = [],
 ): { roadmap: PlanRoadmap; problems: PlanProblem[] } {
 	const statuses = new Map<string, PlanStatus>([[OPEN.id, OPEN]]);
 	const problems: PlanProblem[] = [];
-	const top = readGroups(readers, files, statuses, problems).map((g) => ({
+	const groups = readGroups(readers, files, statuses, problems);
+	addCarried(groups, carried, statuses);
+	const top = groups.map((g) => ({
 		...groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
 		source: g.source,
 	}));
@@ -226,8 +259,9 @@ export function buildKeepingLastGood(
 	files: PlanFile[],
 	previous: PlanRoadmap | null,
 	lastGood: Map<string, string>,
+	carried: Carried[] = [],
 ): ReturnType<typeof buildRoadmap> {
-	const first = buildRoadmap(title, readers, files, previous);
+	const first = buildRoadmap(title, readers, files, previous, carried);
 	const broken = new Set(
 		first.problems.filter((p) => !p.notice).map((p) => p.path),
 	);
@@ -237,6 +271,6 @@ export function buildKeepingLastGood(
 	const patched = files.map((f) =>
 		broken.has(f.path) ? { ...f, text: lastGood.get(f.path) ?? f.text } : f,
 	);
-	const again = buildRoadmap(title, readers, patched, previous);
+	const again = buildRoadmap(title, readers, patched, previous, carried);
 	return { roadmap: again.roadmap, problems: first.problems };
 }

@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { buildKeepingLastGood, type PlanRoadmap } from "./build";
+import { carriedOver } from "./carry";
 import { findPlanFiles, readPlanFiles } from "./files";
 import { assertSafeOutput, writeInPlace } from "./output";
 import type { PlanProblem, PlanReader } from "./types";
@@ -90,10 +91,10 @@ export function createPlanSync(
 	const readAll = () => {
 		const tooLarge: PlanProblem[] = [];
 		const files = readPlanFiles(root, paths, tooLarge);
-		let lost = false;
+		const lost: string[] = [];
 		for (const { path } of tooLarge) {
 			const text = lastGood.get(path);
-			if (text === undefined) lost = true;
+			if (text === undefined) lost.push(path);
 			else files.push({ path, text });
 		}
 		return { files, tooLarge, lost };
@@ -107,11 +108,9 @@ export function createPlanSync(
 			files,
 			previous,
 			lastGood,
+			carriedOver(previous, lost),
 		);
 		problems.push(...tooLarge);
-		// With nothing to stand in for a file, the tree already shown stays.
-		if (lost && written !== "")
-			return { written: false, files: paths.length, problems };
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		// Nothing to show and nothing shown yet: leave the folder as it is.
 		if (written === "" && !hasTask(roadmap.nodes))
