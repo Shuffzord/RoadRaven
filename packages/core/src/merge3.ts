@@ -16,6 +16,10 @@
 //      delete holds, whichever side made it.
 //   4. Order of siblings: local's when the user reordered that list, else
 //      remote's; a node only one side has goes next to its neighbour there.
+//   5. A status in use stays on the list: when one side took a status off
+//      statusConfig and a node carries it after the merge (the other side
+//      set it), the entry comes back as base had it. Without this the result
+//      is a roadmap no side made and the schema refuses.
 //
 // Pure: no store, no clock, inputs are never mutated. The result has new node
 // objects, but field values (metadata, git, ...) are shared with the inputs.
@@ -26,6 +30,7 @@
 
 import { jsonEqual } from "./equality.ts";
 import type { RoadmapNode, RoadmapSchema } from "./schema.ts";
+import { isKnownStatus } from "./statusCategory.ts";
 
 type Fields = Record<string, unknown>;
 /** A parent id, or null for the root level. */
@@ -303,6 +308,44 @@ function buildNodes(parentId: ParentId, s: Sides, p: Placement): RoadmapNode[] {
 	});
 }
 
+function statusesIn(nodes: RoadmapNode[], found: Set<string>): Set<string> {
+	for (const node of nodes) {
+		found.add(node.status);
+		statusesIn(node.children ?? [], found);
+	}
+	return found;
+}
+
+/**
+ * Rule 5. Only for a roadmap that still keeps a list of its own: with none
+ * (the built-in four apply) there is no list to put an entry back into. The
+ * entry returns next to the neighbour it had in base.
+ */
+function withStatusesInUse(
+	merged: RoadmapSchema,
+	base: RoadmapSchema,
+): RoadmapSchema {
+	const list = merged.statusConfig ?? [];
+	if (list.length === 0) return merged;
+	const inUse = statusesIn(merged.nodes, new Set());
+	const lost = (base.statusConfig ?? []).filter(
+		(entry) => inUse.has(entry.id) && !isKnownStatus(merged, entry.id),
+	);
+	if (lost.length === 0) return merged;
+	const entries = new Map([...list, ...lost].map((entry) => [entry.id, entry]));
+	const baseOrder = (base.statusConfig ?? [])
+		.map((entry) => entry.id)
+		.filter((id) => entries.has(id));
+	const order = weave(
+		list.map((entry) => entry.id),
+		baseOrder,
+	);
+	return {
+		...merged,
+		statusConfig: order.flatMap((id) => entries.get(id) ?? []),
+	};
+}
+
 /**
  * Merge the tab's unsent edits (`local`) with the host's newer document
  * (`remote`), both descended from `base`. See the rules at the top.
@@ -323,9 +366,10 @@ export function merge3(
 		? buildNodes(null, sides, placement)
 		: // Unreachable for well-formed input; local's tree is always a tree.
 			local.nodes;
-	return mergeFields(base, local, remote, {
+	const merged = mergeFields(base, local, remote, {
 		nodes: () => nodes,
 		// The host owns the persisted mutation counter.
 		revision: () => remote.revision,
 	}) as RoadmapSchema;
+	return withStatusesInUse(merged, base);
 }

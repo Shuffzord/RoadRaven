@@ -2,14 +2,17 @@
  * Keep `<repo>/.roadraven/plans.roadmap.json` in step with the repo's plan
  * files. Plan files are only ever read.
  */
+import { createHash } from "node:crypto";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { buildKeepingLastGood, type PlanRoadmap } from "./build";
 import { findPlanFiles, readPlanFiles } from "./files";
 import { assertSafeOutput, writeInPlace } from "./output";
@@ -43,13 +46,48 @@ function previousRoadmap(out: string): PlanRoadmap | null {
 	}
 }
 
-/** What the tree shows, whatever order or extra fields a saver writes. */
+/** A folder's real path, also when its last parts do not exist yet. */
+const realDir = (dir: string): string =>
+	existsSync(dir)
+		? realpathSync(dir)
+		: join(realDir(dirname(dir)), basename(dir));
+
+/**
+ * Which folder a view was made from, as seen from where the view is: stored in
+ * it without naming any path, and unchanged when both move together.
+ */
+const sourceOf = (root: string, out: string) =>
+	createHash("sha1")
+		.update(relative(realDir(dirname(out)), realpathSync(root)))
+		.digest("hex")
+		.slice(0, 16);
+
+const from = (roadmap: PlanRoadmap | null) =>
+	roadmap?.nodes[0]?.metadata?.planSource;
+
+/**
+ * Everything the readers produce, in one fixed order. What the app adds when it
+ * saves (revision, timestamps, its own key order) is left out.
+ */
 function fingerprint(roadmap: PlanRoadmap | null): string {
-	const walk = (nodes: PlanRoadmap["nodes"]): string =>
-		nodes
-			.map((n) => `${n.id}\t${n.status}\t${n.title}[${walk(n.children ?? [])}]`)
-			.join("\n");
-	return walk(roadmap?.nodes ?? []);
+	const node = (n: PlanRoadmap["nodes"][number]): unknown[] => [
+		n.id,
+		n.title,
+		n.status,
+		n.type,
+		n.notes,
+		n.metadata?.key,
+		n.metadata?.stableKey,
+		n.metadata?.source,
+		n.metadata?.planView,
+		n.metadata?.planSource,
+		(n.children ?? []).map(node),
+	];
+	return JSON.stringify([
+		roadmap?.title,
+		roadmap?.statusConfig?.map((s) => [s.id, s.label, s.category]),
+		roadmap?.nodes.map(node),
+	]);
 }
 
 /**
@@ -66,6 +104,19 @@ function assertReplaceable(out: string): void {
 
 const TASKS = new Set(["phase", "plan", "step", "gate"]);
 
+/**
+ * No plan file is at this path any more: deleted, or a link or folder is there
+ * instead. One that merely cannot be reached now is not gone.
+ */
+function gone(path: string): boolean {
+	try {
+		return !lstatSync(path).isFile();
+	} catch (err) {
+		const { code } = err as NodeJS.ErrnoException;
+		return code === "ENOENT" || code === "ENOTDIR";
+	}
+}
+
 /** A view is only worth a folder once some tool's file holds a task. */
 const hasTask = (nodes: PlanRoadmap["nodes"]): boolean =>
 	nodes.some((n) => TASKS.has(n.type) || hasTask(n.children ?? []));
@@ -81,26 +132,42 @@ export function createPlanSync(
 	assertSafeOutput(out, within);
 	assertReplaceable(out);
 	let paths = findPlanFiles(root, readers);
-	let previous = previousRoadmap(out);
+	const source = sourceOf(root, out);
+	// Ids carry over only from a view of this folder: another's is not read.
+	const found = previousRoadmap(out);
+	let previous = from(found) === source ? found : null;
+	/** Said once, when a shared --out is taken over from another folder. */
+	let replaced: PlanProblem | undefined =
+		from(found) && !previous
+			? {
+					path: out,
+					message: `held "${found?.title}", the view of another folder; it now holds this one`,
+					notice: true,
+				}
+			: undefined;
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
 
+	/** What this process last read of each file; never written anywhere. */
 	const lastGood = new Map<string, string>();
 
-	/** The plan files; one grown over the cap keeps the text last read. */
+	/** The plan files; one that cannot be read now keeps the text last read. */
 	const readAll = () => {
-		const tooLarge: PlanProblem[] = [];
-		const files = readPlanFiles(root, paths, tooLarge);
-		let lost = false;
-		for (const { path } of tooLarge) {
+		// A deleted file is forgotten: a new one by that name is a new file.
+		for (const path of lastGood.keys())
+			if (gone(join(root, path))) lastGood.delete(path);
+		const unread: PlanProblem[] = [];
+		// A folder that cannot be listed hides its files: ask after them too.
+		const all = [...new Set([...paths, ...lastGood.keys()])].sort();
+		const files = readPlanFiles(root, all, unread);
+		for (const { path } of unread) {
 			const text = lastGood.get(path);
-			if (text === undefined) lost = true;
-			else files.push({ path, text });
+			if (text !== undefined) files.push({ path, text });
 		}
-		return { files, tooLarge, lost };
+		return { files, unread };
 	};
 
 	const sync: PlanSync["sync"] = () => {
-		const { files, tooLarge, lost } = readAll();
+		const { files, unread } = readAll();
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
@@ -108,10 +175,9 @@ export function createPlanSync(
 			previous,
 			lastGood,
 		);
-		problems.push(...tooLarge);
-		// With nothing to stand in for a file, the tree already shown stays.
-		if (lost && written !== "")
-			return { written: false, files: paths.length, problems };
+		problems.push(...unread);
+		const [top] = roadmap.nodes;
+		top.metadata = { ...top.metadata, planSource: source };
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		// Nothing to show and nothing shown yet: leave the folder as it is.
 		if (written === "" && !hasTask(roadmap.nodes))
@@ -127,6 +193,8 @@ export function createPlanSync(
 				writeFileSync(join(dirname(out), ".gitignore"), "*\n");
 		}
 		writeInPlace(out, json);
+		if (replaced) problems.push(replaced);
+		replaced = undefined;
 		written = json;
 		previous = roadmap;
 		return { written: true, files: paths.length, problems };

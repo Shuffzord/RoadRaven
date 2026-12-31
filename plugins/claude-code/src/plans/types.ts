@@ -45,6 +45,13 @@ export interface PlanResult {
 	problems: PlanProblem[];
 }
 
+/** The last readable text of each plan file, by path. */
+export interface TextMemory {
+	get(path: string): string | undefined;
+	has(path: string): boolean;
+	set(path: string, text: string): unknown;
+}
+
 export interface PlanReader {
 	/** Short id, e.g. "spec-kit". */
 	format: string;

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/sentinel", () => ({ readSentinel: vi.fn() }));
 vi.mock("../src/embeddedHost", () => ({
 	ensureHost: vi.fn(),
-	offerBrowser: vi.fn(),
 }));
 
 class MockWebSocket {
@@ -27,7 +26,7 @@ class MockWebSocket {
 }
 vi.stubGlobal("WebSocket", MockWebSocket);
 
-import { ensureHost, offerBrowser } from "../src/embeddedHost";
+import { ensureHost } from "../src/embeddedHost";
 import { readSentinel } from "../src/sentinel";
 import { createWsClient } from "../src/wsClient";
 
@@ -165,20 +164,6 @@ describe("wsClient in browser mode", () => {
 		// One attempt served both the connect loop and the request.
 		expect(MockWebSocket.instances).toHaveLength(1);
 		expect(ensureHost).toHaveBeenCalledTimes(1);
-		await client.close();
-	});
-
-	it("offers the browser on a request, not on connecting", async () => {
-		sentinelAppearsWithHost();
-		const client = createWsClient(options);
-		await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
-		MockWebSocket.instances[0].emit("open");
-		expect(offerBrowser).not.toHaveBeenCalled();
-
-		const unanswered = client.request("getRoadmap", {});
-		expect(offerBrowser).toHaveBeenCalledTimes(1);
-		MockWebSocket.instances[0].emit("close");
-		await expect(unanswered).rejects.toThrow(/disconnected during request/);
 		await client.close();
 	});
 

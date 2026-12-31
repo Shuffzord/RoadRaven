@@ -3,9 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { jsonEqual } from "../../../../../packages/core/src/equality";
 import { merge3 } from "../../../../../packages/core/src/merge3";
-import type {
-	RoadmapNode,
-	RoadmapSchema,
+import {
+	type RoadmapNode,
+	type RoadmapSchema,
+	RoadmapSchemaSchema,
 } from "../../../../../packages/core/src/schema";
 
 type Extra = Partial<Omit<RoadmapNode, "id" | "children">>;
@@ -417,5 +418,69 @@ describe("merge3: children lists", () => {
 		expect(
 			"children" in (find(merge3(BASE(), BASE(), BASE()), "B") ?? {}),
 		).toBe(false);
+	});
+});
+
+describe("merge3: statuses in use", () => {
+	const TODO = { id: "todo", label: "To do", category: "open" } as const;
+	const REVIEW = { id: "review", label: "Review", category: "active" } as const;
+	const DONE = { id: "done", label: "Done", category: "done" } as const;
+	const listed = (
+		status: string,
+		statusConfig: RoadmapSchema["statusConfig"],
+	): RoadmapSchema =>
+		doc([n("R", [n("A", undefined, { status })])], { statusConfig });
+	const ids = (schema: RoadmapSchema) =>
+		schema.statusConfig?.map((entry) => entry.id);
+
+	it("keeps a status remote removed when the user just set a node to it", () => {
+		const base = listed("todo", [TODO, REVIEW, DONE]);
+		const local = listed("review", [TODO, REVIEW, DONE]);
+		const remote = listed("todo", [TODO, DONE]);
+		const merged = merge3(base, local, remote);
+		expect(find(merged, "A")?.status).toBe("review");
+		// Back where it was, as base had it.
+		expect(merged.statusConfig).toEqual([TODO, REVIEW, DONE]);
+		expect(RoadmapSchemaSchema.safeParse(merged).success).toBe(true);
+	});
+
+	it("keeps a status the user removed when remote just set a node to it", () => {
+		const base = listed("todo", [TODO, DONE, REVIEW]);
+		const local = listed("todo", [DONE, TODO]);
+		const remote = listed("review", [TODO, DONE, REVIEW]);
+		const merged = merge3(base, local, remote);
+		expect(find(merged, "A")?.status).toBe("review");
+		// The user's order, and the entry after the neighbour it had.
+		expect(ids(merged)).toEqual(["done", "review", "todo"]);
+		expect(RoadmapSchemaSchema.safeParse(merged).success).toBe(true);
+	});
+
+	it("lets a removal stand when no node carries the status", () => {
+		const base = listed("todo", [TODO, REVIEW, DONE]);
+		const local = listed("done", [TODO, REVIEW, DONE]);
+		const remote = listed("todo", [TODO, DONE]);
+		expect(ids(merge3(base, local, remote))).toEqual(["todo", "done"]);
+	});
+
+	it("puts nothing back into a list that is gone altogether", () => {
+		const base = listed("todo", [TODO, REVIEW, DONE]);
+		const local = listed("review", [TODO, REVIEW, DONE]);
+		const { statusConfig: _gone, ...remote } = listed("todo", []);
+		const merged = merge3(base, local, remote as RoadmapSchema);
+		// The built-in four apply; that is the host's to refuse, not a list of
+		// one status this merge made up.
+		expect(merged.statusConfig).toBeUndefined();
+		expect(find(merged, "A")?.status).toBe("review");
+	});
+
+	it("does not mutate its inputs", () => {
+		const base = deepFreeze(listed("todo", [TODO, REVIEW, DONE]));
+		const local = deepFreeze(listed("review", [TODO, REVIEW, DONE]));
+		const remote = deepFreeze(listed("todo", [TODO, DONE]));
+		expect(ids(merge3(base, local, remote))).toEqual([
+			"todo",
+			"review",
+			"done",
+		]);
 	});
 });

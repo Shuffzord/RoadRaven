@@ -8,6 +8,7 @@ import type {
 	PlanProblem,
 	PlanReader,
 	PlanStatus,
+	TextMemory,
 } from "./types";
 
 export interface PlanRoadmapNode extends PreviousNode {
@@ -36,20 +37,38 @@ const cleanStatusId = (id: string) =>
 
 const NOT_FINISHED = /cancel|dismiss|skip|drop|wont|won't|duplicate|obsolete/i;
 
+/** What a group is called when no tool's status says it: id, label, category. */
+const DONE: PlanStatus = {
+	id: "completed",
+	label: "Completed",
+	category: "done",
+};
+const ACTIVE: PlanStatus = {
+	id: "in-progress",
+	label: "In Progress",
+	category: "active",
+};
+
 /** A group's status from its children: all done, any started, else open. */
-function rollUp(nodes: PlanNode[], statuses: Map<string, PlanStatus>): string {
+function rollUp(
+	nodes: PlanNode[],
+	statuses: Map<string, PlanStatus>,
+): PlanStatus {
 	const of = nodes.map(
 		(n) => statuses.get(cleanStatusId(n.status))?.category ?? "open",
 	);
-	// The tools' own words first; the built-in open status is only a fallback.
-	const word = (category: string, fallback: string) =>
+	// The tools' own words first; the built-in ones are only a fallback.
+	const word = (fallback: PlanStatus) =>
 		[...statuses.values()].find(
-			(s) => s.category === category && s !== OPEN && !NOT_FINISHED.test(s.id),
-		)?.id ?? fallback;
-	if (of.length === 0) return word("open", OPEN.id);
-	if (of.every((c) => c === "done")) return word("done", "completed");
+			(s) =>
+				s.category === fallback.category &&
+				s !== OPEN &&
+				!NOT_FINISHED.test(s.id),
+		) ?? fallback;
+	if (of.length === 0) return word(OPEN);
+	if (of.every((c) => c === "done")) return word(DONE);
 	const started = of.includes("done") || of.includes("active");
-	return started ? word("active", "in-progress") : word("open", OPEN.id);
+	return word(started ? ACTIVE : OPEN);
 }
 
 /** Each reader's files of this repo; a file belongs to the first reader that claims it. */
@@ -180,13 +199,9 @@ function groupNode(
 	statuses: Map<string, PlanStatus>,
 ): PlanNode {
 	const status = rollUp(children, statuses);
-	if (!statuses.has(status))
-		statuses.set(status, {
-			id: status,
-			label: "In Progress",
-			category: "active",
-		});
-	return { title, status, type: "project", stableKey, children };
+	// A fallback the list lacks goes in under its own name and category.
+	if (!statuses.has(status.id)) statuses.set(status.id, status);
+	return { title, status: status.id, type: "project", stableKey, children };
 }
 
 export function buildRoadmap(
@@ -197,7 +212,8 @@ export function buildRoadmap(
 ): { roadmap: PlanRoadmap; problems: PlanProblem[] } {
 	const statuses = new Map<string, PlanStatus>([[OPEN.id, OPEN]]);
 	const problems: PlanProblem[] = [];
-	const top = readGroups(readers, files, statuses, problems).map((g) => ({
+	const groups = readGroups(readers, files, statuses, problems);
+	const top = groups.map((g) => ({
 		...groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
 		source: g.source,
 	}));
@@ -215,9 +231,97 @@ export function buildRoadmap(
 	};
 }
 
+const FENCE = /^\s*(```|~~~)/;
+const CONFLICT = [/^<{7}( |\r?$)/, /^={7}\r?$/, /^>{7}( |\r?$)/];
+
+/** Unresolved merge markers, all three in order and outside code blocks. */
+function hasConflict(text: string): boolean {
+	let found = 0;
+	let fenced = false;
+	for (const line of text.split("\n")) {
+		if (found === 0 && FENCE.test(line)) fenced = !fenced;
+		else if (!fenced && CONFLICT[found].test(line)) found++;
+		if (found === CONFLICT.length) return true;
+	}
+	return false;
+}
+
+/** Markdown still reads with markers in it, unless they are in its front matter. */
+function readsAsItStands({ path, text }: PlanFile): boolean {
+	if (!path.endsWith(".md")) return false;
+	const lines = text.split(/\r?\n/);
+	// What it starts with, markers and blank lines aside.
+	const [first, second] = lines.filter(
+		(l) => l.trim() !== "" && !CONFLICT.some((marker) => marker.test(l)),
+	);
+	// A rule alone is not front matter: that has a key under it.
+	if (first !== "---" || !/^[\w-]+:/.test(second ?? "")) return true;
+	const open = lines.indexOf("---");
+	const end = lines.indexOf("---", open + 1);
+	const marker = lines.findIndex((line) => CONFLICT[0].test(line));
+	return end >= 0 && end < marker;
+}
+
+/** JSON caught half written, or emptied: not all of them are reported. */
+function isUnparsedJson({ path, text }: PlanFile): boolean {
+	if (!path.endsWith(".json")) return false;
+	try {
+		JSON.parse(text);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
+/** What the command says of a conflicted file, and what was done with it. */
+function conflictProblem(path: string, done: string): PlanProblem {
+	const message = `has merge conflict markers: ${done}`;
+	return { path, message, notice: true };
+}
+
+/**
+ * A conflicted file with nothing remembered of it: read as it stands if that
+ * can be done honestly, and left out if not.
+ */
+function unremembered(file: PlanFile, problems: PlanProblem[]): PlanFile[] {
+	const stands = readsAsItStands(file);
+	const done = stands ? "read as it stands" : "left out";
+	problems.push(conflictProblem(file.path, done));
+	return stands ? [file] : [];
+}
+
+/**
+ * The files a parser would take at their word but should not: one in conflict,
+ * or JSON that does not parse. Each is swapped for its last good text; JSON
+ * with none is left to its reader.
+ */
+function restoreDamaged(files: PlanFile[], lastGood: TextMemory) {
+	const problems: PlanProblem[] = [];
+	const damaged = new Set<string>();
+	const restored = files.flatMap((file) => {
+		const conflicted = hasConflict(file.text);
+		if (!conflicted && !isUnparsedJson(file)) return [file];
+		damaged.add(file.path);
+		const text = lastGood.get(file.path);
+		if (text === undefined)
+			return conflicted ? unremembered(file, problems) : [file];
+		problems.push(
+			conflicted
+				? conflictProblem(file.path, "showing what was last read")
+				: {
+						path: file.path,
+						message: "not valid JSON: showing what was last read",
+						notice: true,
+					},
+		);
+		return [{ ...file, text }];
+	});
+	return { restored, damaged, problems };
+}
+
 /**
  * buildRoadmap for a repo being edited: a file that cannot be read right now
- * (conflict markers, a half-written save) keeps showing what it last said.
+ * (conflict markers, a half-written save) is read as it last was.
  * `lastGood` is the caller's memory between calls.
  */
 export function buildKeepingLastGood(
@@ -225,18 +329,22 @@ export function buildKeepingLastGood(
 	readers: readonly PlanReader[],
 	files: PlanFile[],
 	previous: PlanRoadmap | null,
-	lastGood: Map<string, string>,
+	lastGood: TextMemory,
 ): ReturnType<typeof buildRoadmap> {
-	const first = buildRoadmap(title, readers, files, previous);
+	const { restored, damaged, problems } = restoreDamaged(files, lastGood);
+	const first = buildRoadmap(title, readers, restored, previous);
+	problems.push(...first.problems);
 	const broken = new Set(
 		first.problems.filter((p) => !p.notice).map((p) => p.path),
 	);
-	for (const f of files) if (!broken.has(f.path)) lastGood.set(f.path, f.text);
-	if (!files.some((f) => broken.has(f.path) && lastGood.has(f.path)))
-		return first;
-	const patched = files.map((f) =>
+	for (const f of restored)
+		if (!broken.has(f.path) && !damaged.has(f.path))
+			lastGood.set(f.path, f.text);
+	if (!restored.some((f) => broken.has(f.path) && lastGood.has(f.path)))
+		return { roadmap: first.roadmap, problems };
+	const patched = restored.map((f) =>
 		broken.has(f.path) ? { ...f, text: lastGood.get(f.path) ?? f.text } : f,
 	);
 	const again = buildRoadmap(title, readers, patched, previous);
-	return { roadmap: again.roadmap, problems: first.problems };
+	return { roadmap: again.roadmap, problems };
 }

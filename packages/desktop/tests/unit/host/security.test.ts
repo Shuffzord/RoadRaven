@@ -23,6 +23,7 @@ import {
 	resolveStaticPath,
 	tokensEqual,
 } from "../../../src/host/security";
+import { canSymlink } from "./hostHarness";
 
 describe("isAllowedHost", () => {
 	const rules = hostRules(47921);
@@ -192,30 +193,39 @@ describe("canonicalPath", () => {
 		);
 	});
 
-	it("resolves a linked directory and a linked file to where they point", () => {
-		const ws = join(dir, "ws");
-		symlinkSync(join(dir, "out"), join(ws, "linkdir"), "dir");
-		symlinkSync(join(dir, "out", "a.json"), join(ws, "link.json"));
-		expect(canonicalPath("linkdir/x.json", ws)).toBe(
-			join(dir, "out", "x.json"),
-		);
-		expect(canonicalPath(join(ws, "link.json"), ws)).toBe(
-			join(dir, "out", "a.json"),
-		);
-	});
+	it.skipIf(!canSymlink)(
+		"resolves a linked directory and a linked file to where they point",
+		() => {
+			const ws = join(dir, "ws");
+			symlinkSync(join(dir, "out"), join(ws, "linkdir"), "dir");
+			symlinkSync(join(dir, "out", "a.json"), join(ws, "link.json"));
+			expect(canonicalPath("linkdir/x.json", ws)).toBe(
+				join(dir, "out", "x.json"),
+			);
+			expect(canonicalPath(join(ws, "link.json"), ws)).toBe(
+				join(dir, "out", "a.json"),
+			);
+		},
+	);
 
-	it("follows a dangling link to the file a write would create", () => {
-		const ws = join(dir, "ws");
-		symlinkSync(join(dir, "out", "new.json"), join(ws, "dangling.json"));
-		expect(canonicalPath("dangling.json", ws)).toBe(
-			join(dir, "out", "new.json"),
-		);
-	});
+	it.skipIf(!canSymlink)(
+		"follows a dangling link to the file a write would create",
+		() => {
+			const ws = join(dir, "ws");
+			symlinkSync(join(dir, "out", "new.json"), join(ws, "dangling.json"));
+			expect(canonicalPath("dangling.json", ws)).toBe(
+				join(dir, "out", "new.json"),
+			);
+		},
+	);
 
-	it("gives up on a link loop without looping itself", () => {
-		const ws = join(dir, "ws");
-		symlinkSync(join(ws, "b"), join(ws, "a"));
-		symlinkSync(join(ws, "a"), join(ws, "b"));
-		expect(typeof canonicalPath("a/x.json", ws)).toBe("string");
-	});
+	it.skipIf(!canSymlink)(
+		"gives up on a link loop without looping itself",
+		() => {
+			const ws = join(dir, "ws");
+			symlinkSync(join(ws, "b"), join(ws, "a"));
+			symlinkSync(join(ws, "a"), join(ws, "b"));
+			expect(typeof canonicalPath("a/x.json", ws)).toBe("string");
+		},
+	);
 });

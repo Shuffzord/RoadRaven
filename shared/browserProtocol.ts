@@ -23,7 +23,8 @@ export type BrowserFrame =
 			type: "response";
 			id: string;
 			result?: unknown;
-			error?: { message: string };
+			/** `code` names a refusal the tab acts on (UNSAVED_WORK). */
+			error?: { message: string; code?: string };
 	  }
 	| { type: "message"; name: string; payload: unknown };
 
@@ -38,12 +39,31 @@ export interface DocSnapshot {
 	schema: RoadmapSchema | null;
 	filePath: string | null;
 	isUntitled: boolean;
+	/** The roadmap is untitled and has work in it that is in no file (an
+	 *  agent's, another tab's): nothing writes it until someone saves it, so a
+	 *  tab asks before it replaces it. Always false for a file: the host's
+	 *  autosave writes that, and the host flushes it before any replacement. */
+	unsaved: boolean;
 	linkedFiles: string[];
 	liveEventMeta: Record<
 		string,
 		{ lastEventAt: number; source?: string; meta?: Record<string, unknown> }
 	>;
 }
+
+/**
+ * A tab's word, on loadFile / newFile / closeFile, that the untitled roadmap
+ * may go with its unsaved work: `_discard: { revision }`, the host revision
+ * the user was asked about. The host replaces an `unsaved` roadmap only for
+ * its current revision; without it, or for an older one, it refuses with
+ * UNSAVED_WORK and the roadmap stays.
+ */
+export interface DiscardConsent {
+	revision: number;
+}
+
+/** Error code of that refusal (loadFile answers it in `errors`). */
+export const UNSAVED_WORK = "unsaved_work";
 
 /** Added by the host to the response of a document request a tab made
  *  (loadFile, newFile, closeFile, saveFileAs), so the tab knows which host

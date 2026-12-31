@@ -2,18 +2,25 @@
 // one `browser.docSync` at a time built on the host revision the tab last saw
 // (`base`), and the wait for the host's snapshot when it refuses one as stale.
 //
+// An edit the host answers with an error is not sent again as it is: the same
+// payload gets the same answer. It stays in the tab until the document changes.
+//
 // It owns the timers and what is in flight. What the tab knows of the host
 // (`base`) belongs to docSync.ts, which hands it in and is told when an
 // accepted edit moves it.
 
 import { getLogger } from "@logtape/logtape";
+import { sameContent } from "../../../../../packages/core/src/equality";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
-import type {
-	BrowserHostRequests,
-	DocSnapshot,
-	SyncStamp,
+import {
+	type BrowserHostRequests,
+	type DiscardConsent,
+	type DocSnapshot,
+	type SyncStamp,
+	UNSAVED_WORK,
 } from "../../../../../shared/browserProtocol";
 import { type Base, keyAfterEdit, type Plan, planFor } from "./docBase";
+import { HostError } from "./hostLink";
 import type { StoreWatch } from "./storeWatch";
 
 const log = getLogger(["webview", "browser", "sync"]);
@@ -48,8 +55,16 @@ export interface OutboxDeps {
 	gated(): boolean;
 	/** The user is being asked which document to keep: nothing is sent. */
 	asking(): boolean;
+	/** The user's word that the host's unsaved roadmap may go, if they gave
+	 *  it since the last request that replaces it. Handed out once. */
+	takeDiscard(): DiscardConsent | undefined;
 	/** The host's state, asked for again after a misunderstanding. */
 	onHello(snapshot: DocSnapshot): void;
+	/** The host answered a send with an error; `reason` is its message. */
+	onRefused(reason: string): void;
+	/** The host will not start a roadmap for the tab's own document: its
+	 *  untitled one has unsaved work the user has not given up. */
+	onHostKeepsWork(): void;
 	/** A send ended, whatever came of it. */
 	onSettled(): void;
 }
@@ -81,6 +96,10 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 	let pushing: Promise<void> | null = null;
 	// The host refused an edit as stale and its snapshot has not arrived yet.
 	let awaitingRebase = false;
+	// The document the host answered with an error. Not sent again while the
+	// tab's document equals it; a further edit or a host state that changes
+	// the tab's document makes it another payload.
+	let refused: RoadmapSchema | null = null;
 	const waiting = new Set<() => void>();
 
 	function wake(): void {
@@ -92,6 +111,10 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 			asking: deps.asking(),
 			awaitingRebase,
 		});
+	}
+
+	function isRefused(): boolean {
+		return refused !== null && sameContent(refused, tab.state().schema);
 	}
 
 	function unschedule(): void {
@@ -131,7 +154,12 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 
 	/** Have the host start an unsaved document for the one the tab made. */
 	async function adopt(): Promise<void> {
-		const result = (await link.request("newFile", {}, { queue: false })) as {
+		const discard = deps.takeDiscard();
+		const result = (await link.request(
+			"newFile",
+			discard ? { _discard: discard } : {},
+			{ queue: false },
+		)) as {
 			data?: RoadmapSchema;
 			_sync?: SyncStamp;
 		};
@@ -139,15 +167,17 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 			armResync();
 			return;
 		}
+		// The host's roadmap is a new one now: nothing unsaved in it.
+		if (tab.state().hostUnsaved) tab.patch({ hostUnsaved: false });
 		deps.setBase({
 			docKey: result._sync.docKey,
 			revision: result._sync.revision,
 			schema: structuredClone(result.data),
+			fresh: true,
 		});
 	}
 
-	async function sendEdits(schema: RoadmapSchema): Promise<void> {
-		const sent = structuredClone(schema);
+	async function sendEdits(sent: RoadmapSchema): Promise<void> {
 		const { docKey, revision } = deps.base();
 		deps.onSent();
 		const result = (await link.request(
@@ -177,18 +207,36 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 		}
 	}
 
+	/** The document to send for `next`, when there is one to send. */
+	function sendable(next: Plan): RoadmapSchema | null {
+		const schema = tab.state().schema;
+		if (!schema || (next !== "adopt" && next !== "push")) return null;
+		return isRefused() ? null : schema;
+	}
+
 	function push(): void {
 		if (pushing || deps.gated() || !link.isOpen()) return;
 		const next = plan();
-		const schema = tab.state().schema;
 		if (next === "resync") armResync();
-		if (!schema || (next !== "adopt" && next !== "push")) return;
-		const run = next === "adopt" ? adopt() : sendEdits(schema);
+		const schema = sendable(next);
+		if (!schema) return;
+		// A copy: the store changes its nodes in place.
+		const sent = structuredClone(schema);
+		const run = next === "adopt" ? adopt() : sendEdits(sent);
 		pushing = run
-			.catch(() => {
-				// The connection went mid-call. Its return brings a hello, which
-				// merges what is unsent and sends it again, or asks (docSync.ts
-				// receive).
+			.then(() => {
+				refused = null;
+			})
+			.catch((error: unknown) => {
+				// Anything but the host's own error: the connection went mid-call.
+				// Its return brings a hello, which merges what is unsent and sends
+				// it again, or asks (docSync.ts receive).
+				if (!(error instanceof HostError)) return;
+				log.warn`Host answered an edit with an error; keeping it unsent: ${error.message}`;
+				// Which roadmap stays is the user's to say; then it is sent again.
+				if (error.code === UNSAVED_WORK) return deps.onHostKeepsWork();
+				refused = sent;
+				deps.onRefused(error.message);
 			})
 			.finally(() => {
 				pushing = null;
@@ -198,13 +246,19 @@ export function createEditOutbox(deps: OutboxDeps): EditOutbox {
 			});
 	}
 
+	/** Nothing the tab holds can reach the host as things are. */
+	function cannotArrive(): boolean {
+		if (deps.gated() || deps.asking() || !link.isOpen()) return true;
+		return !pushing && isRefused();
+	}
+
 	async function flush(): Promise<boolean> {
 		unschedule();
 		const deadline = Date.now() + deps.flushWaitMs;
 		for (;;) {
 			const next = plan();
 			if (next === "idle" && !pushing) return true;
-			if (deps.gated() || deps.asking() || !link.isOpen()) return false;
+			if (cannotArrive()) return false;
 			const left = deadline - Date.now();
 			if (left <= 0) return false;
 			push();

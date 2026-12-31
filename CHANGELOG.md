@@ -35,10 +35,27 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   written.
 - **Edits from the tab and from agents meet in one document.** Open several
   tabs or none. An edit you make while an agent writes is merged node by
-  node. A tab that was offline when the server came back with another roadmap
-  keeps your unsent edits and asks before replacing them.
+  node; a status one side removed from the list stays when the other side
+  still uses it. A tab that was offline when the server came back with
+  another roadmap keeps your unsent edits and asks before replacing them.
+- **A tab does not throw away work without asking.** New, Close File and
+  Open in a tab ask first when the roadmap is an agent's unsaved, untitled
+  one, in a tab that was open all along and in one that just connected.
+  Save As from a tab that is offline waits until the server has your latest
+  edit, instead of saving an older copy. An edit the server refuses stays in
+  the tab with one notice saying why, and is not sent again until something
+  changes. Undo skips a step that needs a status the roadmap no longer has,
+  and says so.
+- **The tab opens for any agent.** The browser opens on the first tool call
+  of whichever agent session makes it, not only the one that started the
+  server.
 - **`getEventApiStatus` says where to look.** In browser mode it adds
   `mode: "browser"` and `browserUrl`.
+- **Stopping is safe.** A browser-mode server that stops writes only what it
+  still had to save, so a change another program saved to the roadmap file a
+  moment earlier is kept. When the agent host sends a stop signal and closes
+  the connection at the same time, the server still finishes writing before
+  it exits.
 
 ### Changed
 

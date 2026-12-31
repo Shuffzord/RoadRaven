@@ -10,11 +10,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followPlans } from "../../src/plans/follow";
+import { linksWork } from "./can-symlink";
+
+const NEEDS_LINKS = linksWork ? "" : " [skipped: cannot create symlinks here]";
 
 const OUTSIDE = '{"version":"1.0","title":"mine","statusConfig":[],"nodes":[]}';
 
-describe.skipIf(process.platform === "win32")(
-	"a view path that is a link out of the folder",
+describe.skipIf(!linksWork)(
+	`a view path that is a link out of the folder${NEEDS_LINKS}`,
 	() => {
 		let repo: string;
 		let outside: string;

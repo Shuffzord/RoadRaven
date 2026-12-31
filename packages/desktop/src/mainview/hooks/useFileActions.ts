@@ -355,7 +355,9 @@ async function promptDiscard(): Promise<boolean> {
  */
 export async function ensureSafeToDiscard(): Promise<boolean> {
 	const state = useRoadmapStore.getState();
-	if (!state.schema || !hasUnsavedEdits(state)) return true;
+	// hostUnsaved: browser mode, unsaved work in the host's untitled roadmap.
+	const unsaved = hasUnsavedEdits(state) || state.hostUnsaved;
+	if (!state.schema || !unsaved) return true;
 	if (state.filePath && !state.isUntitled) return flushUnsavedEdits();
 	return promptDiscard();
 }

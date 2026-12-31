@@ -60,8 +60,12 @@ export function readPlanFiles(
 			}
 			const text = readFileSync(full, "utf-8").replace(/^\uFEFF/, "");
 			files.push({ path, text });
-		} catch {
-			// Deleted or being replaced: the next look sees it.
+		} catch (err) {
+			// Deleted or being replaced: the next look sees it. Anything else,
+			// such as a file that may not be opened, is said.
+			const { code } = err as NodeJS.ErrnoException;
+			if (code !== "ENOENT")
+				problems.push({ path, message: `cannot be read (${code})` });
 		}
 	}
 	return files;
