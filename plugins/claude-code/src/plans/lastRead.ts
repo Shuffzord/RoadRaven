@@ -1,11 +1,12 @@
 /**
- * THE RULE for a plan file that cannot be read now (over the size cap, or
- * broken, such as by conflict markers): it is read as it was the last time it
- * could be, while RoadRaven runs and after a restart alike. Every other file is
+ * THE RULE for a plan file that cannot be read now (over the size cap, not
+ * permitted, or broken, such as by conflict markers): it is read as it was the
+ * last time it could be, while RoadRaven runs and after a restart alike. Every other file is
  * read afresh. The readers then build one tree from those texts, so they, not a
  * merge of old and new trees, decide what exists, where it sits and what wins
  * when two files disagree. A file never read, or renamed while unreadable, is
- * left out and named in a problem line.
+ * left out and named in a problem line (one with conflict markers is instead
+ * read as it stands).
  *
  * The texts are kept in RoadRaven's data folder, never in the project, so a
  * repository cannot put words there.
@@ -15,6 +16,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -29,9 +31,13 @@ export class LastRead implements TextMemory {
 	private readonly known = new Map<string, string>();
 	private readonly dir: string;
 
-	/** `view`: the roadmap these texts feed, which names their folder. */
-	constructor(view: string) {
-		this.dir = join(getUserDataDir(), "plan-cache", hash(view));
+	/**
+	 * `project`: the folder whose files these are. Its real path names the
+	 * copies, so a link to it finds them and another project never does.
+	 */
+	constructor(project: string) {
+		const real = realpathSync(project);
+		this.dir = join(getUserDataDir(), "plan-cache", hash(real));
 	}
 
 	get(path: string): string | undefined {

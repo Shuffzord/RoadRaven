@@ -5,6 +5,8 @@ Backlog.md or plain markdown checklists, RoadRaven can show it as a tree that
 follows those files. Nothing changes in how you work, and the plan files are
 only read.
 
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](../screenshots/plan-readers/live.gif)
+
 Without the desktop app, run RoadRaven in your project folder:
 
 ```bash
@@ -12,8 +14,8 @@ npx @roadraven/mcp
 ```
 
 It finds the plan files, opens them as a tree in a browser tab, and follows
-them. If you last had another roadmap of this folder open, that one comes back
-instead: open `.roadraven/plans.roadmap.json` from the File menu.
+them. `serve` reopens the roadmap you last had open in a folder, so if that was
+another one, open `.roadraven/plans.roadmap.json` from the File menu.
 
 With the desktop app running, keep the view with the `plans` command and open
 `.roadraven/plans.roadmap.json` in the app (File > Open, once):
@@ -113,10 +115,11 @@ npx -y @roadraven/mcp serve
 To redraw the pictures after the canvas changes, from a checkout:
 
 ```bash
-bun run screenshots:plans
+bun run screenshots:plans       # one still picture per tool
+bun run screenshots:plans:gif   # live.gif; needs ffmpeg
 ```
 
-It builds the package, runs it on a copy of each sample and writes
+Both build the package, run it on copies of the samples and write
 `screenshots/plan-readers/`. Set `CHROMIUM_PATH` to use a browser already
 installed instead of Playwright's.
 
@@ -139,11 +142,12 @@ installed instead of Playwright's.
   left as it is: add the view to your own ignore rules if you need to.
 - A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
   command says which file.
-- **When a plan file cannot be read** (over the size limit, or broken, such as
-  by merge-conflict markers), it is read as it was the last time it could be,
+- **When a plan file cannot be read** (over the size limit, not permitted, or
+  broken, such as by merge-conflict markers), it is read as it was the last time it could be,
   while RoadRaven runs and after a restart alike. Every other file is read
   afresh, so what exists, where it sits and which file wins are decided the same
   way as always. A file that was never readable, or was renamed while it could
-  not be read, is left out, and the command names it.
+  not be read, is left out, and the command names it; a file with conflict
+  markers that was never read before is shown as it stands.
 - For that, RoadRaven keeps a copy of each plan file's last readable text in its
   own data folder (`plan-cache/`, readable by you only), never in your project.

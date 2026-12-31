@@ -46,6 +46,8 @@ Full description and security model:
 
 ## Already have a plan?
 
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/live.gif)
+
 In a folder with plan files from **spec-kit**, **GSD**, **BMAD**, **Task
 Master**, **Backlog.md** or **markdown checklists**, run:
 
@@ -53,13 +55,12 @@ Master**, **Backlog.md** or **markdown checklists**, run:
 npx -y @roadraven/mcp serve
 ```
 
-The plan opens as a tree in a browser tab and follows the files. The view is
-read-only: edit the plan files, and an edit made to the tree is undone. If you
-last had another roadmap of that folder open, that one comes back instead. Plain
-bullets without a checkbox are not read, some project layouts are not picked
-up, and a server your agent starts does not follow plan files.
+The tree follows your plan files. Change the plan in its own file: an edit made
+in the tree is put back. Plan readers are in releases that list them in the
+[CHANGELOG](https://github.com/Shuffzord/RoadRaven/blob/master/CHANGELOG.md).
 
-![Left: a GSD roadmap and state file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/gsd.png)
+Plain bullets without a checkbox are not read, some project layouts are not
+picked up, and a server your agent starts does not follow plan files.
 
 [How each tool's files become cards](https://github.com/Shuffzord/RoadRaven/blob/master/docs/plan-readers.md).
 

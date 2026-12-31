@@ -231,9 +231,49 @@ export function buildRoadmap(
 	};
 }
 
+const FENCE = /^\s*(```|~~~)/;
+const CONFLICT = [/^<{7}( |\r?$)/, /^={7}\r?$/, /^>{7}( |\r?$)/];
+
+/** Unresolved merge markers, all three in order and outside code blocks. */
+function hasConflict(text: string): boolean {
+	let found = 0;
+	let fenced = false;
+	for (const line of text.split("\n")) {
+		if (FENCE.test(line)) fenced = !fenced;
+		else if (!fenced && CONFLICT[found].test(line)) found++;
+		if (found === CONFLICT.length) return true;
+	}
+	return false;
+}
+
+/**
+ * The files a parser would take at their word but should not: one in conflict,
+ * or JSON emptied by a save half done. Each is swapped for its last good text,
+ * if there is one.
+ */
+function restoreDamaged(files: PlanFile[], lastGood: TextMemory) {
+	const problems: PlanProblem[] = [];
+	const damaged = new Set<string>();
+	const restored = files.map((file) => {
+		const conflicted = hasConflict(file.text);
+		const blank = file.path.endsWith(".json") && file.text.trim() === "";
+		if (!conflicted && !blank) return file;
+		damaged.add(file.path);
+		const text = lastGood.get(file.path);
+		if (conflicted)
+			problems.push({
+				path: file.path,
+				message: `has merge conflict markers: read ${text === undefined ? "as it stands" : "as it last was"}`,
+				notice: true,
+			});
+		return text === undefined ? file : { ...file, text };
+	});
+	return { restored, damaged, problems };
+}
+
 /**
  * buildRoadmap for a repo being edited: a file that cannot be read right now
- * (conflict markers, a half-written save) keeps showing what it last said.
+ * (conflict markers, a half-written save) is read as it last was.
  * `lastGood` is the caller's memory between calls.
  */
 export function buildKeepingLastGood(
@@ -243,16 +283,20 @@ export function buildKeepingLastGood(
 	previous: PlanRoadmap | null,
 	lastGood: TextMemory,
 ): ReturnType<typeof buildRoadmap> {
-	const first = buildRoadmap(title, readers, files, previous);
+	const { restored, damaged, problems } = restoreDamaged(files, lastGood);
+	const first = buildRoadmap(title, readers, restored, previous);
+	problems.push(...first.problems);
 	const broken = new Set(
 		first.problems.filter((p) => !p.notice).map((p) => p.path),
 	);
-	for (const f of files) if (!broken.has(f.path)) lastGood.set(f.path, f.text);
-	if (!files.some((f) => broken.has(f.path) && lastGood.has(f.path)))
-		return first;
-	const patched = files.map((f) =>
+	for (const f of restored)
+		if (!broken.has(f.path) && !damaged.has(f.path))
+			lastGood.set(f.path, f.text);
+	if (!restored.some((f) => broken.has(f.path) && lastGood.has(f.path)))
+		return { roadmap: first.roadmap, problems };
+	const patched = restored.map((f) =>
 		broken.has(f.path) ? { ...f, text: lastGood.get(f.path) ?? f.text } : f,
 	);
 	const again = buildRoadmap(title, readers, patched, previous);
-	return { roadmap: again.roadmap, problems: first.problems };
+	return { roadmap: again.roadmap, problems };
 }

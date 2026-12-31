@@ -100,22 +100,23 @@ export function createPlanSync(
 	let previous = previousRoadmap(out);
 	let written = existsSync(out) ? readFileSync(out, "utf-8") : "";
 
-	const lastGood = new LastRead(out);
-	lastGood.keepOnly(paths);
+	const lastGood = new LastRead(root);
 
-	/** The plan files; one grown over the cap keeps the text last read. */
+	/** The plan files; one that may not be read now keeps the text last read. */
 	const readAll = () => {
-		const tooLarge: PlanProblem[] = [];
-		const files = readPlanFiles(root, paths, tooLarge);
-		for (const { path } of tooLarge) {
+		// A deleted file is forgotten: a new one by that name is a new file.
+		lastGood.keepOnly(paths.filter((p) => existsSync(join(root, p))));
+		const unread: PlanProblem[] = [];
+		const files = readPlanFiles(root, paths, unread);
+		for (const { path } of unread) {
 			const text = lastGood.get(path);
 			if (text !== undefined) files.push({ path, text });
 		}
-		return { files, tooLarge };
+		return { files, unread };
 	};
 
 	const sync: PlanSync["sync"] = () => {
-		const { files, tooLarge } = readAll();
+		const { files, unread } = readAll();
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
@@ -123,7 +124,7 @@ export function createPlanSync(
 			previous,
 			lastGood,
 		);
-		problems.push(...tooLarge);
+		problems.push(...unread);
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		// Nothing to show and nothing shown yet: leave the folder as it is.
 		if (written === "" && !hasTask(roadmap.nodes))

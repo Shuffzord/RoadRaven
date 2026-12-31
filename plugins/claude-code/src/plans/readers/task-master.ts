@@ -117,17 +117,18 @@ function sourcesOf(files: PlanFile[], problems: PlanProblem[]): Source[] {
 	return [...byRoot.values()].sort((a, b) => a.root.localeCompare(b.root));
 }
 
-function currentTags(files: PlanFile[]): Map<string, string> {
+function currentTags(
+	files: PlanFile[],
+	problems: PlanProblem[],
+): Map<string, string> {
 	const current = new Map<string, string>();
 	for (const file of files) {
 		if (!STATE_FILE.test(file.path)) continue;
-		try {
-			const tag = text((JSON.parse(file.text) as Json).currentTag);
-			if (tag)
-				current.set(file.path.slice(0, -".taskmaster/state.json".length), tag);
-		} catch {
-			// Only a hint: the tasks read the same without it.
-		}
+		const { data, error } = parseJson(file.text);
+		if (error) problems.push({ path: file.path, message: error });
+		const tag = text((data as Json | undefined)?.currentTag);
+		if (tag)
+			current.set(file.path.slice(0, -".taskmaster/state.json".length), tag);
 	}
 	return current;
 }
@@ -272,7 +273,7 @@ export const taskMasterReader: PlanReader = {
 	read(files) {
 		const problems: PlanProblem[] = [];
 		const statuses = new Statuses();
-		const current = currentTags(files);
+		const current = currentTags(files, problems);
 		const sources = sourcesOf(files, problems);
 		const nodes = sources.flatMap((source) => {
 			const own = sourceNodes(source, current.get(source.root), statuses);

@@ -234,6 +234,7 @@ byte-identical after capture.
 
 ## Plan readers
 
-`plan-readers/*.png` are made by their own script, from the samples in
-`samples/fixtures/plans`: `bun run screenshots:plans` (see
+`plan-readers/*.png` and `live.gif` are made by their own scripts, from the
+samples in `samples/fixtures/plans`: `bun run screenshots:plans` and
+`bun run screenshots:plans:gif` (see
 [docs/plan-readers.md](../docs/plan-readers.md)).

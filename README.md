@@ -101,10 +101,10 @@ Nodes change colour on the canvas as the agent works. That is the whole idea.
 
 ## Already have a plan?
 
-RoadRaven also shows the plan another tool wrote, as a live tree in a browser
-tab, without changing how you work. The view is read-only: it follows the
-files, so edit the plan files, and an edit made to the tree is undone. If you last had another
-roadmap of that folder open, that one comes back instead.
+![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](screenshots/plan-readers/live.gif)
+
+The tree follows your plan files. Change the plan in its own file: an edit made
+in the tree is put back.
 
 In a folder that has plan files (Node.js >= 24):
 
@@ -112,13 +112,13 @@ In a folder that has plan files (Node.js >= 24):
 npx -y @roadraven/mcp serve
 ```
 
+Plan readers are in releases that list them in the [CHANGELOG](CHANGELOG.md).
+
 It reads **spec-kit**, **GSD**, **BMAD**, **Task Master**, **Backlog.md** and
 **markdown checklists**. Plain bullets without a checkbox are not read, some
 project layouts are not picked up, and a server your agent starts does not
 follow plan files: run the command yourself. Details, and pictures for all
 six: [Plan readers](docs/plan-readers.md).
-
-![Left: a GSD roadmap and state file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](screenshots/plan-readers/gsd.png)
 
 ![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](screenshots/plan-readers/bmad.png)
 
