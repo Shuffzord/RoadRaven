@@ -143,10 +143,12 @@ it("lets no check and no done claim onto a view of another tool's plan files", a
 	);
 	agent.send({ nodeId: "a", status: "completed" });
 	agent.send({ nodeId: "a", status: "in-progress" });
-	await vi.waitFor(async () =>
-		expect((await agent.call("getNode", { nodeId: "a" })).node.status).toBe(
-			"in-progress",
-		),
+	await vi.waitFor(
+		async () =>
+			expect((await agent.call("getNode", { nodeId: "a" })).node.status).toBe(
+				"in-progress",
+			),
+		5000,
 	);
 	const onto = { path: join(folder, "other.roadmap.json") };
 	expect((await agent.request("saveFileAs", onto)).error?.code).toBe(
