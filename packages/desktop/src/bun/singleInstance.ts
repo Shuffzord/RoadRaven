@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { getUserDataDir } from "./settings";
 
 /**
@@ -13,6 +12,8 @@ import { getUserDataDir } from "./settings";
  * The first app listens on a socket in the user-data folder. A later start
  * that can connect asks it, by connecting, to show its window. A socket file
  * left by a crash accepts nobody and is replaced.
+ *
+ * macOS may refuse to put the first app's window in front; Linux does it.
  *
  * Not on Windows, which uses the system's WebView2 and has no such conflict.
  *
@@ -35,16 +36,6 @@ export async function claimSingleInstance(
 		console.warn(`[singleInstance] not listening on ${path}:`, e);
 	}
 	return true;
-}
-
-/**
- * macOS refuses an app that puts itself in front; `open` may do it for the user
- * who has just started the app. After a moment, so that it finds this process
- * and not the second one, which is ending.
- */
-export function showMacApp(): void {
-	const bundle = join(dirname(process.execPath), "..", "..");
-	setTimeout(() => spawn("open", [bundle], { stdio: "ignore" }), 1000);
 }
 
 function canConnect(path: string): Promise<boolean> {

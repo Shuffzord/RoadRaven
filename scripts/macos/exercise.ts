@@ -353,17 +353,14 @@ await check("Quit from the Dock saves the last edit", async () => {
 	return "a card added just before is in the file";
 });
 
-await check("Starting a second copy shows the first", async () => {
+await check("A second copy ends, without a browser window", async () => {
 	await start({ ...QUIET, recentFiles: [ROADMAP] });
-	sh(["open", "-a", "TextEdit"]);
-	await sleep(2000);
 	Bun.spawnSync(["open", "-n", APP], { timeout: 20_000 });
 	await sleep(9000);
 	const copies = sh(["ps", "-Axo", "command"]).split("\n").filter((c) => c.startsWith(`${APP}/Contents/MacOS/cottontail`)).length;
 	const windows = systemEvents('get name of windows of (every process whose name is "cottontail")');
-	if (copies !== 1 || !/^hello\.json — RoadRaven$/.test(windows)) throw new Error(`${copies} copies run, windows: ${windows}`);
-	if (frontmost() !== "cottontail") throw new Error(`${frontmost()} is in front`);
-	return "one copy runs, with one window, in front";
+	if (copies !== 1 || windows !== "hello.json — RoadRaven") throw new Error(`${copies} copies run, windows: ${windows}`);
+	return "one copy runs, with its one window";
 });
 await stop();
 
