@@ -4,7 +4,6 @@ name: Release rehearsal
 # with the README's one-line commands, and walks through `bun run release`.
 # It cannot publish: the token of every job here is read-only, and it has no
 # npm or MCP Registry credentials.
-# BEFORE MERGE: remove the `push` trigger.
 on:
   workflow_dispatch:
     inputs:
@@ -12,9 +11,10 @@ on:
         description: 'Made-up version, higher than the current one'
         default: '99.0.0'
         type: string
-  push:
-    branches: [feat/macos-and-release]
+  # A change to the release itself is rehearsed in its pull request.
+  pull_request:
     paths:
+      - .github/workflows/release.yml
       - .github/workflows/release-build.yml
       - .github/workflows/release-rehearsal.yml
       - scripts/release*.ts

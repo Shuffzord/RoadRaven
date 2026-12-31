@@ -1,12 +1,30 @@
 name: macOS
 
 # Builds the unsigned macOS app and exercises it on real Mac runners.
-# BEFORE MERGE: replace the branch trigger below with the ones ci.yml has
-# (`pull_request:` and `push: branches: [master]`).
 on:
+  pull_request:
+    # What ends up in the app, and what installs and tests it.
+    paths:
+      - 'packages/desktop/**'
+      - 'packages/core/src/**'
+      - 'shared/**'
+      - 'plugins/claude-code/src/**'
+      - 'bun.lock'
+      - 'install.sh'
+      - 'scripts/macos/**'
+      - '.github/workflows/macos.yml'
   push:
-    branches: [feat/macos-and-release]
-    paths-ignore: [.github/workflows/breakit.yml, 'docs/**']
+    branches: [master]
+    paths:
+      - 'packages/desktop/**'
+      - 'packages/core/src/**'
+      - 'shared/**'
+      - 'plugins/claude-code/src/**'
+      - 'bun.lock'
+      - 'install.sh'
+      - 'scripts/macos/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -98,17 +116,6 @@ jobs:
           name: macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/built
       - run: bun scripts/macos/exercise.ts "$RUNNER_TEMP/built" "$RUNNER_TEMP/exercise"
-      # TEMPORARY, remove before merge: the session that builds this branch can
-      # read job logs but not download artifacts.
-      - name: Print the screenshots
-        if: ${{ !cancelled() }}
-        run: |
-          cd "$RUNNER_TEMP/exercise"
-          ls -la
-          for f in *.png; do
-            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" >/dev/null
-            echo "SHOT-BEGIN $f"; base64 -b 3000 -i "$f.jpg"; echo "SHOT-END"; rm "$f.jpg"
-          done
       - name: Look at the installed app
         if: ${{ !cancelled() }}
         run: |

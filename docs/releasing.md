@@ -17,7 +17,7 @@ Before that:
 2. Write what changed in `CHANGELOG.md`, under `## [Unreleased]`, on master. The version bump is part of the command; if master already has it, that is fine too.
 3. Be on an up-to-date, clean `master`.
 
-The script is `scripts/release.ts`. It works on Windows, Linux and macOS.
+The script is `scripts/release.ts`. It has been rehearsed on Linux and Windows.
 
 ## What you need
 
