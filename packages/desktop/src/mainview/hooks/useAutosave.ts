@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isGeneratedView } from "../../planView";
 import { serializeFileOperation } from "../fileOperationQueue";
+import { reportFailedSaveAs } from "../lib/saveAsFailure";
 import { electroview } from "../rpc";
 import { hasUnsavedEdits, useRoadmapStore } from "../store/roadmapStore";
 
@@ -128,6 +129,7 @@ async function flushNowSerialized(): Promise<void> {
 			const result = await electroview.rpc.request.saveFileAs({
 				schema: state.schema,
 			});
+			reportFailedSaveAs(result);
 			if (result?.filePath) {
 				useRoadmapStore.setState({
 					filePath: result.filePath,

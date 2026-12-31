@@ -594,7 +594,7 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 			const resolved = pathResolve(chosenPath);
 
 			const serialized = await serializeForSave(schema);
-			if (!serialized.ok) return { filePath: null };
+			if (!serialized.ok) return { filePath: null, failedPath: resolved };
 
 			// Read before writeSavedFile rebuilds the ownership map around the
 			// new root.
@@ -605,12 +605,11 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 				serialized.json,
 				ctx.getEventServerHandle(),
 			);
-			if (filePath) {
-				// The roadmap is one new file now: watch that one, as a load
-				// would, so a change another program makes to it is seen.
-				stopAllWatchers();
-				watchFile(filePath, fileChangeNotifier(ctx.getMainWindow(), filePath));
-			}
+			if (!filePath) return { filePath: null, failedPath: resolved };
+			// The roadmap is one new file now: watch that one, as a load
+			// would, so a change another program makes to it is seen.
+			stopAllWatchers();
+			watchFile(filePath, fileChangeNotifier(ctx.getMainWindow(), filePath));
 			return { filePath, linkedFilesNotCopied };
 		},
 	};

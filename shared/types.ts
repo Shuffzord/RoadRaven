@@ -232,8 +232,13 @@ export type RoadmapRPCType = {
 				};
 				// A6: Save As writes the ROOT file only. Companion files of the
 				// previously loaded roadmap are listed here (never copied) so the
-				// renderer can warn.
-				response: { filePath: string | null; linkedFilesNotCopied?: string[] };
+				// renderer can warn. `failedPath`: the user chose this path, but
+				// writing it failed; without it, filePath null is a cancel.
+				response: {
+					filePath: string | null;
+					linkedFilesNotCopied?: string[];
+					failedPath?: string;
+				};
 			};
 			// v0.8.2 file UX (Phase 1a) ------------------------------------
 			setWindowTitle: { params: { title: string }; response: undefined };
