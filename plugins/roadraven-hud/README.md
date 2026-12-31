@@ -63,9 +63,9 @@ Each of these runs its own part after `next(e)` (`tool.call` notes the action be
 
 | Setup | Command |
 | --- | --- |
-| New | `/plugin marketplace add Shuffzord/RoadRaven`, then `/plugin install roadraven@roadraven` (the HUD is a dependency, so it installs too) |
+| New | The app's Setup Wizard installs it with the plugin. By hand: `/plugin marketplace add Shuffzord/RoadRaven`, then `/plugin install roadraven@roadraven` (the HUD is a dependency, so it installs too) |
 | Already on the plugin | `claude plugin install roadraven-hud@roadraven`; later `claude plugin update roadraven-hud@roadraven` |
-| MCP only (Setup Wizard, no plugin) | Add the marketplace as above, then `/plugin install roadraven-hud@roadraven` |
+| MCP only (no plugin) | Add the marketplace as above, then `/plugin install roadraven-hud@roadraven` |
 
 ## Statuses
 

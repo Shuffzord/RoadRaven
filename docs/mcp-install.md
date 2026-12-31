@@ -22,14 +22,14 @@ layout: default
 Pick the section for your MCP host below. If you'd rather skip all of this,
 use the built-in Setup Wizard instead — see the main
 [README](https://github.com/Shuffzord/RoadRaven#connect-an-mcp-host): launch
-RoadRaven, it detects Claude Code and OpenCode, and registers both with one
-click, no commands needed. If the RoadRaven Claude Code plugin below is
-already installed, the wizard defers to it for Claude Code rather than
-registering a second server.
+RoadRaven, and with one click it installs the Claude Code plugin below and
+registers the server with OpenCode. If the plugin cannot be installed, the
+wizard registers the server only and shows the commands to run yourself.
 
 ## Claude Code
 
-**Plugin (recommended once published).** From inside Claude Code:
+**Plugin.** The Setup Wizard runs these two for you. By hand, from inside
+Claude Code:
 
 ```
 /plugin marketplace add Shuffzord/RoadRaven
