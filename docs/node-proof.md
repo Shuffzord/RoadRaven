@@ -58,6 +58,11 @@ An agent's move is refused with `proof_required`, and the reason. You can
 always overrule: the app asks, and the card then says **Accepted by you**, not
 that it passed.
 
+`files.unchanged` counts from the commit at which work started. An acceptance
+test that was wrong from the start and is corrected later keeps its check red,
+and the agent cannot change that. If you agree with the correction, set the node
+done yourself and choose **Mark done anyway**.
+
 ## Which folder, which commit
 
 - The project is the git repository that holds the roadmap file, or the folder

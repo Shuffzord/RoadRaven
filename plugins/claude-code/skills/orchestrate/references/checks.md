@@ -15,8 +15,7 @@ the phase.
    error cases included. One the request states is one the tests cover.
 2. Before the brief, write tests for all of them in files of their own, one
    per phase. Run them: they must fail now, for the reason you expect.
-3. Check every expected value against the request and today's behaviour. Once
-   the phase has started, only the human can let a corrected test pass.
+3. Check every expected value against the request and today's behaviour.
 4. Commit them, and tell the sub-agent they exist and must not be edited.
 5. Give the phase its check in `createNode()` or `updateNodes()`:
 
@@ -37,9 +36,11 @@ check: {
 
 **Set all checks while you plan,** then tell the human once: "RoadRaven asks
 you to allow N commands (bottom right, *checks need your OK*)". Nothing runs
-before that. Once a phase has started you cannot change or remove its check; if
-one is wrong, tell the human what to correct. If checks cannot run at all, say
-so to the human; do not leave them out and call the work done.
+before that. If checks cannot run at all, tell the human; do not leave them out.
+
+Once a phase has started you cannot change its check. If a test of yours was
+wrong, correct it in its own commit and tell the human what changed. The check
+stays red even if they agree: they press *Mark done anyway* in the app.
 
 ## Run it
 
