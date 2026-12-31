@@ -44,6 +44,37 @@ The webview has no direct file system access. All persistence goes through the B
 
 State lives in [Zustand](https://github.com/pmndrs/zustand) stores: minimal boilerplate, no Provider wrapper, and usable outside React (e.g. in RPC handlers).
 
+## Browser Mode (no desktop app)
+
+`npx @roadraven/mcp` with no desktop app running starts a **host** inside the
+MCP server's own Node process (`packages/desktop/src/host`, built by
+`vite.host.config.ts` into `plugins/claude-code/dist/host.js`). The host is
+not a second implementation: it bundles the modules above for plain Node.
+
+```
+MCP tool -> wsClient -> Event API WebSocket (src/bun/eventServer.ts)
+         -> agentRequestHandler (src/bun, the gates)
+         -> handleAgentRequest (src/mainview/rpc/agentRpcHandler.ts)
+            on the real roadmapStore, inside Node: the document
+browser tab (the renderer, built by vite.web.config.ts) -> WebSocket /rpc -> host
+```
+
+- **The document lives in the host**, in the renderer's own Zustand stores.
+  The two halves that Electrobun RPC joins in the desktop app are joined by a
+  direct call (`src/host/bridge.ts`), and `src/bun/platform/*` is swapped for
+  Node twins in `src/host/platform/*` at build time, so neither
+  `electrobun/bun` nor `electrobun/view` reaches the bundle.
+- **A tab mirrors the host.** It receives a snapshot after every change and
+  sends its own edits back as whole documents built on a host revision
+  (`shared/browserProtocol.ts`); a collision is merged in the tab, node by
+  node. Agents keep working with no tab connected.
+- **The MCP server reaches the host as it reaches the desktop app**: the
+  sentinel file and the loopback Event API. A lock file decides which server
+  process hosts when several start; the others connect as clients.
+- **Guarding the local server**: `Host` and `Origin` checks on every request,
+  a token for the tab connection, `127.0.0.1` only. See
+  [Browser mode](mcp-install.md#browser-mode-no-desktop-app).
+
 ## Package Structure
 
 RoadRaven is a monorepo. `packages/` contains the application code and `shared/` holds the RPC type contract used by both processes.

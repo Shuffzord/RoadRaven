@@ -64,8 +64,7 @@ function reapplySameFile(
 	const { selectedNodeId, focusedNodeId } = useRoadmapStore.getState();
 	applyLoadedFile(response, path);
 	const { nodeIndex } = useRoadmapStore.getState();
-	const survives = (id: string | null) =>
-		id && nodeIndex.has(id) ? id : null;
+	const survives = (id: string | null) => (id && nodeIndex.has(id) ? id : null);
 	useRoadmapStore.setState({
 		selectedNodeId: survives(selectedNodeId),
 		focusedNodeId: survives(focusedNodeId),

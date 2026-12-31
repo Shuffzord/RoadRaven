@@ -1,12 +1,19 @@
 #!/usr/bin/env node
-export {};
+import { hostShipped } from "./embeddedHost";
+import { parseCli, runServe } from "./serve";
 
-if (process.argv[2] === "init") {
+const cli = parseCli(process.argv.slice(2), {
+	stdinIsTty: process.stdin.isTTY === true,
+	hostShipped: hostShipped(),
+});
+if (cli.mode === "init") {
 	const { runInit } = await import("./init");
-	await runInit(process.argv.slice(3));
-} else if (process.argv[2] === "plans") {
+	await runInit(cli.args);
+} else if (cli.mode === "plans") {
 	const { runPlans } = await import("./plans/cli");
-	runPlans(process.argv.slice(3));
+	runPlans(cli.args);
+} else if (cli.mode === "serve") {
+	process.exit(await runServe(cli));
 } else {
 	await import("./server");
 }

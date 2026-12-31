@@ -21,6 +21,8 @@ const HEAL_AFTER_MS = 1700;
 
 export interface PlanSync {
 	out: string;
+	/** Is there a plan file to follow? Writes nothing. */
+	found(): boolean;
 	/** Read the plan files and rewrite the roadmap if it changed. */
 	sync(): { written: boolean; files: number; problems: PlanProblem[] };
 	/** Look for changes until stop() is called. */
@@ -143,5 +145,5 @@ export function createPlanSync(
 		return { stop: () => clearInterval(timer) };
 	};
 
-	return { out, sync, watch };
+	return { out, found: () => paths.length > 0, sync, watch };
 }

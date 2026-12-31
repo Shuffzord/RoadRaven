@@ -1,0 +1,89 @@
+// The main-process request table of the browser-mode host: the desktop app's
+// own handlers (src/bun/rpc/*) where the request means the same thing on a
+// machine without a window, and inert answers for what only the desktop app
+// has (the Setup Wizard, the self-updater). Mirrors the table in
+// src/bun/index.ts.
+
+import { getLogger } from "@logtape/logtape";
+import type { RoadmapRPCType } from "../../../../shared/types.ts";
+import { createDialogRpcHandlers } from "../bun/rpc/dialogRpc";
+import { createEventApiRpcHandlers } from "../bun/rpc/eventApiRpc";
+import { createFileRpcHandlers, type FileRpcContext } from "../bun/rpc/fileRpc";
+import { createThemeRpcHandlers } from "../bun/rpc/setupRpc";
+import {
+	createWindowRpcHandlers,
+	type WindowRpcContext,
+} from "../bun/rpc/windowRpc";
+import { loadSettings, saveSettings } from "../bun/settings";
+import type { MainHandlers } from "./bridge";
+
+type EventApiState =
+	RoadmapRPCType["bun"]["requests"]["getEventApiState"]["response"];
+
+export function createMainHandlers(
+	// The shared handlers' own contexts: the host's stand-in for the main
+	// window has to be what each of them asks of a window.
+	ctx: FileRpcContext &
+		WindowRpcContext & {
+			version: string;
+			getEventApiState: () => EventApiState;
+		},
+): MainHandlers {
+	const noUpdates = () => ({ status: "idle" as const });
+	return {
+		logMessage: ({ level, category, message, data }) => {
+			getLogger(category)[level](message, data ? { ...data } : undefined);
+		},
+
+		...createFileRpcHandlers(ctx),
+		...createDialogRpcHandlers(),
+		...createWindowRpcHandlers(ctx),
+		...createEventApiRpcHandlers({
+			getEventServerHandle: ctx.getEventServerHandle,
+			getState: ctx.getEventApiState,
+		}),
+
+		saveSettings: ({ settings }) => {
+			saveSettings(settings);
+			return { success: true };
+		},
+		loadSettings: () => ({ settings: loadSettings() }),
+
+		...createThemeRpcHandlers(),
+
+		// Setup Wizard: it registers the MCP server with an agent. Here the MCP
+		// server is what started the host, so there is nothing to set up and the
+		// wizard must never open (firstRun) or offer the plugin.
+		getSetupStatus: () => ({
+			firstRun: false,
+			claudeDetected: false,
+			mcpServerAvailable: false,
+			mcpInstalled: true,
+			appVersion: ctx.version,
+			openCodeDetected: false,
+			openCodeInstalled: false,
+			pluginInstalled: false,
+			offerPluginInstall: false,
+		}),
+		installMcpIntegration: () => ({ ok: false, steps: [] }),
+		completeSetup: () => ({ ok: true }),
+		runPluginCommands: () => ({ ok: false, steps: [] }),
+		dismissPluginInstall: () => ({ ok: true }),
+
+		// Self-update belongs to the packaged desktop app; the npm package is
+		// updated by the package manager that ran it.
+		getUpdateState: noUpdates,
+		checkForUpdate: noUpdates,
+		downloadUpdate: noUpdates,
+		applyUpdate: () => ({
+			ok: false,
+			error: "Updates are installed with npm in browser mode.",
+		}),
+
+		// `unavailable` in the routing table (shared/browserProtocol.ts), which
+		// is what makes these null: in the contract, answered by neither the
+		// desktop app nor the host.
+		exportHtml: null,
+		exportPng: null,
+	};
+}

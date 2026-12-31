@@ -3,6 +3,94 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.5] - 2026-12-30
+
+### Added
+
+- **Browser mode: RoadRaven with one command, no desktop app.**
+  `npx @roadraven/mcp` now runs RoadRaven itself when no desktop app is
+  running, on macOS, Windows and Linux. The MCP server holds the roadmap,
+  saves it with the desktop app's own checks and autosave, and shows the same
+  canvas in a browser tab at `http://127.0.0.1:47921`. All 22 tools answer
+  with no tab open, so it also runs in cloud and CI sessions. Register it with
+  `claude mcp add roadraven -- npx -y @roadraven/mcp`, or run
+  `npx -y @roadraven/mcp` in a terminal to start it by hand (`--no-open`,
+  `--port <n>`). With the desktop app running, nothing changes: the server
+  connects to the app as before.
+- **What browser mode permits.** Agents may open and save roadmaps inside the
+  folder the server was started in (`ROADRAVEN_WORKSPACE` to change it);
+  symlinks that lead out of it are refused. `saveFileAs` writes to the
+  agent's path, which must end in `.json` and may not replace a file that is
+  not a roadmap. A new roadmap has no file until `saveFileAs`: `saveFile` on
+  it answers `save_error`, and a server that stops with unsaved edits writes
+  them to `roadmap-recovered-<time>.json` in that folder. It shows one
+  roadmap at a time for the whole machine: a second agent session joins the
+  first one's roadmap and folder.
+- **The local server is closed to everything but you.** It listens on
+  `127.0.0.1` only, answers only to its own address (so a web page that
+  points a domain at your machine is refused), refuses WebSockets from other
+  sites, and needs a secret token for the tab and for the agent connection.
+  The token is in `browser-token` and in the `url` of `event-api.json`, both
+  readable by you only; a producer of your own must connect to that `url` as
+  written.
+- **Edits from the tab and from agents meet in one document.** Open several
+  tabs or none. An edit you make while an agent writes is merged node by
+  node. A tab that was offline when the server came back with another roadmap
+  keeps your unsent edits and asks before replacing them.
+- **`getEventApiStatus` says where to look.** In browser mode it adds
+  `mode: "browser"` and `browserUrl`.
+
+### Changed
+
+- **Two ways to run RoadRaven, each for a purpose.** The README and the npm
+  page now lead with "Start now" (`npx @roadraven/mcp`, in your browser,
+  nothing to install) and "Keep it open" (the desktop app runs without an
+  agent session, updates itself and sets up Claude Code and OpenCode in one
+  click). In the browser, the terminal prints one line about the app, the
+  File menu has a "Get the app" item, and one dismissible message appears
+  when RoadRaven stops with your agent session. None of these appear on
+  macOS, where there is no desktop app yet.
+- **`@roadraven/mcp` installs with no dependencies.** Everything is bundled,
+  so a first `npx` run downloads one 0.8 MB package.
+- **`openFile` and `saveFileAs` take a relative path from the agent's own
+  project folder**, in both modes. The desktop app still refuses a path
+  outside the folder of the open roadmap.
+- **The MCP server exits when its client closes**, instead of living on.
+
+### Fixed
+
+- **Cards with long titles no longer overlap.** The tree gave every card a
+  100px slot. A card with a title of three or four lines, a branch or pull
+  request line and a progress line is taller than that, so it ran into its
+  siblings in the left-to-right layout and into its children top-to-bottom.
+  The slot is now as tall as the roadmap's tallest card. Trees whose cards fit
+  the old slot look exactly as before.
+
+### Known limits
+
+- Browser mode was measured on Linux only. macOS and Windows have not been
+  run yet.
+- The Claude Code plugin still starts the server copy that the desktop app
+  installs, which has no browser mode: with the app closed its tools answer
+  `app_not_running`. Use `npx @roadraven/mcp` for browser mode.
+- With `eventApi.port` or `ROADRAVEN_EVENT_PORT` set, the desktop app cannot
+  take that port over from a running browser-mode server; stop the server
+  first.
+
+## [0.9.4] - 2026-12-30
+
+### Fixed
+
+- **A Claude Code session no longer hangs after a compaction.** With the
+  RoadRaven pane installed, the app open and its roadmap in the session's
+  project, a compaction left the session on "Running SessionStart hooks…"
+  while the pane asked RoadRaven for the roadmap about 7 times a second,
+  until the app was closed. The pane's own read counted as a RoadRaven call
+  that needed a refresh, so each read asked for the next one. The pane now
+  reads once there. Seen with Claude Code 2.1.358 and the 0.9.3 pane.
+- **One refresh of the pane reads the roadmap at most three times**, however
+  many writes land while it reads. The 4-second poll picks up the rest.
+
 ## [0.9.3] - 2026-12-18
 
 ### Changed
