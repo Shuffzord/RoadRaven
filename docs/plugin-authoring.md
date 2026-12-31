@@ -74,7 +74,7 @@ Where `<userData>` is the Electrobun user-data directory:
 |----------|------|
 | Linux | `~/.config/RoadRaven` |
 | Windows | `%APPDATA%\RoadRaven` |
-| macOS (planned) | `~/Library/Application Support/RoadRaven` |
+| macOS | `~/Library/Application Support/RoadRaven` |
 
 The file is removed on clean shutdown. If it's missing, the app is not running
 (or crashed without cleanup — your producer should treat that as "app not
