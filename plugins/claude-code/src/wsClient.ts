@@ -1,4 +1,4 @@
-import { ensureHost, offerBrowser } from "./embeddedHost";
+import { ensureHost } from "./embeddedHost";
 import type { InstallKind } from "./installKind";
 import { readSentinel } from "./sentinel";
 
@@ -236,7 +236,6 @@ export function createWsClient(opts: WsClientOptions): WsClient {
 					timer,
 				});
 				ws.send(JSON.stringify({ type: "request", id, method, params }));
-				offerBrowser();
 			});
 		},
 		isConnected(): boolean {

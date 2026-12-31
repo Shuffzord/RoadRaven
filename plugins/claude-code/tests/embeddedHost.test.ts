@@ -378,89 +378,43 @@ describe("ensureHost", () => {
 	});
 });
 
-describe("offerBrowser (the first tool call that reaches the roadmap)", () => {
-	const desktopEnv = { DISPLAY: ":0" };
-
-	// A host that has been up for `upForMs`: by default long enough that a
-	// tab left open earlier would have reconnected.
-	async function hosting(tabs = 0, upForMs = 60_000) {
-		const host = fakeHost();
-		vi.mocked(host.handle.tabCount).mockReturnValue(tabs);
-		const election = createHostElection(host.source, silent);
-		await election.ensureHost();
-		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-		vi.setSystemTime(Date.now() + upForMs);
-		return { host, election };
-	}
-
+describe("who opens the browser on the first tool call", () => {
 	beforeEach(() => {
 		for (const name of Object.keys(process.env)) {
 			if (/^(CI|SSH_|CODESPACES|CLAUDE_CODE_REMOTE|ROADRAVEN_)/.test(name)) {
 				delete process.env[name];
 			}
 		}
-		Object.assign(process.env, desktopEnv);
+		process.env.DISPLAY = ":0";
 	});
 
-	it("opens the browser once per host", async () => {
-		const { host, election } = await hosting();
-		election.offerBrowser();
-		election.offerBrowser();
-		expect(host.handle.openBrowser).toHaveBeenCalledTimes(1);
+	const startedWith = async (opts?: { openBrowser?: boolean }) => {
+		const host = fakeHost();
+		const election = createHostElection(host.source, silent);
+		await election.ensureHost(opts);
 		await election.stopHost();
+		return host.startHost.mock.calls[0][0];
+	};
+
+	it("leaves it to the host, which sees every agent's calls, not only this process's", async () => {
+		expect(await startedWith()).toMatchObject({
+			openBrowser: false,
+			openBrowserOnFirstTool: true,
+		});
 	});
 
-	it("gives a tab left open earlier time to reconnect to a host that just started", async () => {
-		const { host, election } = await hosting(0, 1_000);
-		election.offerBrowser();
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-
-		// Nothing reconnected within the tab's retry interval: open one.
-		vi.advanceTimersByTime(5_000);
-		expect(host.handle.openBrowser).toHaveBeenCalledTimes(1);
-		await election.stopHost();
-	});
-
-	it("opens no second tab when the earlier one reconnects in that time", async () => {
-		const { host, election } = await hosting(0, 1_000);
-		election.offerBrowser();
-		vi.mocked(host.handle.tabCount).mockReturnValue(1);
-		vi.advanceTimersByTime(5_000);
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-		await election.stopHost();
-	});
-
-	it("does not open it when a tab is already connected, now or later", async () => {
-		const { host, election } = await hosting(1);
-		election.offerBrowser();
-		vi.mocked(host.handle.tabCount).mockReturnValue(0);
-		election.offerBrowser();
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-		await election.stopHost();
-	});
-
-	it("does not open it with ROADRAVEN_NO_OPEN=1", async () => {
+	it("tells the host not to where no browser may be opened", async () => {
 		process.env.ROADRAVEN_NO_OPEN = "1";
-		const { host, election } = await hosting();
-		election.offerBrowser();
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-		await election.stopHost();
+		expect((await startedWith()).openBrowserOnFirstTool).toBe(false);
 	});
 
-	it("does nothing in a process that is not the host", () => {
-		const host = fakeHost();
-		const election = createHostElection(host.source, silent);
-		election.offerBrowser();
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-	});
-
-	it("does not open it again when `serve` already did at start", async () => {
-		const host = fakeHost();
-		const election = createHostElection(host.source, silent);
-		await election.ensureHost({ openBrowser: true });
-		election.offerBrowser();
-		expect(host.handle.openBrowser).not.toHaveBeenCalled();
-		await election.stopHost();
+	it("does not ask for it when `serve` opens the browser itself, or was told not to", async () => {
+		expect(
+			(await startedWith({ openBrowser: true })).openBrowserOnFirstTool,
+		).toBe(false);
+		expect(
+			(await startedWith({ openBrowser: false })).openBrowserOnFirstTool,
+		).toBe(false);
 	});
 });
 

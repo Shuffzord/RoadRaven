@@ -58,6 +58,7 @@ import {
 	startDocumentHost,
 	writeRecoveryFile,
 } from "./documentHost";
+import { type FirstToolOpener, firstToolOpener } from "./firstToolBrowser";
 import { createFrontHandler } from "./httpFront";
 import { setupHostLogging } from "./logging";
 import { createMainHandlers } from "./mainRpc";
@@ -260,6 +261,7 @@ interface Started {
 	tabs: TabRouter | null;
 	eventServer: EventServerHandle | null;
 	stopDocument: (() => void) | null;
+	firstTool: FirstToolOpener | null;
 }
 
 /** Undoes what `started` holds. A step that fails does not stop the next. */
@@ -268,6 +270,7 @@ async function shutdown(
 	workspaceDir: string | null,
 ): Promise<void> {
 	const steps: Array<() => void | Promise<void>> = [
+		() => started.firstTool?.cancel(),
 		// Servers first: no new edit can arrive while the last are written.
 		() => started.tabs?.stop(),
 		() => started.eventServer?.stop(),
@@ -343,6 +346,7 @@ async function startEventApi(ctx: {
 	workspaceDir: string | null;
 	router: TabRouter;
 	mainWindowStandIn: MainWindowStandIn;
+	onToolCall: () => void;
 	onConnectionChange: (connectedCount: number) => void;
 }): Promise<EventServerHandle> {
 	const { router, workspaceDir, mainWindowStandIn } = ctx;
@@ -361,6 +365,9 @@ async function startEventApi(ctx: {
 		onError: (err) => router.broadcast("pushEventApiError", err),
 		onConnectionChange: ctx.onConnectionChange,
 		onAgentRequest: (ws, sent) => {
+			// Every agent connection ends here, so this is where "the first
+			// tool call" is seen, whichever MCP server process made it.
+			ctx.onToolCall();
 			const request = withCanonicalPath(sent, workspaceDir);
 			// saveFileAs: the agent's path has to reach the save dialog's
 			// stand-in (./platform/dialogs.ts) past two unchanged modules.
@@ -404,6 +411,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		tabs: null,
 		eventServer: null,
 		stopDocument: null,
+		firstTool: null,
 	};
 	let stopped: Promise<void> | null = null;
 	const stop = (): Promise<void> => {
@@ -423,6 +431,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		const token = loadOrCreateToken(getUserDataDir());
 		const browserUrl = `${url}?t=${token}`;
 		const openBrowser = browserOpener(browserUrl);
+		const startedAt = Date.now();
 
 		// 2. The tabs: the web app and their channel, behind the token.
 		started.uninstallWindowGlobal = installWindowGlobal();
@@ -441,6 +450,12 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 		);
 
 		// 3. The Event API, for the agents' MCP servers.
+		started.firstTool = firstToolOpener(
+			opts.openBrowserOnFirstTool === true,
+			() => router.count(),
+			openBrowser,
+			startedAt,
+		);
 		const mainWindowStandIn = createMainWindowStandIn(() => {
 			// revealNode's raise. The tabs get the reveal as a view command; a
 			// browser tab cannot be raised from outside, only opened.
@@ -461,6 +476,7 @@ export async function startHost(opts: HostOptions): Promise<HostHandle> {
 			workspaceDir,
 			router,
 			mainWindowStandIn,
+			onToolCall: () => started.firstTool?.onToolCall(),
 			onConnectionChange: (count) => {
 				connectedCount = count;
 				router.broadcast("pushEventApiState", eventApiState());
