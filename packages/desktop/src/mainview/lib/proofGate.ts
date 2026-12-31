@@ -2,6 +2,7 @@
 // rule 8): the user's own edits and the raw event path here, the agent tools
 // in rpc/agentProofGate.ts.
 import {
+	checkOf,
 	checksGuarding,
 	guardsIn,
 	type NodeCheck,
@@ -108,15 +109,16 @@ export function writeCheck(nodeId: string, check: NodeCheck): void {
 }
 
 async function lockCheck(holder: RoadmapNode | undefined) {
-	if (!holder?.check) return;
-	const { base } = await startedCheck(holder.check, holder.git?.branch);
-	const now = checkOf(holder.id);
+	const check = checkOf(holder);
+	if (!holder || !check) return;
+	const { base } = await startedCheck(check, holder.git?.branch);
+	const now = checkNow(holder.id);
 	// Another window may have noted the start meanwhile.
 	if (now && !now.base) noteBase(holder.id, now, base);
 }
 
-const checkOf = (id: string) =>
-	useRoadmapStore.getState().nodeIndex.get(id)?.check;
+const checkNow = (id: string) =>
+	checkOf(useRoadmapStore.getState().nodeIndex.get(id));
 
 function noteBase(id: string, check: NodeCheck, base: string | undefined) {
 	if (base) writeCheck(id, { ...check, locked: true, base });
@@ -149,7 +151,7 @@ export async function noteLateStarts(): Promise<void> {
 		),
 	);
 	for (const id of holders)
-		if (!nodeIndex.get(id)?.check?.base) await lockCheck(nodeIndex.get(id));
+		if (!checkNow(id)?.base) await lockCheck(nodeIndex.get(id));
 }
 
 /** Set a status the user chose; an unproven done asks them first. */

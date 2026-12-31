@@ -3,7 +3,7 @@
 // (docs/node-proof.md).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { CheckedNode } from "../../../../packages/core/src/check";
+import { type CheckedNode, checkOf } from "../../../../packages/core/src/check";
 import { planViewRefusal } from "./planViewGate";
 
 interface FileRefusal {
@@ -13,7 +13,7 @@ interface FileRefusal {
 }
 
 const hasStarted = (node: CheckedNode): boolean =>
-	!!node.check?.locked || !!node.children?.some(hasStarted);
+	!!checkOf(node)?.locked || !!node.children?.some(hasStarted);
 
 function holdsStartedChecks(path: string): boolean {
 	try {

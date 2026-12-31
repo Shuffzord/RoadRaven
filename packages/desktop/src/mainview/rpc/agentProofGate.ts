@@ -1,6 +1,7 @@
 // Agent writes against node checks (docs/node-proof.md). agentRpcHandler asks
 // here before it applies a write, and hands over the checkNode tool.
 import {
+	checkOf,
 	checksGuarding,
 	doneClaims,
 	guardsIn,
@@ -80,18 +81,18 @@ function sameCheck(a: NodeCheck, b: NodeCheck): boolean {
 /** What an agent needs to know about a check it asked for or was stopped by. */
 function reported(state: CheckState) {
 	const node = nodeOf(state.nodeId);
+	const check = checkOf(node);
 	return {
 		...state,
 		output: state.state === "passed" ? undefined : state.output,
 		title: node?.title,
-		command: node?.check?.run ? commandText(node.check) : undefined,
+		command: check?.run ? commandText(check) : undefined,
 	};
 }
 
 /** Protected files changed: the question goes back to who planned the work. */
-function orchestratorsCall({ nodeId, commit }: CheckState): string {
-	const check = nodeOf(nodeId)?.check;
-	const from = check?.corrections?.at(-1)?.commit ?? check?.base;
+function orchestratorsCall(state: CheckState): string {
+	const { nodeId, commit, changedSince: from } = state;
 	return `Protected files changed (changedFiles), and the orchestrator of this plan decides whether that was right. If you only do the work, stop and report this to it. If you are the orchestrator, read \`git diff ${from} ${commit}\` for those files against what the human asked for. A correction that is right: checkNode({ nodeId: "${nodeId}", correction: "<why the old version was wrong>" }). One that is not: put the files back, commit, and send the work back.`;
 }
 
@@ -204,7 +205,8 @@ function changesOf(items: Item[]): NodeChange[] {
 
 /** A node whose check agents may not touch: work on it has started. */
 const isLocked = (node: Pick<RoadmapNode, "check" | "status">) =>
-	!!node.check && (!!node.check.locked || categoryIn(node.status) !== "open");
+	!!checkOf(node) &&
+	(!!checkOf(node)?.locked || categoryIn(node.status) !== "open");
 
 /** Items that change a check work has started on, or another item's check. */
 function lockedItems(items: Item[]): Set<Item> {
@@ -212,7 +214,7 @@ function lockedItems(items: Item[]): Set<Item> {
 	return new Set(
 		items.filter(({ nodeId, check }) => {
 			const node = nodeOf(nodeId);
-			const own = node && isLocked(node) ? node.check : undefined;
+			const own = node && isLocked(node) ? checkOf(node) : undefined;
 			const known = present.get(nodeId) ?? own;
 			present.set(nodeId, known ?? check);
 			return check && known && !sameCheck(check, known);
@@ -350,7 +352,8 @@ function leaves(
 	const after = ancestorsIn(plan);
 	for (const [nodeId, above] of ancestorsIn(nodes)) {
 		const node = nodeOf(nodeId);
-		if (!node?.check?.locked || categoryIn(node.status) === "done") continue;
+		if (!node || !checkOf(node)?.locked || categoryIn(node.status) === "done")
+			continue;
 		const left = above.find((id) => !after.get(nodeId)?.includes(id));
 		if (!left) continue;
 		return {
@@ -384,7 +387,7 @@ function deleteRefusal(node: RoadmapNode): Refusal | undefined {
 /** A guarded node must not become one that only a person judges. */
 function retypeRefusal(node: RoadmapNode): Refusal | undefined {
 	const nodes = useRoadmapStore.getState().schema?.nodes ?? [];
-	const guarded = !node.check && checksGuarding(nodes, node.id).length > 0;
+	const guarded = !checkOf(node) && checksGuarding(nodes, node.id).length > 0;
 	if (!guarded || node.type === HUMAN_TYPE) return undefined;
 	return {
 		...locked(node.id),
@@ -466,7 +469,7 @@ const itemsOf = (args: Record<string, unknown>) =>
 function keepNotes(items: Item[]): void {
 	for (const item of items) {
 		const node = nodeOf(item.nodeId);
-		if (item.check && node && isLocked(node)) item.check = node.check;
+		if (item.check && node && isLocked(node)) item.check = checkOf(node);
 	}
 }
 
@@ -532,7 +535,7 @@ function noteCorrection(
 		const current = await judgeCurrent(() => checkStates([nodeId]));
 		if (!current) return RETRY;
 		const [{ state, changedFiles, commit }] = current.verdict;
-		const check = nodeOf(nodeId)?.check;
+		const check = checkOf(nodeOf(nodeId));
 		if (!check || !changedFiles || !commit)
 			return {
 				ok: false,

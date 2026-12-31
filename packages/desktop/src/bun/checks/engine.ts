@@ -137,6 +137,7 @@ const describe = (nodeId: string, proof: Proof): Omit<CheckState, "state"> => ({
 	nodeId,
 	reason: proof.reason,
 	changedFiles: proof.changedFiles,
+	changedSince: proof.changedSince,
 	commit: proof.commit,
 	at: proof.at,
 	exitCode: proof.exitCode,
@@ -163,7 +164,7 @@ async function judge(
 /** What a result says now; undefined for a failure the project moved past. */
 async function verdict(
 	{ done, check }: CheckTarget,
-	{ ok, commit, settled }: Proof,
+	{ ok, commit, settled, heldAt }: Proof,
 	{ path, head }: Worktree,
 	ignored: string[],
 ): Promise<"passed" | "stale" | "failed" | undefined> {
@@ -171,12 +172,15 @@ async function verdict(
 	if (settled && !done) return "stale";
 	const same = await sameContent(path, commit, head, ignored);
 	if (!ok) return same ? "failed" : undefined;
+	const holds = same || (done && !check.run && (await lasts()));
+	return holds ? "passed" : "stale";
+
 	// What files changed or where a commit landed stays true for finished work;
-	// what a command answers does not.
-	const lasting = done && !check.run;
-	return same || (lasting && (await isAncestor(path, commit, head)))
-		? "passed"
-		: "stale";
+	// what a command answers does not, nor that its protected files are intact.
+	async function lasts() {
+		if (!(await isAncestor(path, commit, head))) return false;
+		return !(await provenFilesProblem(path, check, heldAt, head));
+	}
 }
 
 /** The stored proof of this node for this very check. */
@@ -188,17 +192,18 @@ function proofFor(place: Place, target: CheckTarget): Proof | undefined {
 }
 
 /**
- * Finished work whose check passed before: later changes to files are other
- * nodes' work, so only its command has to pass again.
+ * The commit at which finished work held in full. Later changes to files are
+ * other nodes' work, so from then on only its command has to pass again, and
+ * the protected files it was proven with have to stay.
  */
-async function isSettled(
+async function settledAt(
 	cwd: string,
 	target: CheckTarget,
 	known: Proof | undefined,
 	head: string,
-): Promise<boolean> {
-	if (!target.done || !known?.ok) return false;
-	return isAncestor(cwd, known.commit, head);
+): Promise<string | undefined> {
+	const heldAt = target.done ? known?.heldAt : undefined;
+	return heldAt && (await isAncestor(cwd, heldAt, head)) ? heldAt : undefined;
 }
 
 /** Counts the runs at one commit until one passes. */
@@ -372,7 +377,7 @@ export class CheckEngine {
 		if (before.dirty.length > 0)
 			return `uncommitted changes in ${cwd}: ${listed(before.dirty)}. A proof belongs to a commit: commit them, or give the work its own branch and worktree and set the node's git.branch`;
 		const known = proofFor(place, target);
-		const settled = await isSettled(cwd, target, known, before.head);
+		const settled = await settledAt(cwd, target, known, before.head);
 		const outcome = await this.outcome(
 			cwd,
 			target,
@@ -387,21 +392,24 @@ export class CheckEngine {
 			commit: before.head,
 			at: new Date().toISOString(),
 			tries: triesAt(before.head, known),
-			settled,
+			settled: settled !== undefined,
+			heldAt: settled ?? (outcome.ok ? before.head : undefined),
 			...outcome,
 		});
 		return null;
 	}
 
-	/** Whether the check holds at `head`; `settled` leaves only its command. */
+	/** Whether the check holds at `head`; for finished work see settledAt. */
 	private async outcome(
 		cwd: string,
 		target: CheckTarget,
 		head: string,
-		settled: boolean,
+		settled: string | undefined,
 		results: Results,
 	): Promise<Omit<Proof, "check" | "commit" | "at">> {
-		const problem = settled ? null : await factProblem(cwd, target, head);
+		const problem = settled
+			? await provenFilesProblem(cwd, target.check, settled, head)
+			: await factProblem(cwd, target, head);
 		if (typeof problem === "string") return { ok: false, reason: problem };
 		if (problem) return { ok: false, ...problem };
 		if (!target.check.run) return { ok: true };
@@ -511,7 +519,11 @@ function commandProblem(
 }
 
 /** Protected files changed: whether that was right is not for git to say. */
-type Touched = { reason: string; changedFiles: string[] };
+type Touched = {
+	reason: string;
+	changedFiles: string[];
+	changedSince: string;
+};
 
 /** Why a condition other than the command does not hold; null when all do. */
 async function factProblem(
@@ -590,11 +602,52 @@ async function forbiddenChange(
 			touched.push({
 				reason: `${listed(files)} changed since ${base.slice(0, 7)}, but ${pattern} must not`,
 				changedFiles: files,
+				changedSince: base,
 			});
 	}
 	if (touched.length === 0) return null;
 	return {
 		reason: touched.map((t) => t.reason).join("; "),
 		changedFiles: [...new Set(touched.flatMap((t) => t.changedFiles))],
+		changedSince: base,
 	};
+}
+
+/**
+ * Whether later work changed or deleted a protected file that finished work was
+ * proven with at `heldAt`. Files that came later are not its own.
+ */
+async function provenFilesProblem(
+	cwd: string,
+	check: NodeCheck,
+	heldAt: string | undefined,
+	head: string,
+): Promise<string | Touched | null> {
+	if (!heldAt) return null;
+	const since = await lastWord(cwd, check, heldAt);
+	const changed = new Set<string>();
+	for (const pattern of check.files?.unchanged ?? []) {
+		const own = await changedFiles(cwd, heldAt, head, pattern, true);
+		const lately = await changedFiles(cwd, since, head, pattern);
+		if (!own || !lately)
+			return `git could not compare with ${since.slice(0, 7)}`;
+		for (const file of own.filter((f) => lately.includes(f))) changed.add(file);
+	}
+	if (changed.size === 0) return null;
+	return {
+		reason: `${listed([...changed])} changed since ${since.slice(0, 7)}, and this node was proven with it`,
+		changedFiles: [...changed],
+		changedSince: since,
+	};
+}
+
+/** The commit from which protected files count: a correction after `heldAt`. */
+async function lastWord(
+	cwd: string,
+	{ corrections }: NodeCheck,
+	heldAt: string,
+) {
+	const corrected = corrections?.at(-1)?.commit;
+	const isLater = corrected && (await isAncestor(cwd, heldAt, corrected));
+	return isLater ? corrected : heldAt;
 }

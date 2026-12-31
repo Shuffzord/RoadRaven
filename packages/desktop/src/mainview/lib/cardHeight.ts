@@ -13,6 +13,7 @@
  * tests/ui/canvas-comfort.spec.ts ("tall cards").
  */
 
+import { checkOf } from "../../../../../packages/core/src/check";
 import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 
@@ -69,8 +70,9 @@ function gitLineHeight(node: RoadmapNode): number {
  * without one can get "Done, not checked".
  */
 function proofLineHeight(node: RoadmapNode, usesChecks: boolean): number {
-	if (node.check?.corrections) return PROOF_LINE_HEIGHT + CORRECTED_LINE_HEIGHT;
-	const canShow = node.check || (usesChecks && !node.children?.length);
+	if (checkOf(node)?.corrections)
+		return PROOF_LINE_HEIGHT + CORRECTED_LINE_HEIGHT;
+	const canShow = checkOf(node) || (usesChecks && !node.children?.length);
 	return canShow ? PROOF_LINE_HEIGHT : 0;
 }
 
@@ -87,7 +89,7 @@ function cardHeight(node: RoadmapNode, usesChecks: boolean): number {
 /** The tallest card among `nodes`; 0 for none. */
 export function tallestCardHeight(nodes: Iterable<RoadmapNode>): number {
 	const all = [...nodes];
-	const usesChecks = all.some((node) => node.check);
+	const usesChecks = all.some((node) => checkOf(node));
 	return all.reduce(
 		(tallest, node) => Math.max(tallest, cardHeight(node, usesChecks)),
 		0,

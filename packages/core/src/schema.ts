@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NodeCheckSchema } from "./check.ts";
+import { NodeCheckFieldSchema } from "./check.ts";
 import {
 	categoryOf,
 	isKnownStatus,
@@ -223,7 +223,7 @@ export const RoadmapNodeSchema = z.object({
 	updatedAt: z.string().datetime().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 	git: GitLinkSchema.optional(),
-	check: NodeCheckSchema.optional(),
+	check: NodeCheckFieldSchema.optional(),
 	plugin: z.unknown().optional(),
 	subscribe: z.unknown().optional(),
 	get children() {

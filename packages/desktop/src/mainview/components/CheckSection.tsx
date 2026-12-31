@@ -1,5 +1,8 @@
 import { useState } from "react";
-import type { NodeCheck } from "../../../../../packages/core/src/check";
+import {
+	checkOf,
+	type NodeCheck,
+} from "../../../../../packages/core/src/check";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import {
 	categoryOf,
@@ -90,17 +93,18 @@ export function CheckSection({
 	isEditing: boolean;
 }) {
 	const inView = useRoadmapStore((s) => isGeneratedView(s.schema));
+	const check = checkOf(node);
 	return (
 		<section aria-label={CHECK_SECTION_LABEL} className="mb-4">
-			{inView && !node.check ? (
+			{inView && !check ? (
 				<p className="text-[13px] text-rv-text-tertiary">
 					This is a view of another tool's plan files. A check cannot stay on
 					it.
 				</p>
 			) : isEditing ? (
-				<CheckEditor nodeId={node.id} check={node.check} />
-			) : node.check ? (
-				<CheckView node={node} check={node.check} />
+				<CheckEditor nodeId={node.id} check={check} />
+			) : check ? (
+				<CheckView node={node} check={check} />
 			) : (
 				<p className="text-[13px] text-rv-text-tertiary">
 					No check: done means somebody said so.
@@ -215,8 +219,8 @@ async function writeCheck(nodeId: string, check: NodeCheck | null) {
 			? await startedCheck(
 					{
 						...check,
-						base: node.check?.base,
-						corrections: node.check?.corrections,
+						base: checkOf(node)?.base,
+						corrections: checkOf(node)?.corrections,
 					},
 					node.git?.branch,
 				)

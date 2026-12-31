@@ -19,6 +19,9 @@ const ProofSchema = z.object({
 	at: z.string(),
 	reason: z.string().optional(),
 	changedFiles: z.array(z.string()).optional(),
+	changedSince: z.string().optional(),
+	/** The commit at which all of the check held, for as long as the node is done. */
+	heldAt: z.string().optional(),
 	exitCode: z.number().optional(),
 	output: z.string().optional(),
 	tries: z.number().optional(),

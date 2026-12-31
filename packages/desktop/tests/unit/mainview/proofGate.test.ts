@@ -2,6 +2,7 @@
 // (docs/node-proof.md, rule 8). The main process is a table of states here;
 // tests/unit/bun/checks/engine.test.ts tests the real one.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkOf } from "../../../../../packages/core/src/check";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import type { CheckRequest, CheckState } from "../../../../../shared/checks";
 
@@ -433,20 +434,20 @@ describe("an agent and the check itself", () => {
 		expect(node("files")?.check).toEqual({ ...makeCheck(), locked: true });
 		main.commit = "d".repeat(40);
 		await noteLateStarts();
-		expect(node("files")?.check?.base).toBe(main.commit);
+		expect(checkOf(node("files"))?.base).toBe(main.commit);
 		// Not for a node that is still open or done, and never twice.
 		main.commit = "e".repeat(40);
 		await noteLateStarts();
-		expect(node("files")?.check?.base).toBe("d".repeat(40));
+		expect(checkOf(node("files"))?.base).toBe("d".repeat(40));
 	});
 
 	it("notes the starting commit once, when work starts", async () => {
 		const start = { nodeId: "files", status: "in-progress" };
 		await call("updateNodeStatus", start);
-		expect(node("files")?.check?.base).toBe("c".repeat(40));
+		expect(checkOf(node("files"))?.base).toBe("c".repeat(40));
 		const files = { unchanged: ["src/**"] };
 		await update({ nodeId: "free", check: { files } });
-		expect(node("free")?.check?.base).toBe("c".repeat(40));
+		expect(checkOf(node("free"))?.base).toBe("c".repeat(40));
 	});
 });
 
@@ -456,7 +457,7 @@ describe("a noted start", () => {
 		const seen: unknown[] = [];
 		const stop = useRoadmapStore.subscribe((now, before) => {
 			if (now.agentRevision !== before.agentRevision)
-				seen.push(now.nodeIndex.get("files")?.check?.base);
+				seen.push(checkOf(now.nodeIndex.get("files"))?.base);
 		});
 		const result = await call("updateNodes", { updates });
 		stop();

@@ -42,6 +42,8 @@ export interface CheckState {
 	needsFolder?: boolean;
 	/** It failed because these protected files (files.unchanged) changed. */
 	changedFiles?: string[];
+	/** The commit they are compared with. */
+	changedSince?: string;
 	/** How many runs it took at this commit, when more than one. */
 	tries?: number;
 }

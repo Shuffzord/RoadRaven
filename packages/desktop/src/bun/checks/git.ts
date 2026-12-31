@@ -253,12 +253,16 @@ export function sameContent(
 	);
 }
 
-/** Files matching `pattern` that changed between two commits; null = git failed. */
+/**
+ * Files matching `pattern` that changed between two commits; null = git failed.
+ * `known` leaves out those that were not there at `from`.
+ */
 export async function changedFiles(
 	cwd: string,
 	from: string,
 	to: string,
 	pattern: string,
+	known = false,
 ): Promise<string[] | null> {
 	const { code, out } = await git(
 		cwd,
@@ -266,6 +270,7 @@ export async function changedFiles(
 		...PLAIN_DIFF,
 		"--no-renames",
 		"--name-only",
+		...(known ? ["--diff-filter=a"] : []),
 		"-z",
 		from,
 		to,

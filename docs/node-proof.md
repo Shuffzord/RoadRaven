@@ -19,6 +19,10 @@ commands.
 | `landedOn` | The current commit is on that branch, for example `origin/main`. |
 | `pr` | The node's linked pull request is `merged` into the current commit, or has `checks-passed` for it. Uses the `gh` command. |
 
+A `check` in a roadmap file that is not an object with one of these keys, such as
+`"check": "manual"`, belongs to something else: it guards nothing and is kept as
+it is.
+
 Patterns are git's: `*`, `**`, `?` and `[abc]`, from the project folder. Braces
 and a leading `!` are refused.
 
@@ -74,8 +78,12 @@ and `files.unchanged` counts from that commit. The answer covers nothing else:
 
 - every other condition still has to hold, so the corrected tests must pass;
 - it is about the change `checkNode` asked about, at that commit. A later one,
-  also one made between the question and the answer, asks again, until the node
-  is done. For a done node only the command has to keep passing.
+  also one made between the question and the answer, asks again.
+
+A node that is done does not have to hold in full again: later changes are other
+nodes' work. Its command has to keep passing, and when later work changes or
+deletes a protected file it was proven with, the orchestrator gets the question
+again. Files that came later do not count.
 
 The card says **Tests corrected by an agent**, and the side panel shows each
 correction. If you disagree, have the old test restored and the node reopened.

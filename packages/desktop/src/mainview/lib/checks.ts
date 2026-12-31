@@ -1,6 +1,7 @@
 // The renderer's side of node checks: describes the open roadmap's checks to
 // the main process, which runs and judges them (docs/node-proof.md).
 import {
+	checkOf,
 	doneClaims,
 	HUMAN_TYPE,
 	type NodeCheck,
@@ -59,10 +60,11 @@ function requestFor(
 			{ ...node },
 			...changes.filter((c) => c.id === nodeId),
 		) as RoadmapNode;
-		if (!after.check) return [];
+		const check = checkOf(after);
+		if (!check) return [];
 		const { branch, repo, pr } = readGitLink(after) ?? {};
 		const done = isDone(schema ?? {}, node.status) && !reopened.has(nodeId);
-		return [{ nodeId, check: after.check, branch, repo, pr, done }];
+		return [{ nodeId, check, branch, repo, pr, done }];
 	});
 	return { filePath, targets };
 }
@@ -146,7 +148,7 @@ export async function startedCheck(
 /** Ids of the open roadmap's nodes that have a check of their own. */
 export function checkedNodeIds(): string[] {
 	const { nodeIndex } = useRoadmapStore.getState();
-	return [...nodeIndex.values()].filter((n) => n.check).map((n) => n.id);
+	return [...nodeIndex.values()].filter((n) => checkOf(n)).map((n) => n.id);
 }
 
 /** Old proof counts here: the node that holds the check says that it is old. */
@@ -168,7 +170,7 @@ function findBareDone(states: CheckState[]): Record<string, BareDone> {
 	const lines: Record<string, BareDone> = {};
 	for (const [id, checkIds] of claims) {
 		const node = nodeIndex.get(id);
-		if (!node || node.check) continue;
+		if (!node || checkOf(node)) continue;
 		if ([...checkIds].some((checkId) => doubtful.has(checkId)))
 			lines[id] = "unproven";
 		else if (checkIds.size === 0 && needsVouching(node))

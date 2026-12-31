@@ -95,13 +95,38 @@ export const NodeCheckSchema = NewNodeCheckSchema.safeExtend({
 export type NewNodeCheck = z.infer<typeof NewNodeCheckSchema>;
 export type NodeCheck = z.infer<typeof NodeCheckSchema>;
 
+const KEYS = new Set(Object.keys(NodeCheckSchema.shape));
+
+/**
+ * Whether a `check` in a roadmap file is something else of that name, which the
+ * app leaves alone. One with any key of ours is ours, so that a check with a
+ * mistake in it is reported and does not quietly guard nothing.
+ */
+const isForeign = (value: unknown): boolean =>
+	typeof value !== "object" ||
+	value === null ||
+	Array.isArray(value) ||
+	!Object.keys(value).some((key) => KEYS.has(key));
+
+/** The `check` key of a node: a check, or a foreign value of any kind. */
+export const NodeCheckFieldSchema = z.unknown().superRefine((value, ctx) => {
+	if (isForeign(value)) return;
+	const { error } = NodeCheckSchema.safeParse(value);
+	for (const { path, message } of error?.issues ?? [])
+		ctx.addIssue({ code: "custom", path, message });
+});
+
+/** A node's check; none when the key holds something foreign. */
+export const checkOf = (node: { check?: unknown } | undefined) =>
+	isForeign(node?.check) ? undefined : (node?.check as NodeCheck);
+
 /** The node type whose "done" is a person's own judgement. */
 export const HUMAN_TYPE = "uat";
 
 export type CheckedNode = {
 	id: string;
 	type?: string;
-	check?: NodeCheck;
+	check?: unknown;
 	children?: CheckedNode[];
 };
 
@@ -110,7 +135,7 @@ const withFirst = (first: string | undefined, rest: string[]) =>
 
 /** Whose check guards a node: its own, else the nearest above, not for `uat`. */
 const guardOf = (node: CheckedNode, above: string | undefined) =>
-	node.check ? node.id : node.type === HUMAN_TYPE ? undefined : above;
+	checkOf(node) ? node.id : node.type === HUMAN_TYPE ? undefined : above;
 
 /** For every node of a plan, the id of the node whose check guards it. */
 export function guardsIn(
@@ -120,7 +145,7 @@ export function guardsIn(
 	const walk = (node: CheckedNode, above: string | undefined) => {
 		guards.set(node.id, guardOf(node, above));
 		for (const child of node.children ?? [])
-			walk(child, node.check ? node.id : above);
+			walk(child, checkOf(node) ? node.id : above);
 	};
 	for (const node of nodes) walk(node, undefined);
 	return guards;
@@ -137,7 +162,7 @@ export function doneClaims<T extends CheckedNode>(
 ): Map<string, Set<string>> {
 	const claims = new Map<string, Set<string>>();
 	const walk = (node: T, guard: string | undefined): string[] => {
-		const own = node.check ? node.id : undefined;
+		const own = checkOf(node) ? node.id : undefined;
 		const below = ((node.children ?? []) as T[]).flatMap((child) =>
 			walk(child, own ?? guard),
 		);

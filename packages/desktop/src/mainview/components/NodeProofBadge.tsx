@@ -1,3 +1,4 @@
+import { checkOf } from "../../../../../packages/core/src/check";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import { TEXT_NODE_TOKEN } from "../../../../../shared/themeContract";
 import { NODE_PROOF_ATTR } from "../lib/domContract";
@@ -18,7 +19,7 @@ export function NodeProofBadge({ nodeId }: { nodeId: string | undefined }) {
 	});
 	const bare = useProofStore((s) => (nodeId ? s.bareDone[nodeId] : undefined));
 	const corrected = useRoadmapStore((s) =>
-		nodeId ? s.nodeIndex.get(nodeId)?.check?.corrections?.at(-1) : undefined,
+		nodeId ? checkOf(s.nodeIndex.get(nodeId))?.corrections?.at(-1) : undefined,
 	);
 	const line = state
 		? proofText(state, done)

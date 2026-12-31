@@ -11,6 +11,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkOf } from "../../../../../packages/core/src/check";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
 import type {
 	CheckRequest,
@@ -339,7 +340,7 @@ describe("CheckSection, editing", () => {
 		edit();
 		type("Files that must change", "src/**");
 		click(CHECK_SAVE_LABEL);
-		await waitFor(() => expect(node().check?.base).toBe("c".repeat(40)));
+		await waitFor(() => expect(checkOf(node())?.base).toBe("c".repeat(40)));
 		expect(request.currentCommit).toHaveBeenCalledWith({
 			filePath: PATH,
 			branch: "feat/x",

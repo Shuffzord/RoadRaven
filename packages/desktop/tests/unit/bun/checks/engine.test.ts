@@ -538,6 +538,58 @@ describe("files", () => {
 	});
 });
 
+describe("a finished phase whose tests later work touches", () => {
+	const start = async (more: Partial<NodeCheck> = {}) => {
+		const check: NodeCheck = {
+			files: { unchanged: ["tests/**"] },
+			base: git("rev-parse", "HEAD"),
+			...more,
+		};
+		await allow(DONE_SAYS_YES, check);
+		const proven = commit({ "done.txt": "yes" });
+		expect((await run(target(check))).state).toBe("passed");
+		return { check, proven, done: () => target(check, { done: true }) };
+	};
+
+	it.each([
+		["with a command", DONE_SAYS_YES],
+		["without one", {}],
+	])("asks again when one is changed, %s", async (_, more) => {
+		const { check, proven, done } = await start(more);
+		commit({ "tests/b.test.ts": "of the next phase" });
+		expect((await run(done())).state).toBe("passed");
+		const changed = commit({ "tests/a.test.ts": "weaker" });
+		expect((await state(done())).state).toBe("stale");
+		expect(await run(done())).toMatchObject({
+			state: "failed",
+			changedFiles: ["tests/a.test.ts"],
+			changedSince: proven,
+		});
+		check.corrections = [{ commit: changed, files: [], reason: "typo" }];
+		expect((await run(done(), true)).state).toBe("passed");
+		// A file that came after the proof is another phase's.
+		commit({ "tests/b.test.ts": "changed" });
+		expect((await run(done())).state).toBe("passed");
+		commit({ "tests/a.test.ts": "weaker still" });
+		expect(await run(done())).toMatchObject({
+			changedFiles: ["tests/a.test.ts"],
+			changedSince: changed,
+		});
+	});
+
+	it("asks again when one is deleted, and not once it is back", async () => {
+		const { done } = await start(DONE_SAYS_YES);
+		rmSync(join(repo, "tests/a.test.ts"));
+		commit({ "done.txt": "no" });
+		expect((await run(done())).changedFiles).toEqual(["tests/a.test.ts"]);
+		commit({ "tests/a.test.ts": "strict" });
+		// Back to its command, which later work broke.
+		expect(await run(done())).toMatchObject({ state: "failed", exitCode: 3 });
+		commit({ "done.txt": "yes" });
+		expect((await run(done())).state).toBe("passed");
+	});
+});
+
 describe("a finished phase that work goes on under", () => {
 	it("has to hold in full again, not only its command", async () => {
 		await allow(DONE_SAYS_YES);
@@ -548,12 +600,12 @@ describe("a finished phase that work goes on under", () => {
 		};
 		commit({ "done.txt": "yes" });
 		expect((await run(target(check))).state).toBe("passed");
-		commit({ "tests/a.test.ts": "weaker" });
+		commit({ "tests/b.test.ts": "of the next phase" });
 		expect((await run(target(check, { done: true }))).state).toBe("passed");
 		expect((await state(target(check))).state).toBe("stale");
 		expect(await run(target(check))).toMatchObject({
 			state: "failed",
-			reason: expect.stringContaining("tests/a.test.ts changed"),
+			reason: expect.stringContaining("tests/b.test.ts changed"),
 		});
 	});
 });

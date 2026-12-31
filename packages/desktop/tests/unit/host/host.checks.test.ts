@@ -163,6 +163,59 @@ it("asks the orchestrator about a changed test, and proves it after the answer",
 	expect((await done()).error?.code).toBe("proof_required");
 });
 
+it("opens a roadmap with a foreign check key, and saves it as it was", async () => {
+	const path = join(sandbox.workspace, "foreign.json");
+	const foreign = ["manual", { owner: "QA" }, ["a"], 7, null];
+	const nodes = foreign.map((value, i) => ({
+		id: `n${i}`,
+		title: "A",
+		status: "not-started",
+		check: value,
+	}));
+	const save = (list: object[]) =>
+		writeFileSync(
+			path,
+			JSON.stringify({ version: "1.0", title: "F", nodes: list }),
+		);
+	save(nodes);
+	await agent.call("openFile", { path });
+	// It guards nothing.
+	await agent.call("updateNodeStatus", { nodeId: "n0", status: "completed" });
+	await agent.call("renameNode", { nodeId: "n1", title: "B" });
+	await agent.call("saveFile", {});
+	const saved = JSON.parse(readFileSync(path, "utf-8"));
+	expect(saved.nodes[1].title).toBe("B");
+	expect(saved.nodes.map((n: { check: unknown }) => n.check)).toEqual(foreign);
+	// A check of ours with a mistake in it is still reported.
+	save([{ ...nodes[0], check: { run: "bun run test" } }]);
+	expect((await agent.request("openFile", { path })).error).toBeDefined();
+});
+
+it("does not close a stage when a done phase's test was changed since", async () => {
+	const guarded = { ...check, files: { unchanged: ["done.txt"] } };
+	await agent.call("updateNodes", { updates: [{ nodeId, check: guarded }] });
+	await agent.call("updateNodeStatus", { nodeId, status: "building" });
+	const targets = [{ nodeId, check: guarded, done: false }];
+	const [question] = await tab.call("askApproval", { ...asTab(), targets });
+	await tab.call("allowChecks", { id: question.id });
+	await agent.call("checkNode", { nodeId });
+	expect((await done()).error).toBeUndefined();
+
+	writeFileSync(join(sandbox.workspace, "done.txt"), "yes, weaker");
+	git("commit", "-qam", "next phase");
+	const stage = (await agent.call("getRoadmap", {})).schema.nodes[0].id;
+	expect(await agent.call("checkNode", { nodeId: stage })).toMatchObject({
+		mayBeDone: false,
+		checks: [{ nodeId, changedFiles: ["done.txt"] }],
+		next: expect.stringContaining(`nodeId: "${nodeId}"`),
+	});
+	const close = () =>
+		agent.request("updateNodeStatus", { nodeId: stage, status: "completed" });
+	expect((await close()).error?.code).toBe("proof_required");
+	await agent.call("checkNode", { nodeId, correction: "It had a typo." });
+	expect((await close()).error).toBeUndefined();
+});
+
 it("saves no other roadmap over one whose checks are in force", async () => {
 	const path = join(sandbox.workspace, "plan.json");
 	const over = async () => {
