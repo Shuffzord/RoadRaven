@@ -48,16 +48,8 @@ const asTab = () => ({
 	targets: [{ nodeId, check, done: false }],
 });
 
-beforeEach(async () => {
-	for (const key of Object.keys(process.env))
-		if (key.startsWith("GIT_")) delete process.env[key];
-	sandbox = makeSandbox();
-	git("init", "-q");
-	git("config", "user.email", "t@example.com");
-	git("config", "user.name", "t");
-	writeFileSync(join(sandbox.workspace, "done.txt"), "yes");
-	git("add", "-A");
-	git("commit", "-qm", "init");
+/** A host, an agent and a tab. */
+async function connectAll() {
 	host = await startHost({
 		webDir: sandbox.webDir,
 		workspaceDir: sandbox.workspace,
@@ -74,6 +66,35 @@ beforeEach(async () => {
 		origin: `http://127.0.0.1:${host.port}`,
 	});
 	await tab.call("browser.hello");
+}
+
+async function stopAll() {
+	await Promise.all([agent.close(), tab.close()]);
+	await host.stop();
+	resetStore();
+	useEventLogStore.setState({ rows: [] });
+	resetSaveFile();
+	resetRefMap();
+}
+
+/** What a new process has: the files, and nothing of the last one's memory. */
+async function restart() {
+	await stopAll();
+	await connectAll();
+	await agent.call("openFile", { path: join(sandbox.workspace, "plan.json") });
+}
+
+beforeEach(async () => {
+	for (const key of Object.keys(process.env))
+		if (key.startsWith("GIT_")) delete process.env[key];
+	sandbox = makeSandbox();
+	git("init", "-q");
+	git("config", "user.email", "t@example.com");
+	git("config", "user.name", "t");
+	writeFileSync(join(sandbox.workspace, "done.txt"), "yes");
+	git("add", "-A");
+	git("commit", "-qm", "init");
+	await connectAll();
 	const { schema } = await agent.call("createRoadmap", { title: "Plan" });
 	({ nodeId } = await agent.call("createNode", {
 		parentId: schema.nodes[0].id,
@@ -86,12 +107,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	await Promise.all([agent.close(), tab.close()]);
-	await host.stop();
-	resetStore();
-	useEventLogStore.setState({ rows: [] });
-	resetSaveFile();
-	resetRefMap();
+	await stopAll();
 	vi.unstubAllEnvs();
 	sandbox.remove();
 });
@@ -144,6 +160,56 @@ it("finishes nothing on a pass that a later edit, not committed, would break", a
 	expect(node.status).toBe("building");
 	git("checkout", "done.txt");
 	expect((await done()).error).toBeUndefined();
+});
+
+it("finishes nothing on a stored pass after a restart either, while files are edited", async () => {
+	await pass();
+	await restart();
+	// As committed, the stored pass counts in a new host as well.
+	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
+		mayBeDone: true,
+	});
+	writeFileSync(join(sandbox.workspace, "done.txt"), "no");
+	await restart();
+	expect(await agent.call("checkNode", { nodeId })).toMatchObject({
+		mayBeDone: false,
+		checks: [{ reason: expect.stringContaining("uncommitted changes") }],
+	});
+	expect((await done()).error?.code).toBe("proof_required");
+	git("checkout", "done.txt");
+	expect((await done()).error).toBeUndefined();
+});
+
+it.each([
+	[
+		"saved and opened again",
+		async () => {
+			await agent.call("saveFile", {});
+			await agent.call("createRoadmap", { title: "Other" });
+			await agent.call("openFile", {
+				path: join(sandbox.workspace, "plan.json"),
+			});
+		},
+	],
+	["the host restarted", restart],
+])("keeps a started task under its check after a reset, %s", async (_, again) => {
+	const { nodeId: task } = await agent.call("createNode", {
+		parentId: nodeId,
+		title: "Task",
+	});
+	const set = (status: string) =>
+		agent.request("updateNodeStatus", { nodeId: task, status });
+	await set("building");
+	expect((await set("not-started")).error).toBeUndefined();
+	await again();
+	const { node } = await agent.call("getNode", { nodeId: task });
+	expect(node.status).toBe("not-started");
+	const { schema } = await agent.call("getRoadmap", {});
+	const away = { nodeId: task, newParentId: schema.nodes[0].id };
+	expect((await agent.request("moveNode", away)).error?.code).toBe(
+		"check_locked",
+	);
+	expect((await set("completed")).error?.code).toBe("proof_required");
 });
 
 it("asks the orchestrator about a changed test, and proves it after the answer", async () => {
