@@ -30,6 +30,7 @@ interface Item {
 	title: string;
 	meta: Yaml;
 	body: string;
+	path: string;
 }
 
 const SKIPPED =
@@ -154,6 +155,7 @@ function item(file: PlanFile, problems: PlanProblem[]): Item | null {
 		title: str(meta.title).replace(/\s+/g, " ") || heading || name.title,
 		meta,
 		body,
+		path: file.path,
 	};
 }
 
@@ -296,6 +298,7 @@ function taskNode(it: Item, statuses: Statuses): PlanNode {
 		notes: notes(it),
 		key: it.id || undefined,
 		stableKey: stableKey(it),
+		source: it.path,
 		children: criteria(it.body, statuses),
 	};
 }

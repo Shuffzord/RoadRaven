@@ -24,6 +24,7 @@ interface Source {
 	/** Directory that holds `.taskmaster/` or `tasks/`; "" or ends in "/". */
 	root: string;
 	tags: Tag[];
+	path: string;
 }
 
 const TASKS_FILE = /(^|\/)(\.taskmaster\/)?tasks\/tasks\.json$/;
@@ -100,7 +101,7 @@ function parseSource(file: PlanFile, problems: PlanProblem[]): Source | null {
 	const { tags, problem } = parseTags(file.text, match[2] !== undefined);
 	if (problem) problems.push({ path: file.path, message: problem });
 	const root = file.path.slice(0, match.index + match[1].length);
-	return tags ? { root, tags } : null;
+	return tags ? { root, tags, path: file.path } : null;
 }
 
 /** One source per root: `.taskmaster/` supersedes a left-over `tasks/`. */
@@ -239,9 +240,12 @@ function sourceNodes(
 	current: string | undefined,
 	statuses: Statuses,
 ): PlanNode[] {
-	const { root, tags } = source;
+	const { root, tags, path } = source;
 	const tasksOf = (tag: Tag) =>
-		taskNodes(tag.items, `${root}#${tag.name}#`, "", statuses);
+		taskNodes(tag.items, `${root}#${tag.name}#`, "", statuses).map((n) => ({
+			...n,
+			source: path,
+		}));
 	if (tags.length === 1) return tasksOf(tags[0]);
 	return tags.map((tag) => {
 		const node = group(

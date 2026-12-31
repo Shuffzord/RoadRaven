@@ -227,3 +227,11 @@ describe("what the held-out repos showed", () => {
 		expect(r.roadmap.nodes[0].status).toBe("done");
 	});
 });
+
+describe("where a node is edited", () => {
+	it("is recorded for every node, inherited from the file it came from", () => {
+		const r = build("one\ntwo");
+		for (const node of items(r))
+			expect(node.metadata).toMatchObject({ source: "a.lines" });
+	});
+});

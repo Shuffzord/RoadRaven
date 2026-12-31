@@ -117,6 +117,11 @@ describe("Backlog.md reader", () => {
 			[task("backlog/completed/task-4 - M.md", front)],
 			before.roadmap,
 		);
-		expect(after.roadmap).toEqual(before.roadmap);
+		// Same nodes and ids; only the file to edit has moved.
+		const moved = JSON.stringify(after.roadmap).replaceAll(
+			"backlog/completed/",
+			"backlog/tasks/",
+		);
+		expect(moved).toBe(JSON.stringify(before.roadmap));
 	});
 });

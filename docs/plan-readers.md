@@ -27,8 +27,9 @@ npx @roadraven/mcp plans /path/to/project
 | `--once` | Write the roadmap and exit |
 | `--out <file>` | Write it somewhere else |
 
-An MCP server that an agent starts does not open the plan view by itself, so an
-agent is not handed a tree that its edits cannot stay in.
+An MCP server that an agent starts does not open the plan view by itself. When
+the view is the open roadmap, an agent can read it, and its edits are refused
+with the name of the plan file to edit instead.
 
 ## What is read
 

@@ -568,7 +568,8 @@ function projects(files: PlanFile[]): Project[] {
 function read(files: PlanFile[]): PlanResult {
 	const all = projects(files);
 	const nodes = all.flatMap((p) => {
-		const own = projectNodes(p);
+		const source = `${p.root}.planning/ROADMAP.md`;
+		const own = projectNodes(p).map((n) => ({ ...n, source }));
 		if (all.length === 1) return own;
 		const title = p.root.replace(/\/$/, "") || "(repository root)";
 		return [

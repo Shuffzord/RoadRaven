@@ -2,6 +2,9 @@
 // 6 tests, anti-sprawl: one per gate, plus happy-path. Cross-ref-boundary gate
 // exists in source but is asserted by grep (not test); rationale: scaffold flow
 // never crosses $ref boundaries — UAT in 06-06 covers it.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentRequest } from "../../../src/bun/eventSchema";
 
@@ -680,5 +683,56 @@ describe("agentRequestHandler — revealNode raises the window", () => {
 
 	it("requires a nodeId", () => {
 		expect(validateToolInput("revealNode", {}).ok).toBe(false);
+	});
+});
+
+describe("agentRequestHandler — a view of other tools' plan files", () => {
+	let dir: string;
+	let view: string;
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(loadSettings).mockReturnValue({});
+		dir = mkdtempSync(join(tmpdir(), "rr-view-"));
+		mkdirSync(join(dir, ".roadraven"));
+		view = join(dir, ".roadraven", "plans.roadmap.json");
+		writeFileSync(
+			view,
+			JSON.stringify({
+				nodes: [{ id: "n1", metadata: { source: "specs/001-a/tasks.md" } }],
+			}),
+		);
+		vi.mocked(getCachedMainPath).mockReturnValue(view);
+	});
+	afterEach(() => {
+		vi.mocked(getCachedMainPath).mockReturnValue(null);
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	const ask = async (method: string, params: Record<string, unknown>) => {
+		const { ws, sent } = makeWs();
+		const forward = vi.fn(async () => ({ ok: true, data: {} }));
+		await agentRequestHandler(
+			ws,
+			makeRequest(method, params),
+			makeMainWindow(forward),
+		);
+		return { env: JSON.parse(sent[0]), forward };
+	};
+
+	it("refuses an edit and names the file to edit instead", async () => {
+		for (const [method, params] of [
+			["updateNodeStatus", { nodeId: "n1", status: "completed" }],
+			["updateNodeNotes", { nodeId: "n1", notes: "x" }],
+		] as const) {
+			const { env, forward } = await ask(method, params);
+			expect(env.error.code).toBe("plan_view_read_only");
+			expect(env.error.message).toContain("specs/001-a/tasks.md");
+			expect(forward).not.toHaveBeenCalled();
+		}
+	});
+
+	it("still answers a read", async () => {
+		const { forward } = await ask("getRoadmap", {});
+		expect(forward).toHaveBeenCalled();
 	});
 });

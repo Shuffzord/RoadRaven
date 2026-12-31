@@ -20,6 +20,8 @@ export interface PlanNode {
 	stableKey?: string;
 	/** A number that may be renumbered or repeated (spec-kit T001, "Task 2"): a hint only. */
 	key?: string;
+	/** The file to edit to change this node; children without one inherit it. */
+	source?: string;
 	children?: PlanNode[];
 }
 

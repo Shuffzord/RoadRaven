@@ -302,6 +302,7 @@ function feature(file: PlanFile): Feature {
 			? rollUp(parsed.nodes)
 			: (parsed.said ?? PENDING),
 		type: "milestone",
+		source: file.path,
 		stableKey: `feature:${dir}`,
 		key: /(?:^|\/)(\d+)[-_][^/]*$/.exec(folder)?.[1],
 		children: parsed.nodes,

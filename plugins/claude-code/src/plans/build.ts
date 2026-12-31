@@ -66,7 +66,12 @@ export function claimFiles(
 	return claimed;
 }
 
+/** A format's files, for the nodes its reader gives no file of their own. */
+const listed = (paths: string[]) =>
+	paths.length > 3 ? `${paths.slice(0, 3).join(", ")}, …` : paths.join(", ");
+
 interface Group {
+	source: string;
 	format: string;
 	label: string;
 	nodes: PlanNode[];
@@ -91,7 +96,12 @@ function readGroups(
 			problems.push(...result.problems);
 			const { format, label } = reader;
 			if (result.nodes.length > 0)
-				groups.push({ format, label, nodes: result.nodes });
+				groups.push({
+					format,
+					label,
+					nodes: result.nodes,
+					source: listed(paths),
+				});
 		} catch (err) {
 			problems.push({
 				path: paths.join(", "),
@@ -112,19 +122,20 @@ function addStatuses(
 	}
 }
 
-function metadataOf({ key, stableKey }: PlanNode) {
-	if (key === undefined && stableKey === undefined) return undefined;
-	return { key, stableKey };
-}
+const metadataOf = ({ key, stableKey }: PlanNode, source?: string) =>
+	key === undefined && stableKey === undefined && source === undefined
+		? undefined
+		: { key, stableKey, source };
 
 function emitter(
 	ids: Map<PlanNode, string>,
 	statuses: Map<string, PlanStatus>,
 ): (node: PlanNode) => PlanRoadmapNode {
-	const emit = (node: PlanNode): PlanRoadmapNode => {
+	const emit = (node: PlanNode, inherited?: string): PlanRoadmapNode => {
+		const source = node.source ?? inherited;
 		const status = cleanStatusId(node.status);
 		const notes = node.notes?.trim().slice(0, NOTES_LIMIT);
-		const metadata = metadataOf(node);
+		const metadata = metadataOf(node, source);
 		return {
 			id: ids.get(node) as string,
 			title: shownTitle(node.title),
@@ -132,7 +143,9 @@ function emitter(
 			type: node.type ?? "step",
 			...(notes ? { notes } : {}),
 			...(metadata ? { metadata } : {}),
-			...(node.children?.length ? { children: node.children.map(emit) } : {}),
+			...(node.children?.length
+				? { children: node.children.map((c) => emit(c, source)) }
+				: {}),
 		};
 	};
 	return emit;
@@ -163,9 +176,10 @@ export function buildRoadmap(
 ): { roadmap: PlanRoadmap; problems: PlanProblem[] } {
 	const statuses = new Map<string, PlanStatus>([[OPEN.id, OPEN]]);
 	const problems: PlanProblem[] = [];
-	const top = readGroups(readers, files, statuses, problems).map((g) =>
-		groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
-	);
+	const top = readGroups(readers, files, statuses, problems).map((g) => ({
+		...groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
+		source: g.source,
+	}));
 	// One root: the app draws the first root node only.
 	const root = groupNode(title, "plans", top, statuses);
 	const emit = emitter(assignIds([root], previous?.nodes ?? []), statuses);

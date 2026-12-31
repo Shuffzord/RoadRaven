@@ -361,6 +361,7 @@ function readFile({ path, text }: PlanFile): PlanNode[] {
 		top = top[0].children;
 	const { node } = toNode({ ...root, title: path, children: top });
 	node.stableKey = `file:${path}`;
+	node.source = path;
 	return [node];
 }
 

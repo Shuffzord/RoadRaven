@@ -2,6 +2,7 @@ import { getLogger } from "@logtape/logtape";
 import type { ServerWebSocket } from "bun";
 import { validateToolInput } from "./agentToolSchemas";
 import type { AgentRequest } from "./eventSchema";
+import { planViewRefusal } from "./planViewGate";
 import { activateMainWindow } from "./platform/window";
 import { getOwnership, setOwnership } from "./refMap";
 import {
@@ -126,6 +127,16 @@ export async function agentRequestHandler(
 	// consumers see the typed values. Zod stripping unknown fields also closes a
 	// minor surface where extra args could shadow real ones in handlers.
 	const validatedParams = validated.data;
+
+	const refusal = planViewRefusal(
+		request.method,
+		validatedParams as Record<string, unknown>,
+		getCachedMainPath(),
+	);
+	if (refusal) {
+		sendError(ws, request.id, "plan_view_read_only", refusal);
+		return;
+	}
 
 	// GATE 3 — path-traversal allowlist (D-13, RESEARCH §Risks L-05).
 	//
