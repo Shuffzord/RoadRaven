@@ -9,13 +9,16 @@ import {
 	cpSync,
 	existsSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -282,6 +285,21 @@ describe("startHost", () => {
 	});
 });
 
+/** Windows refuses links without Developer Mode or admin rights. */
+function canSymlink(): boolean {
+	const dir = mkdtempSync(join(tmpdir(), "can-link-"));
+	try {
+		symlinkSync(dir, join(dir, "link"), "dir");
+		return true;
+	} catch {
+		return false;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+const linksWork = canSymlink();
+const NEEDS_LINKS = linksWork ? "" : " [skipped: cannot create symlinks here]";
+
 describe("status events and a view of plan files", () => {
 	const view = JSON.stringify({
 		version: "1.0",
@@ -331,8 +349,8 @@ describe("status events and a view of plan files", () => {
 		expect(status()).toBe("not-started");
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"appends nothing through an events file that is a link",
+	it.skipIf(!linksWork)(
+		`appends nothing through an events file that is a link${NEEDS_LINKS}`,
 		async () => {
 			const outside = join(sandbox.base, "outside.txt");
 			writeFileSync(outside, "mine\n");
