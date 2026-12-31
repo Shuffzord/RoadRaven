@@ -45,7 +45,11 @@ const FIELDS: ReadonlyArray<{
 		label: "Files that must not change",
 		placeholder: "tests/acceptance/**",
 	},
-	{ key: "landedOn", label: "Commit is on branch", placeholder: "origin/main" },
+	{
+		key: "landedOn",
+		label: "Commit has landed on",
+		placeholder: "origin/main",
+	},
 ];
 
 const PR_OPTIONS = [
