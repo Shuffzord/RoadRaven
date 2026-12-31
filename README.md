@@ -99,6 +99,29 @@ Read the open RoadRaven roadmap, pick the first todo node, do the work, and set 
 
 Nodes change colour on the canvas as the agent works. That is the whole idea.
 
+## Already have a plan?
+
+RoadRaven also shows the plan another tool wrote, as a live tree in a browser
+tab, without changing how you work. The view is read-only: it follows the
+files, so edit the plan files, and an edit made to the tree is undone. If you last had another
+roadmap of that folder open, that one comes back instead.
+
+In a folder that has plan files (Node.js >= 24):
+
+```bash
+npx -y @roadraven/mcp serve
+```
+
+It reads **spec-kit**, **GSD**, **BMAD**, **Task Master**, **Backlog.md** and
+**markdown checklists**. Plain bullets without a checkbox are not read, some
+project layouts are not picked up, and a server your agent starts does not
+follow plan files: run the command yourself. Details, and pictures for all
+six: [Plan readers](docs/plan-readers.md).
+
+![Left: a GSD roadmap and state file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](screenshots/plan-readers/gsd.png)
+
+![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](screenshots/plan-readers/bmad.png)
+
 ## Screenshots
 
 ![A delivery flow as one roadmap's own statuses: Backlog, Ready, In Development, Code Review, Testing, Awaiting Release, Released and Blocked, each in its own colour on a feature tree with pull request pills, and the Change Status menu listing the same eight](screenshots/sdlc-flow-dark.png)
@@ -251,6 +274,7 @@ Release history: [CHANGELOG.md](CHANGELOG.md).
 
 - [Features and keyboard reference](docs/features.md)
 - [MCP install guide](docs/mcp-install.md)
+- [Plan readers: other tools' plan files as a tree](docs/plan-readers.md)
 - [Plugin authoring guide](docs/plugin-authoring.md) (write your own Event Producer)
 - [Architecture overview](docs/architecture-overview.md)
 - [Development guide](docs/development-guide.md)
