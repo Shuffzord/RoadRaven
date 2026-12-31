@@ -31,6 +31,7 @@ import { showNotification } from "./platform/notifications";
 import { installDefaultCa } from "./platform/tlsRoots";
 import { getReleaseChannel } from "./platform/updater";
 import {
+	activateMainWindow,
 	closeMainWindow,
 	createMainWindow,
 	defineMainRpc,
@@ -48,6 +49,7 @@ import { createUpdateRpcHandlers } from "./rpc/updateRpc";
 import { createWindowRpcHandlers } from "./rpc/windowRpc";
 import { deleteSentinel, writeSentinel } from "./sentinel";
 import { loadSettings, saveSettings } from "./settings";
+import { claimSingleInstance } from "./singleInstance";
 import { startThemeWatcher } from "./themeWatcher";
 import { createUpdateService } from "./updater/updateService";
 
@@ -57,7 +59,13 @@ export type { RoadmapRPCType };
 // the app entry rather than reaching into the saveFile module directly.
 export { flushPending, pushDialogAllowlistPath };
 
-// Initialize logging before anything else (D-21)
+// Before anything else, logging included: a second start must not rotate the
+// running app's log or write its sentinel.
+let showWindow = (): void => undefined; // set once there is a window
+if (!(await claimSingleInstance(await getReleaseChannel(), () => showWindow())))
+	process.exit(0);
+
+// Initialize logging first (D-21)
 await setupBunLogging();
 bunLogger.info("Bun process starting");
 
@@ -339,6 +347,8 @@ mainWindow = createMainWindow<AppRpc>({
 		y: 200,
 	},
 });
+
+showWindow = () => activateMainWindow(mainWindow);
 
 export { mainWindow };
 
