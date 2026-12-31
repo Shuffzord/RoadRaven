@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { access, appendFile, readFile } from "node:fs/promises";
 import type { IntegrationEvent } from "../../../../shared/types";
+import { isViewFile } from "./planViewGate";
 
 export interface EventLogLine {
 	t: string; // ISO 8601
@@ -55,6 +56,10 @@ export async function replayEventLog(sidecarPath: string): Promise<{
 	>;
 	events: IntegrationEvent[];
 }> {
+	// An events file beside a view, left over or committed, is not replayed.
+	if (isViewFile(sidecarPath.slice(0, -SIDECAR_SUFFIX.length)))
+		return { overlay: new Map(), events: [] };
+
 	try {
 		await access(sidecarPath, constants.R_OK);
 	} catch {

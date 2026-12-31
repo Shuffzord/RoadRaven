@@ -282,6 +282,68 @@ describe("startHost", () => {
 	});
 });
 
+describe("status events and a view of plan files", () => {
+	const view = JSON.stringify({
+		version: "1.0",
+		title: "plans",
+		nodes: [
+			{
+				id: "root",
+				title: "plans",
+				status: "not-started",
+				metadata: { planView: true },
+				children: [{ id: "n1", title: "one", status: "not-started" }],
+			},
+		],
+	});
+	let path: string;
+
+	beforeEach(() => {
+		mkdirSync(join(sandbox.workspace, ".roadraven"));
+		path = join(sandbox.workspace, ".roadraven", "plans.roadmap.json");
+		writeFileSync(path, view);
+	});
+
+	const status = () => useRoadmapStore.getState().nodeIndex.get("n1")?.status;
+	const sendStatus = async () => {
+		const agent = await producer();
+		agent.send({ nodeId: "n1", status: "completed" });
+		await settle();
+		await agent.close();
+	};
+
+	it("ignores a status frame and writes no events file", async () => {
+		await start({ bootFile: path });
+		await sendStatus();
+		expect(status()).toBe("not-started");
+		expect(existsSync(`${path}.events.jsonl`)).toBe(false);
+	});
+
+	it("does not replay an events file left beside the view", async () => {
+		const line = {
+			t: new Date().toISOString(),
+			nodeId: "n1",
+			status: "completed",
+		};
+		writeFileSync(`${path}.events.jsonl`, `${JSON.stringify(line)}\n`);
+		await start({ bootFile: path });
+		await settle();
+		expect(status()).toBe("not-started");
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"appends nothing through an events file that is a link",
+		async () => {
+			const outside = join(sandbox.base, "outside.txt");
+			writeFileSync(outside, "mine\n");
+			symlinkSync(outside, `${path}.events.jsonl`);
+			await start({ bootFile: path });
+			await sendStatus();
+			expect(readFileSync(outside, "utf-8")).toBe("mine\n");
+		},
+	);
+});
+
 describe("HTTP", () => {
 	beforeEach(() => start());
 

@@ -47,6 +47,9 @@ function readView(path: string): { nodes: ViewNode[] } | null {
 	}
 }
 
+/** A view takes no status but its plan files': events for it are not kept. */
+export const isViewFile = (path: string): boolean => readView(path) !== null;
+
 /** Why `method` is refused on the roadmap at `path`, or null when it is not. */
 export function planViewRefusal(
 	method: string,
