@@ -3,6 +3,16 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Security
+
+- **The desktop app's agent connection refuses web pages.** The app's local
+  WebSocket for agents accepted any client on the computer, a page open in the
+  browser included. A handshake that carries an `Origin` header is now refused
+  with 403. Agents and the MCP server are not affected: their clients send
+  none. Browser mode already had this check and a token.
+
 ## [0.9.5] - 2026-12-31
 
 ### Added
