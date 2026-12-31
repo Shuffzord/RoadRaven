@@ -1,6 +1,7 @@
 // Phase 4 Wave 1 — real test implementations for Plan 04-02 Task 5.
 // Sources: D-01, D-02, D-05 in 04-CONTEXT.md, §1 in 04-RESEARCH.md.
 
+import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PORT, startEventServer } from "../../../src/bun/eventServer";
 
@@ -71,6 +72,75 @@ async function withOccupiedPort<T>(
 		dummy.stop(true);
 	}
 }
+
+/** The status a WebSocket handshake gets: 101 when the server takes it. */
+function handshakeStatus(port: number, origin?: string): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const req = request({
+			host: "127.0.0.1",
+			port,
+			headers: {
+				Connection: "Upgrade",
+				Upgrade: "websocket",
+				"Sec-WebSocket-Version": "13",
+				"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+				...(origin === undefined ? {} : { Origin: origin }),
+			},
+		});
+		req.on("upgrade", (res, socket) => {
+			socket.destroy();
+			resolve(res.statusCode ?? 0);
+		});
+		req.on("response", (res) => {
+			res.resume();
+			resolve(res.statusCode ?? 0);
+		});
+		req.on("error", reject);
+		req.end();
+	});
+}
+
+describe("EventServer (who may connect)", () => {
+	let stop: (() => Promise<void>) | null = null;
+
+	afterEach(async () => {
+		await stop?.();
+		stop = null;
+	});
+
+	async function start(onConnectionChange: (count: number) => void) {
+		const result = await startEventServer({
+			...NO_OP_OPTS,
+			onConnectionChange,
+			requestedPort: 0,
+			isUserSpecified: true,
+		});
+		if (!result.ok) throw new Error("the event server did not start");
+		stop = () => result.handle.stop();
+		return result.handle.port;
+	}
+
+	// A browser puts an Origin on every WebSocket handshake and does not hold
+	// WebSockets to the same-origin policy: without this, any page the user
+	// has open could read and edit the open roadmap.
+	it.each([
+		"https://evil.example",
+		"http://127.0.0.1:5173",
+		"null",
+	])("refuses a handshake from a web page (Origin %s)", async (origin) => {
+		const counts: number[] = [];
+		const port = await start((count) => counts.push(count));
+
+		expect(await handshakeStatus(port, origin)).toBe(403);
+		expect(counts).toEqual([]);
+	});
+
+	it("takes a handshake without an Origin, as an agent's client sends it", async () => {
+		const port = await start(() => undefined);
+
+		expect(await handshakeStatus(port)).toBe(101);
+	});
+});
 
 describe("EventServer (WebSocket lifecycle)", () => {
 	const handles: Array<{ stop(): Promise<void> }> = [];

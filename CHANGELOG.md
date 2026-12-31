@@ -3,6 +3,26 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.6] - 2026-12-31
+
+### Security
+
+- **The desktop app's agent connection refuses web pages.** The app's local
+  WebSocket for agents accepted any client on the computer, a page open in the
+  browser included. A handshake that carries an `Origin` header is now refused
+  with 403. Agents and the MCP server are not affected: their clients send
+  none. Browser mode already had this check and a token.
+
+### Fixed
+
+- **Closing the window waits for your answer.** On a roadmap that was never
+  saved, closing the window asked "Save changes?" and then closed by itself
+  after three seconds, losing the work (since 0.8.2). The three-second limit
+  is for a window that no longer answers; it no longer runs while the
+  question is open.
+  While it is open, the 30-second autosave of an unsaved roadmap also no
+  longer opens its own Save dialog on top of it.
+
 ## [0.9.5] - 2026-12-31
 
 ### Added
