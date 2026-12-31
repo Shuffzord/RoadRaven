@@ -48,7 +48,8 @@ main() {
 		echo "This is for macOS only." >&2
 		exit 1
 	}
-	collect | sed -e "s|$HOME|~|g" -e "s|$(id -un)|~|g" >"$report"
+	# LC_ALL=C: a log may hold bytes that are no valid text, where sed would stop.
+	collect | LC_ALL=C sed -e "s|$HOME|~|g" -e "s|$(id -un)|~|g" >"$report"
 	echo "Done: RoadRaven-report.txt is on your Desktop. Please send that file back."
 	open -R "$report"
 }

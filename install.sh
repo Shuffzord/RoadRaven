@@ -80,8 +80,12 @@ install_macos() {
 		mkdir -p "$apps"
 	fi
 	app="$apps/RoadRaven.app"
-	if pgrep -f "$app/Contents/MacOS/" >/dev/null 2>&1; then
+	# Any copy, also one started from the .dmg: two cannot run side by side.
+	if pgrep -f "RoadRaven\.app/Contents/MacOS/" >/dev/null 2>&1; then
 		fail "RoadRaven is running. Quit it (Cmd+Q), then run this again."
+	fi
+	if [ -e "$app" ] && [ ! -O "$app" ]; then
+		fail "$app was installed by another user of this Mac. Move it to the Trash in Finder (macOS asks for a password), then run this again."
 	fi
 
 	download "macos-$arch-RoadRaven.dmg"

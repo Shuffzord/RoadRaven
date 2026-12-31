@@ -12,7 +12,11 @@ function runScript(script: string, button: number) {
 		runModal: button,
 		URL: { path: { js: "/chosen.json" } },
 	};
+	const menu = { addItem: vi.fn(), itemAtIndex: () => ({}) };
+	const edit = { addItemWithTitleActionKeyEquivalent: vi.fn() };
 	const $ = Object.assign((value: unknown) => value, {
+		NSMenu: { alloc: { init: menu, initWithTitle: () => edit } },
+		NSMenuItem: { alloc: { init: {} } },
 		NSApplication: {
 			sharedApplication: {
 				setActivationPolicy: vi.fn(),
@@ -25,7 +29,7 @@ function runScript(script: string, button: number) {
 	const lines = script.split("\n");
 	const body = [...lines.slice(0, -1), `return ${lines.at(-1)}`].join("\n");
 	const answer = new Function("ObjC", "$", body)({ import: vi.fn() }, $);
-	return { panel, answer };
+	return { panel, answer, edit };
 }
 
 describe("macSaveScript", () => {
@@ -56,5 +60,15 @@ describe("macSaveScript", () => {
 		const defaultName = 'a"b\\c\n`${d}`';
 		const { panel } = runScript(macSaveScript({ defaultName }), 1);
 		expect(panel.nameFieldStringValue).toBe(defaultName);
+	});
+
+	it("gives the name field its Cmd+X, C, V and A", () => {
+		const { edit } = runScript(macSaveScript({}), 0);
+		expect(edit.addItemWithTitleActionKeyEquivalent.mock.calls).toEqual([
+			["Cut", "cut:", "x"],
+			["Copy", "copy:", "c"],
+			["Paste", "paste:", "v"],
+			["Select All", "selectAll:", "a"],
+		]);
 	});
 });

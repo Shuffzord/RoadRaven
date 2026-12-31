@@ -127,6 +127,13 @@ export function macSaveScript(options: SaveDialogOptions): string {
 		'ObjC.import("AppKit");',
 		"const app = $.NSApplication.sharedApplication;",
 		"app.setActivationPolicy(1);", // accessory: may take the keyboard, no Dock icon
+		// Cmd+X/C/V/A work only through a menu, also in a process that shows none.
+		"const edit = $.NSMenu.alloc.initWithTitle('Edit');",
+		"for (const [name, action, key] of [['Cut', 'cut:', 'x'], ['Copy', 'copy:', 'c'], ['Paste', 'paste:', 'v'], ['Select All', 'selectAll:', 'a']]) edit.addItemWithTitleActionKeyEquivalent(name, action, key);",
+		"const bar = $.NSMenu.alloc.init;",
+		"bar.addItem($.NSMenuItem.alloc.init);",
+		"bar.itemAtIndex(0).submenu = edit;",
+		"app.mainMenu = bar;",
 		"const panel = $.NSSavePanel.savePanel;",
 		options.title && `panel.message = ${js(options.title)};`,
 		options.defaultName &&

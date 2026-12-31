@@ -43,10 +43,10 @@ Write down the number of anything that goes wrong, with a few words.
 2. A welcome box is there. Click **Skip setup**.
 3. Click **Hello World** under "Try a sample". A tree of cards appears.
 4. Move around with two fingers on the trackpad, and pinch to zoom. It feels smooth.
-5. Click a card, press Return, type a name, press Return again. The card has the new name.
+5. Double-click a card, type a name, press Return. The card has the new name.
 6. Press `⌘ F`, type `First`. The card is found. `⌘ A`, `⌘ C`, `⌘ V` work in that box.
 7. Press `⇧ ⌘ S`, choose the Desktop, save. The file is there.
-8. Press `⌘ N`, add a card, and cancel the save window that appears. Press `⌘ Q`. RoadRaven asks before it throws your work away, and waits for your answer.
+8. Press `⌘ N`, add a card, and cancel the save window that appears. Press `⌘ Q`. RoadRaven asks before it throws your work away, and waits for your answer. Try the same with a right-click on its Dock icon, **Quit**.
 9. Quit. Open RoadRaven again from Applications. Your saved file is back.
 10. Text is sharp, nothing is cut off, and the icon in the Dock looks right.
 

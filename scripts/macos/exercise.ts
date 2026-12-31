@@ -259,8 +259,10 @@ const saveAs = async (name: string, confirm: "return" | "escape") => {
 	await sleep(2500);
 	shot(`save-dialog-${confirm}`);
 	if (confirm === "return") {
+		// Pasted, not typed: Cmd+A and Cmd+V have to work in the dialog as well.
+		Bun.spawnSync(["pbcopy"], { stdin: new TextEncoder().encode(name) });
 		await press("a", "command");
-		await type(name);
+		await press("v", "command");
 	}
 	await press(confirm);
 	await until("the dialog to close", 8, () => !saveDialog());
@@ -290,31 +292,34 @@ await check("Update hint for a newer agent", async () => {
 const closeButton = () =>
 	systemEvents("tell (first process whose frontmost is true) to click button 1 of window 1");
 
-/** An untitled roadmap with edits asks for a file every 30 seconds: cancel that first. */
-const closeWindow = async () => {
-	if (saveDialog()) {
-		await sleep(1500);
-		await press("escape");
-		await until("the save dialog to close", 8, () => !saveDialog());
-	}
-	closeButton();
+/** An untitled roadmap with edits asks for a file again every 30 seconds. */
+const cancelSaveDialog = async () => {
+	if (!saveDialog()) return;
+	await sleep(1500);
+	await press("escape");
+	await until("the save dialog to close", 8, () => !saveDialog());
 };
 
-await check("Close guard holds a window with unsaved work", async () => {
+/** What the Dock's Quit and a logout send. */
+const quitEvent = () => Bun.spawnSync(["osascript", "-e", 'tell application id "io.github.shuffzord.roadraven" to quit'], { timeout: 5000 });
+
+const asksBeforeLosingWork = async (leave: () => unknown) => {
 	await press("n", "command");
 	await until("a new roadmap", 8, async () => !(await eventApi()).includes("Hello World"));
 	const rootId = JSON.parse(await eventApi()).result.schema.nodes[0].id;
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
 	// The first edit of an untitled roadmap asks where to save it. Not now.
 	await until("the save dialog of the first edit", 8, saveDialog);
-	await closeWindow();
+	await cancelSaveDialog();
+	leave();
 	await sleep(10_000);
 	shot("close-guard-question");
 	if (!(await appUp())) throw new Error("the app closed while its question was open");
 	await press("escape");
 	await sleep(4000);
 	if (!(await eventApi()).includes("Unsaved node")) throw new Error("the work is gone after Cancel");
-	await closeWindow();
+	await cancelSaveDialog();
+	leave();
 	await sleep(2000);
 	// From "Save As...", which has the focus, back over "Cancel" to "Don't save".
 	await press("tab", "shift");
@@ -322,7 +327,36 @@ await check("Close guard holds a window with unsaved work", async () => {
 	await press("return");
 	await until("the app to quit after Don't save", 15, appDown);
 	return "it asked and waited 10 seconds, Cancel kept the work, Don't save quit";
+};
+
+await check("Close button asks about unsaved work", () => asksBeforeLosingWork(closeButton));
+await stop();
+await start({ ...QUIET, recentFiles: [ROADMAP] });
+await check("Quit from the Dock asks about unsaved work", () => asksBeforeLosingWork(quitEvent));
+await stop();
+
+await check("Quit from the Dock saves the last edit", async () => {
+	await start({ ...QUIET, recentFiles: [ROADMAP] });
+	const rootId = JSON.parse(await eventApi()).result.schema.nodes[0].id;
+	await eventApi("createNode", { parentId: rootId, title: "Last edit" });
+	quitEvent();
+	await until("the app to quit", 15, appDown);
+	if (!readFileSync(ROADMAP, "utf8").includes("Last edit")) throw new Error("the last edit is not in the file");
+	return "a card added just before is in the file";
 });
+
+await check("Starting a second copy shows the first", async () => {
+	await start({ ...QUIET, recentFiles: [ROADMAP] });
+	sh(["open", "-a", "Finder"]);
+	Bun.spawnSync(["open", "-n", APP], { timeout: 20_000 });
+	await sleep(9000);
+	const copies = sh(["ps", "-Axo", "command"]).split("\n").filter((c) => c.startsWith(`${APP}/Contents/MacOS/cottontail`)).length;
+	const windows = systemEvents('get name of windows of (every process whose name is "cottontail")');
+	if (copies !== 1 || !/^hello\.json — RoadRaven$/.test(windows)) throw new Error(`${copies} copies run, windows: ${windows}`);
+	if (frontmost() !== "cottontail") throw new Error(`${frontmost()} is in front`);
+	return "one copy runs, with one window, in front";
+});
+await stop();
 
 writeFileSync(join(out, "roadraven.log"), log());
 await stop();
