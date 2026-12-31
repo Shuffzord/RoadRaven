@@ -16,6 +16,10 @@ on:
     # Everything that ends up in the tarball: the server, and the host and
     # web canvas, which bundle the desktop's main-process and renderer code.
     paths:
+      - "bun.lock"
+      - "package.json"
+      - "packages/desktop/package.json"
+      - "packages/core/package.json"
       - "plugins/claude-code/**"
       - "packages/desktop/src/host/**"
       - "packages/desktop/src/bun/**"

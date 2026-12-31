@@ -26,19 +26,11 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
-      # `bun install` runs the workspace's postinstall, which calls
-      # `bunx electrobun prepare` to materialize the gitignored
-      # packages/desktop/.hutch/devkit/ (Electrobun 2.x's API source, not
-      # published to node_modules). Cache Hutch's own toolchain store so
-      # that doesn't re-download Hutch/Cottontail/CEF/Bun on every run.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.hutch
-          key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
-      - run: bun install
+      # Lint and the manifest allowlist do not load Electrobun's devkit.
+      - run: bun install --ignore-scripts
       - name: Verify @roadraven/core dependency allowlist (D-23, T-05-04)
         run: bun run scripts/check-core-deps.ts
-      - run: bunx @biomejs/biome check --diagnostic-level=error .
+      - run: bun run test:lint
 
   typecheck:
     name: Type Check
@@ -53,8 +45,7 @@ jobs:
           path: ~/.hutch
           key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
       - run: bun install
-      - run: bunx tsc --noEmit
-        working-directory: packages/desktop
+      - run: bun run test:typecheck
       - run: bun run test:typecheck:tests
 
   test:
@@ -65,16 +56,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: actions/cache@v4
         with:
           path: ~/.hutch
           key: ${{ runner.os }}-hutch-${{ hashFiles('**/bun.lock') }}
       - run: bun install
-      - run: bunx vitest run
-        working-directory: packages/desktop
-      - name: Event server tests (bun test, outside vitest)
-        run: bun run test:bun
-        working-directory: packages/desktop
+      - name: Desktop tests (Vitest and Bun-native event tests)
+        run: bun run test:desktop
+      - name: MCP tests (including plan readers and browser-host processes)
+        run: bun run test:mcp
       # Single file on purpose: installer-artifacts.test.ts in the same folder
       # throws under CI=true when no Electrobun build has produced artifacts.
       - name: Test install.sh against a fake release
@@ -130,7 +123,7 @@ jobs:
         run: bunx playwright install --with-deps chromium
         working-directory: packages/desktop
       - name: E2E functional specs (ui project)
-        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts
+        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts tests/ui/canvas-comfort.spec.ts tests/ui/git-link.spec.ts tests/ui/status-categories.spec.ts
         working-directory: packages/desktop
       # context-menu-50ms.spec.ts and canvas-drag-perf.spec.ts assert
       # wall-clock budgets (75ms dev ceiling / p95 <= 34ms) tuned on a
