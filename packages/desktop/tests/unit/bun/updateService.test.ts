@@ -531,25 +531,12 @@ describe("updateService", () => {
 		expect(fakeUpdater.checkForUpdate).not.toHaveBeenCalled();
 	});
 
-	it("asks about unsaved work before the restart, and stays on a no", async () => {
-		const service = createUpdateService({
-			flushPending: noFlush,
-			confirmQuit: async () => null,
-		});
-		await service.apply();
-		expect(fakeUpdater.applyUpdate).not.toHaveBeenCalled();
-		expect(service.getState()).toEqual({
-			status: "error",
-			message: RESTART_CANCELLED,
-		});
-	});
-
 	it("closing asks again when the approved restart did not happen", async () => {
 		const quitIsOff = vi.fn();
 		fakeUpdater.applyUpdate.mockRejectedValue(new Error("swap failed"));
 		const service = createUpdateService({
 			flushPending: noFlush,
-			confirmQuit: async () => quitIsOff,
+			approveQuit: () => quitIsOff,
 		});
 		await service.apply();
 		expect(quitIsOff).toHaveBeenCalledTimes(1);

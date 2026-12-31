@@ -22,7 +22,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for your answer. Since 0.8.2, on all systems.
 - **No save dialog on top of that question.** An unsaved new roadmap asks for
   a file every 30 seconds; it now waits while the question is open.
-- **"Restart to update" asks about unsaved work** in a new roadmap as well.
 - **Starting RoadRaven while it is running shows the running window.** On
   Linux it opened a Chromium browser window with a search page.
 - **Save As says when the file could not be written**, for example in a folder

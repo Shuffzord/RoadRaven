@@ -144,27 +144,22 @@ describe("createCloseGuard", () => {
 		expect(confirmClose).toHaveBeenCalledTimes(1);
 	});
 
-	it("approves a restart it was asked about, until the restart is off", async () => {
-		const { onCloseRequest, confirm } = createCloseGuard({
-			confirmClose: async () => ({ allow: true }),
+	it("lets an update restart without a question, until the restart is off", () => {
+		const confirmClose = vi.fn(async () => ({ allow: false }));
+		const { onCloseRequest, approve } = createCloseGuard({
+			confirmClose,
 			closeWindow: vi.fn(),
 		});
-		const revoke = await confirm();
+		const quitIsOff = approve();
 		const during = makeEvent();
 		onCloseRequest(during);
 		expect(during.response).toEqual({ allow: true });
+		expect(confirmClose).not.toHaveBeenCalled();
 
-		revoke?.();
+		quitIsOff();
 		const after = makeEvent();
 		onCloseRequest(after);
 		expect(after.response).toEqual({ allow: false });
-	});
-
-	it("confirm answers null when the user keeps the work", async () => {
-		const { confirm } = createCloseGuard({
-			confirmClose: async () => ({ allow: false }),
-			closeWindow: vi.fn(),
-		});
-		await expect(confirm()).resolves.toBeNull();
+		expect(confirmClose).toHaveBeenCalledTimes(1);
 	});
 });

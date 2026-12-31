@@ -296,7 +296,7 @@ installDefaultCa();
 // after the window exists (below).
 const updateService = createUpdateService({
 	flushPending,
-	confirmQuit: closeGuard.confirm,
+	approveQuit: closeGuard.approve,
 });
 
 // Define RPC handlers before creating the window (Electrobun pattern)
