@@ -20,6 +20,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   after three seconds, losing the work (since 0.8.2). The three-second limit
   is for a window that no longer answers; it no longer runs while the
   question is open.
+  While it is open, the 30-second autosave of an unsaved roadmap also no
+  longer opens its own Save dialog on top of it.
 
 ## [0.9.5] - 2026-12-31
 
