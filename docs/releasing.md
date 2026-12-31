@@ -21,10 +21,7 @@ layout: default
    bun scripts/bump-version.ts X.Y.Z               # also refreshes bun.lock
    grep -rn "<previous version>" README.md docs/   # fix prose pins by hand
    ```
-   Set the `## [X.Y.Z] - date` heading in `CHANGELOG.md`. In the first release
-   with the plan readers ([plan-readers.md](plan-readers.md)), list them there
-   and drop the "releases that list them" sentence from both READMEs: until
-   that release, the published package cannot do what they describe.
+   Set the `## [X.Y.Z] - date` heading in `CHANGELOG.md`.
 3. `bun run verify`, then commit `chore(release): bump version to X.Y.Z`.
 4. `bun scripts/release-smoke.ts` (fresh install + upgrade from the previous tag in an isolated Claude config, running the app's update-toast commands). It upgrades to the committed `HEAD`, so run it after the bump commit; it refuses to run while the working tree's version differs from `HEAD`'s.
 5. Rebuild the demo page: `bun run demo:build`, then commit `docs/demo` if it changed (`chore(demo): rebuild`). GitHub Pages serves it from master, and nothing else keeps it in step with the app.

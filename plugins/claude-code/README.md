@@ -56,8 +56,7 @@ npx -y @roadraven/mcp serve
 ```
 
 The tree follows your plan files. Change the plan in its own file: an edit made
-in the tree is put back. Plan readers are in releases that list them in the
-[CHANGELOG](https://github.com/Shuffzord/RoadRaven/blob/master/CHANGELOG.md).
+in the tree is put back.
 
 Plain bullets without a checkbox are not read, some project layouts are not
 picked up, and a server your agent starts does not follow plan files. A file

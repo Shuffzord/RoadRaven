@@ -112,8 +112,6 @@ In a folder that has plan files (Node.js >= 24):
 npx -y @roadraven/mcp serve
 ```
 
-Plan readers are in releases that list them in the [CHANGELOG](CHANGELOG.md).
-
 It reads **spec-kit**, **GSD**, **BMAD**, **Task Master**, **Backlog.md** and
 **markdown checklists**. Plain bullets without a checkbox are not read, some
 project layouts are not picked up, and a server your agent starts does not

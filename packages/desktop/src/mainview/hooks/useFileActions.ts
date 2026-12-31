@@ -150,11 +150,16 @@ function publishReadError(errors: SchemaError[] = []): OpenFileOutcome {
 export async function requestAndApply(
 	path: string,
 	allowDirtySnapshot = false,
+	// The browser-mode host's own reason to keep the document, asked in the queue.
+	mustKeep?: () => boolean,
 ): Promise<OpenFileOutcome> {
 	// Load, conflict detection, and rollback are one atomic queued operation.
 	return serializeFileOperation(async () => {
 		const before = useRoadmapStore.getState();
-		if (!allowDirtySnapshot && before.schema && hasUnsavedEdits(before)) {
+		if (
+			mustKeep?.() ||
+			(!allowDirtySnapshot && before.schema && hasUnsavedEdits(before))
+		) {
 			return { ok: false, reason: "unsaved_edits" };
 		}
 		const snapshot = snapshotOf(before);
