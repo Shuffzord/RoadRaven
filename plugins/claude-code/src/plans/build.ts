@@ -1,5 +1,7 @@
 /** Turn the readers' results into a RoadRaven roadmap, keeping node ids. */
+
 import { assignIds, type PreviousNode, shownTitle } from "./identity";
+import { boundLines } from "./text";
 import type {
 	PlanFile,
 	PlanNode,
@@ -84,7 +86,13 @@ function readGroups(
 	statuses: Map<string, PlanStatus>,
 	problems: PlanProblem[],
 ): Group[] {
-	const byPath = new Map(files.map((f) => [f.path, f]));
+	const byPath = new Map(
+		// One-line JSON has to arrive whole; every other format is read by lines.
+		files.map((f) => [
+			f.path,
+			f.path.endsWith(".json") ? f : { ...f, text: boundLines(f.text) },
+		]),
+	);
 	const claimed = claimFiles(readers, [...byPath.keys()]);
 	const groups: Group[] = [];
 	for (const reader of readers) {

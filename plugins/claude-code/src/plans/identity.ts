@@ -21,6 +21,7 @@ interface Entry<T> {
 	stableKey?: string;
 	key?: string;
 	children: Entry<T>[];
+	words?: Set<string>;
 	match?: Entry<unknown>;
 }
 
@@ -63,9 +64,11 @@ function words(title: string): Set<string> {
 }
 
 /** Dice overlap of the words of two titles, 0..1. */
-function similarity(a: string, b: string): number {
-	const x = words(a);
-	const y = words(b);
+function similarity(a: Entry<unknown>, b: Entry<unknown>): number {
+	a.words ??= words(a.title);
+	b.words ??= words(b.title);
+	const x = a.words;
+	const y = b.words;
 	if (x.size === 0 || y.size === 0) return 0;
 	let shared = 0;
 	for (const w of x) if (y.has(w)) shared++;
@@ -120,11 +123,11 @@ const oldSiblingsOf = (a: Next, previous: Prev[]): Prev[] =>
 		: previous.filter((b) => b.parent === null);
 
 /** The unmatched candidate whose words are most like the title, at least half. */
-function mostAlike(title: string, candidates: Prev[]): Prev | undefined {
+function mostAlike(of: Next, candidates: Prev[]): Prev | undefined {
 	let best: Prev | undefined;
 	let score = 0.5;
 	for (const b of candidates.filter((c) => !c.match)) {
-		const s = similarity(title, b.title);
+		const s = similarity(of, b);
 		if (s < score) continue;
 		best = b;
 		score = s;
@@ -132,25 +135,31 @@ function mostAlike(title: string, candidates: Prev[]): Prev | undefined {
 	return best;
 }
 
+/** Title comparisons one pass may make: past it, rewritten lines are new ones. */
+const COMPARE_LIMIT = 1_000_000;
+
 /** Reworded titles: the most similar unmatched sibling. */
 function rewordedPass(next: Next[], previous: Prev[]): void {
+	let left = COMPARE_LIMIT;
 	for (const a of next.filter((n) => !n.match)) {
-		const best = mostAlike(a.title, oldSiblingsOf(a, previous));
+		const siblings = oldSiblingsOf(a, previous);
+		left -= siblings.length;
+		if (left < 0) return;
+		const best = mostAlike(a, siblings);
 		if (best) link(a, best);
 	}
 }
 
 const MOVED_ALIKE = 0.7;
-const MOVED_LIMIT = 1_000_000;
 
 /** Reworded and moved at once: a leaf with one clear, close match anywhere. */
 function movedAndRewordedPass(next: Next[], previous: Prev[]): void {
 	const lost = previous.filter((b) => !b.match && b.children.length === 0);
 	const found = next.filter((a) => !a.match && a.children.length === 0);
-	if (lost.length * found.length > MOVED_LIMIT) return;
+	if (lost.length * found.length > COMPARE_LIMIT) return;
 	for (const a of found) {
 		const close = lost.filter(
-			(b) => !b.match && similarity(a.title, b.title) >= MOVED_ALIKE,
+			(b) => !b.match && similarity(a, b) >= MOVED_ALIKE,
 		);
 		if (close.length === 1) link(a, close[0]);
 	}
@@ -207,18 +216,15 @@ export function assignIds(
 	pass(next, old, stable, () => true);
 	pass(next, old, keyTitle, () => true);
 	pass(next, old, title, () => true);
-	pass(
-		next,
-		old,
-		key,
-		(a, b) => sameParent(a, b) && similarity(a.title, b.title) > 0.2,
-	);
+	pass(next, old, key, (a, b) => sameParent(a, b) && similarity(a, b) > 0.2);
 	rewordedPass(next, old);
 	movedAndRewordedPass(next, old);
 	positionPass(next, old);
 
 	const ids = new Map<PlanNode, string>();
 	const used = new Set(old.map((b) => b.node.id));
+	/** The next number to try for a seed, so twins are not rehashed one by one. */
+	const tried = new Map<string, number>();
 	for (const a of next) {
 		const carried = (a.match as Prev | undefined)?.node.id;
 		if (carried) {
@@ -229,8 +235,10 @@ export function assignIds(
 		// that leaves and comes back gets the same id again.
 		const parentId = a.parent ? ids.get(a.parent.node) : "";
 		const seed = `${parentId}\n${a.stableKey ?? a.title}`;
-		let id = uuidFrom(seed);
-		for (let n = 2; used.has(id); n++) id = uuidFrom(`${seed}\n${n}`);
+		let n = tried.get(seed) ?? 1;
+		let id = uuidFrom(n === 1 ? seed : `${seed}\n${n}`);
+		while (used.has(id)) id = uuidFrom(`${seed}\n${++n}`);
+		tried.set(seed, n + 1);
 		used.add(id);
 		ids.set(a.node, id);
 	}

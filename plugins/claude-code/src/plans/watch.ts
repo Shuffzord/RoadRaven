@@ -64,7 +64,8 @@ export function createPlanSync(
 	const lastGood = new Map<string, string>();
 
 	const sync: PlanSync["sync"] = () => {
-		const files = readPlanFiles(root, paths);
+		const tooLarge: PlanProblem[] = [];
+		const files = readPlanFiles(root, paths, tooLarge);
 		const { roadmap, problems } = buildKeepingLastGood(
 			`${basename(root)} plans`,
 			readers,
@@ -72,6 +73,7 @@ export function createPlanSync(
 			previous,
 			lastGood,
 		);
+		problems.push(...tooLarge);
 		const json = `${JSON.stringify(roadmap, null, "\t")}\n`;
 		if (json === written)
 			return { written: false, files: paths.length, problems };

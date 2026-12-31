@@ -2,6 +2,7 @@
  * GitHub Spec Kit: one `specs/<feature>/tasks.md` per feature, `## Phase`
  * headings and checkbox tasks. `.specify/feature.json` names the current one.
  */
+import { stripSpans } from "../text";
 import type { PlanFile, PlanNode, PlanReader, PlanStatus } from "../types";
 
 const PENDING = "pending";
@@ -124,7 +125,7 @@ function section(level: number, text: string): Section {
 function prose(text: string): string[] {
 	const out: string[] = [];
 	let fence = "";
-	for (const line of text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+	for (const line of stripSpans(text, "<!--", "-->").split(/\r?\n/)) {
 		const mark = /^\s*(```|~~~)/.exec(line)?.[1];
 		if (mark && (!fence || fence === mark)) fence = fence ? "" : mark;
 		else if (!fence) out.push(line);
