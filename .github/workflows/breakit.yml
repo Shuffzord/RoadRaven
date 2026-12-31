@@ -15,12 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: upa, runner: macos-15 }
-          - { suite: upa, runner: macos-26 }
-          - { suite: upb, runner: macos-15 }
-          - { suite: upc, runner: macos-15 }
-          - { suite: upd, runner: macos-15 }
-          - { suite: save, runner: macos-15 }
+          - { suite: last, runner: macos-15 }
+          - { suite: last, runner: macos-26 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -202,40 +198,21 @@ jobs:
           const tree = () => run(`ls -la ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/self-extraction | grep -v CEF; ls -la /Applications | grep -i 'raven\\|electro'; find "$TMPDIR" /tmp/ ~/Library/Caches -maxdepth 2 \\( -iname '*electrobun*' -o -iname '*roadraven*' -o -iname '*shuffzord*' \\) 2>/dev/null`).out;
           const again = async (n: number) => { updateMode = "good"; say(`try ${n}: offered`, await offer()); if (!newLog().includes("-> 'ready'")) { await press("return"); await settle(); } const ok = newLog().includes("-> 'ready'"); say(`try ${n}: ready ${ok}\n    ${lines()}`); if (!ok) shot(`try-${n}`); return ok; };
           const fresh = () => T("install", async () => { say(brief(await ainst("ok"))); await until(60, () => up()); await sleep(2000); await kill(); });
-          // a download cut by Cmd+Q, nothing wiped or copied by this script
-          async function upa() { await fresh(); await T("Cmd+Q 1.5 s into the first download", async () => { updateMode = "slowgood"; hits.length = 0; await offer(); await press("return"); await sleep(1500); shot("downloading"); say("quit:", await cmdQ()); say(lines()); say(tree()); });
-          	for (const n of [1, 2, 3]) await T(`next start ${n}`, async () => { const ok = await again(n); say(tree()); if (ok) { await press("return"); say("updated:", await until(60, () => ver() === "99.0.0")); await until(40, () => up()); } await cmdQ(); say(ver()); });
-          	await T("the way out: the install line", async () => { await kill(); say(brief(await ainst("ok"))); await until(40, () => up()); await kill(); say(await again(4)); });
-          	await T("force quit during the download instead", async () => { await kill(); updateMode = "slowgood"; await offer(); await press("return"); await sleep(1500); run("pkill -KILL -f 'RoadRaven.app/Contents'"); await sleep(2000); say(await again(5)); });
-          }
-          // a finished download, "Later", quit; next start
-          async function upb() { await fresh(); await T("downloaded, then Cmd+Q", async () => { say(await again(0)); say("quit:", await cmdQ()); say(ver(), tree()); });
-          	await T("next start", async () => { say(await again(1)); shot("next-start"); await press("return"); say("updated:", await until(60, () => ver() === "99.0.0")); await until(40, () => up()); await sleep(3000); shot("after-restart"); say(ver(), sig(), lines()); });
-          	await T("harness control: ready, quit, wipe the data folder, try again", async () => { await kill(); say(brief(await ainst("ok"))); await until(40, () => up()); await kill(); say(await again(2)); await cmdQ(); run("rm -rf ~/Library/Application\\ Support/io.github.shuffzord.roadraven"); say(await again(3)); });
-          }
-          async function upc() { await fresh();
+
+          async function last() { await fresh();
+          	for (const [x, y] of [[729, 262], [500, 262]]) await T(`click a card at ${x},${y}, Return, type`, async () => { const f = `${HOME}/ren.json`; samples(f); await kill(); await start({ ...QUIET, recentFiles: [f] }); await sleep(1500); cl(x, y); await sleep(1200); shot("clicked"); await press("return"); await sleep(500); shot("return"); await type("Half typed"); shot("typed"); await press("return"); await sleep(3000); say("name in the file after Return:", readFileSync(f, "utf8").includes("Half typed")); await press("return"); await type("Second try"); await press("q", "command"); await sleep(4000); say("up:", await up(), "typed, not confirmed, in the file:", readFileSync(f, "utf8").includes("Second try")); });
+          	await T("newer build: quit event, unsaved untitled", async () => { await untitled(); await cancelDialog(); say("before:", await alive()); await deathWatch(await quitEvent(), "quit-event"); });
+          	await T("newer build: quit event after an edit of a saved file", async () => { await kill(); samples(F); await start({ ...QUIET, recentFiles: [F] }); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Late card" }); await deathWatch(await quitEvent(), "late"); await sleep(1000); say("late card in the file:", readFileSync(F, "utf8").includes("Late card")); });
+          	await T("quit event 5 s after the edit", async () => { await kill(); samples(F); await start({ ...QUIET, recentFiles: [F] }); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Late card" }); await sleep(5000); await deathWatch(await quitEvent(), "late5"); say("late card in the file:", readFileSync(F, "utf8").includes("Late card")); });
           	await T("Restart to update with an unsaved untitled roadmap", async () => {
-          		updateMode = "good"; await start({ setup: { completed: true } }); await until(25, () => newLog().includes("-> 'available'")); await sleep(1500); await press("return"); await settle(); say(lines()); shot("ready"); await press("n", "command"); await sleep(2000); shot("new"); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Unsaved node" }); await until(8, dialog); await sleep(1500); await cancelDialog(); shot("unsaved-ready"); say(cl(915, 669).slice(0, 200)); await sleep(5000); shot("unsaved-restart"); say(await alive(), "version", ver(), "dialog:", dialog()); await press("escape"); await sleep(3000); say("after Escape", await alive(), ver()); shot("unsaved-restart-escape"); await kill();
+          		await kill(); updateMode = "good"; await start({ setup: { completed: true } }); await press("n", "command"); await sleep(1000); const id = JSON.parse(await ask()).result.schema.nodes[0].id; await ask("createNode", { parentId: id, title: "Unsaved node" }); await until(8, dialog); await sleep(1500); await cancelDialog(); await until(25, () => newLog().includes("-> 'available'")); await cancelDialog(); await sleep(800); shot("offer"); cl(931, 663); await settle(); await cancelDialog(); shot("ready"); say(lines()); cl(917, 663); await sleep(4000); shot("restart-clicked"); say(await alive(), ver(), "dialog:", dialog()); await press("escape"); await sleep(3000); say("after Escape:", await alive(), ver()); shot("after-escape");
           	});
-          	await T("quit from the Dock while the update is ready", async () => { say(await again(1)); await quitEvent(); await sleep(6000); say(await up(), ver(), sig()); say("next start:", await start(LIVE), ver()); await kill(); });
           	await T("app owned by another admin", async () => {
-          		await kill(); run(`sudo chown -R root:wheel ${APP}`); say(await again(2)); await press("return"); await sleep(3000); say("gone:", !(await up())); await until(60, () => up()); await sleep(1000); shot("root-1"); await sleep(3000); shot("root-2"); await sleep(8000); shot("root-3"); say(log().split("\n").filter((l) => /updat/i.test(l)).slice(-8).map((l) => l.slice(11, 400)).join("\n    ")); say(run("cat ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/.electrobun-*update*").out.slice(0, 700)); say(ver(), sig());
+          		await kill(); if (ver() !== "0.9.5") { await ainst("ok"); await until(40, () => up()); await kill(); } run(`sudo chown -R root:wheel ${APP}`); say(await again(2)); await press("return"); say("gone:", await until(15, async () => !(await up()))); await until(60, () => up()); await sleep(1500); shot("root-1"); await sleep(3000); shot("root-2"); await sleep(8000); shot("root-3"); say(log().split("\n").filter((l) => /updat/i.test(l)).slice(-8).map((l) => l.slice(11, 400)).join("\n    ")); say(run("cat ~/Library/Application\\ Support/io.github.shuffzord.roadraven/stable/.electrobun-*update*").out.slice(0, 900)); say(ver(), sig());
           	});
-          }
-          async function upd() { await fresh(); for (const ms of [400, 1200, 2500]) await T(`power cut ${ms} ms after Restart to update`, async () => { await kill(); if (ver() !== "0.9.5") { await ainst("ok"); await until(40, () => up()); await kill(); } if (!(await again(ms))) return; run(["osascript", "-e", 'tell application "System Events" to key code 36']); const t = Date.now(); await sleep(ms); say(run("ps -Axo pid,command | grep 'RoadRaven.app\\|shuffzord' | grep -v grep | cut -c1-150").out); run("pkill -KILL -f 'RoadRaven.app/Contents|io.github.shuffzord.roadraven'"); say("killed after", Date.now() - t); await sleep(4000); say("up:", await up(), "on disk:", ver(), sig(), tree()); await kill(); say("opens again:", await start(QUIET), ver()); await kill(); }); }
-          async function save() { await fresh();
-          	const saveTo = async (name: string, folder: string) => { if (!(await until(8, dialog))) return say("NO DIALOG"); await sleep(2500); if (name) await type(name); await press("g", "command", "shift"); await sleep(900); await type(folder); await press("return"); await sleep(1300); await press("return"); await sleep(3500); };
-          	await T("typing a card name, then Cmd+Q", async () => { const f = `${HOME}/ren.json`; samples(f); await start({ ...QUIET, recentFiles: [f] }); say(cl(729, 256).slice(0, 100)); await sleep(900); await press("return"); await type("Half typed"); shot("renaming"); await press("q", "command"); await sleep(4000); say("up:", await up(), "typed text in the file:", readFileSync(f, "utf8").includes("Half typed")); await kill(); });
-          	const d = "/private/tmp/locked"; mkdirSync(d, { recursive: true }); chmodSync(d, 0o555);
-          	await T("Save As into a locked folder, saved roadmap", async () => { await start({ ...QUIET, recentFiles: [F] }); await press("s", "command", "shift"); await saveTo("x", d); shot("locked-1"); await sleep(4000); shot("locked-2"); say(newLog().split("\n").slice(-6).join("\n")); await kill(); });
-          	await T("Cmd+Q, Save As into a locked folder, unsaved roadmap", async () => { await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await saveTo("y", d); shot("locked-quit"); say(await alive(), "dialog:", dialog(), readdirSync(d).join()); await sleep(5000); say(await alive()); shot("locked-quit-2"); await kill(); });
-          	await T("Cmd+Q, Save As, then cancel the save dialog", async () => { await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await until(8, dialog); await sleep(2000); await press("escape"); await sleep(4000); say(await alive()); shot("cancelled-save"); });
-          	await T("Cmd+Q, Save As, saved for real", async () => { await kill(); await untitled(); await cancelDialog(); await press("q", "command"); await sleep(1500); await press("return"); await saveTo("kept", HOME); say("up:", await up(), "file:", existsSync(`${HOME}/kept.json`) && readFileSync(`${HOME}/kept.json`, "utf8").includes("Unsaved node")); });
-          	for (const place of ["Desktop", "Documents", "Downloads"]) await T(`Save As to ${place}`, async () => { await kill(); await start({ ...QUIET, recentFiles: [F] }); await press("s", "command", "shift"); await saveTo(`to${place}`, `${HOME}/${place}`); shot(place); say("file:", existsSync(`${HOME}/${place}/to${place}.json`)); say(newLog().split("\n").slice(-3).join("\n")); });
-          	await T("two copies: use the browser window that appears", async () => { await kill(); run(`mkdir -p ~/Downloads; ditto ${APP} ~/Downloads/RoadRaven.app`); await start(QUIET, `${HOME}/Downloads/RoadRaven.app`); run(["open", APP]); await sleep(8000); shot("downloads-then-applications"); await press("w", "command"); await sleep(3000); shot("after-cmd-w"); say("up:", await up()); await press("q", "command"); await sleep(3000); say("after Cmd+Q up:", await up(), procs().split("\n").length); });
           }
           console.log("macOS", run("sw_vers -productVersion").out, "suite", suite, "admin:", run("id -Gn").out.slice(0, 80));
-          await ({ upa, upb, upc, upd, save } as Record<string, () => Promise<void>>)[suite]!();
+          await ({ last } as Record<string, () => Promise<void>>)[suite]!();
           process.exit(0);
           BREAKIT
           bun "$RUNNER_TEMP/breakit.ts" "$SUITE" "$RUNNER_TEMP/built"
