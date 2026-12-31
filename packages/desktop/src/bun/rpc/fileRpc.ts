@@ -274,6 +274,21 @@ function pushOwnershipMapSafely(mainWindow: FileRpcWindow): void {
 	}
 }
 
+/** Tells the renderer that a file of the roadmap at `mainPath` changed on disk. */
+function fileChangeNotifier(
+	mainWindow: FileRpcWindow,
+	mainPath: string,
+): (changedPath: string) => void {
+	return (changedPath) => {
+		if (changedPath.endsWith(".bak.json")) return;
+		bunLogger.info`File changed: ${changedPath}`;
+		mainWindow.webview.rpc?.send.pushFileChanged({
+			path: changedPath,
+			mainPath,
+		});
+	};
+}
+
 /**
  * Resolve $ref nodes in-place on `schemaData`, seed the ownership map, start
  * file watchers, and record the file as recently opened. Mirrors the
@@ -287,14 +302,7 @@ async function resolveRefs(
 	resolvedMain: string,
 	mainWindow: FileRpcWindow,
 ): Promise<void> {
-	const fileChangeCallback = (changedPath: string) => {
-		if (changedPath.endsWith(".bak.json")) return;
-		bunLogger.info`File changed: ${changedPath}`;
-		mainWindow.webview.rpc?.send.pushFileChanged({
-			path: changedPath,
-			mainPath: resolvedMain,
-		});
-	};
+	const fileChangeCallback = fileChangeNotifier(mainWindow, resolvedMain);
 
 	// Stop existing watchers before resolveRefs sets up new $ref watchers
 	stopAllWatchers();
@@ -591,6 +599,12 @@ export function createFileRpcHandlers(ctx: FileRpcContext): {
 				serialized.json,
 				ctx.getEventServerHandle(),
 			);
+			if (filePath) {
+				// The roadmap is one new file now: watch that one, as a load
+				// would, so a change another program makes to it is seen.
+				stopAllWatchers();
+				watchFile(filePath, fileChangeNotifier(ctx.getMainWindow(), filePath));
+			}
 			return { filePath, linkedFilesNotCopied };
 		},
 	};

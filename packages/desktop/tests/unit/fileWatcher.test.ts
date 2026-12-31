@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +78,38 @@ describe("fileWatcher", () => {
 
 		// Should be called only once or twice (debounce groups rapid changes)
 		expect(callback.mock.calls.length).toBeLessThanOrEqual(2);
+	});
+
+	it("keeps seeing changes after the file was replaced by an atomic save", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		// How the app saves, and many editors: a new file renamed over the old.
+		writeFileSync(`${tempFile}.tmp`, '{"version":"2.0"}', "utf-8");
+		renameSync(`${tempFile}.tmp`, tempFile);
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), {
+			timeout: 2000,
+		});
+
+		// A later change by another program, to the file that is there now.
+		writeFileSync(tempFile, '{"version":"3.0"}', "utf-8");
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(2), {
+			timeout: 2000,
+		});
+		expect(getActiveWatcherCount()).toBe(1);
+	});
+
+	it("stops quietly when the file is gone after a rename", async () => {
+		const callback = vi.fn();
+		watchFile(tempFile, callback, 50);
+		await new Promise((r) => setTimeout(r, 50));
+
+		rmSync(tempFile);
+
+		await vi.waitFor(() => expect(getActiveWatcherCount()).toBe(0), {
+			timeout: 2000,
+		});
 	});
 
 	it("should stop watching a specific file", () => {

@@ -43,6 +43,10 @@ export function watchFile(
 
 	const watcher = watch(filePath, (eventType) => {
 		if (eventType !== "change" && eventType !== "rename") return;
+		// "rename": another file was put at this path (an atomic save, ours or
+		// an editor's), and this watch stays with the file that was there. Watch
+		// the path again, or every later change goes unseen.
+		if (eventType === "rename") rewatch(filePath, onChanged, debounceMs);
 
 		// Debounce: cancel pending timer, set new one
 		const existing = debounceTimers.get(filePath);
@@ -67,6 +71,18 @@ export function watchFile(
 	});
 
 	activeWatchers.set(filePath, watcher);
+}
+
+function rewatch(
+	filePath: string,
+	onChanged: (path: string) => void,
+	debounceMs: number,
+): void {
+	try {
+		watchFile(filePath, onChanged, debounceMs);
+	} catch {
+		// Nothing is at the path any more: the next load watches it again.
+	}
 }
 
 /**
