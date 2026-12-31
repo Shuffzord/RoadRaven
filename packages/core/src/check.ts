@@ -38,7 +38,7 @@ const relativeFolder = (path: string) =>
 const Commit = z.string().regex(/^[0-9a-f]{40,64}$/);
 
 /** Why an orchestrator lets a changed protected file stand. */
-export const CorrectionReasonSchema = visible(500);
+export const CorrectionReasonSchema = visible(500).regex(/\S/, "says nothing");
 
 /** Protected files (files.unchanged) that were accepted as they are at `commit`. */
 const CorrectionSchema = z.strictObject({

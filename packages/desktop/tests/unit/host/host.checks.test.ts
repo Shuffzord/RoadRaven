@@ -148,11 +148,35 @@ it("asks the orchestrator about a changed test, and proves it after the answer",
 		checks: [{ changedFiles: ["done.txt"] }],
 	});
 	commit("no");
+	// This change was not asked about yet, so no answer can cover it.
+	expect(
+		(await agent.request("checkNode", { nodeId, correction: "Trust me." }))
+			.error,
+	).toMatchObject({ code: "invalid_input" });
+	expect(await ask()).toMatchObject({
+		checks: [{ changedFiles: ["done.txt"] }],
+	});
 	expect(await ask({ correction: "Trust me." })).toMatchObject({
 		mayBeDone: false,
 		checks: [{ state: "failed", exitCode: 1 }],
 	});
 	expect((await done()).error?.code).toBe("proof_required");
+});
+
+it("saves no other roadmap over one whose checks are in force", async () => {
+	const path = join(sandbox.workspace, "plan.json");
+	const over = async () => {
+		await agent.call("createRoadmap", { title: "Empty" });
+		return (await agent.request("saveFileAs", { path })).error?.code;
+	};
+	await agent.call("updateNodeStatus", { nodeId, status: "building" });
+	await agent.call("saveFileAs", { path }); // itself is fine
+	expect(await over()).toBe("check_locked");
+	expect(readFileSync(path, "utf-8")).toContain(nodeId);
+	await agent.call("openFile", { path });
+	expect(await agent.call("getNode", { nodeId })).toMatchObject({
+		node: { check: { locked: true } },
+	});
 });
 
 it("gives an agent no way to ask for or answer the approval", async () => {

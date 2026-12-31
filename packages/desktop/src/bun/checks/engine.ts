@@ -203,7 +203,7 @@ async function isSettled(
 
 /** Counts the runs at one commit until one passes. */
 function triesAt(head: string, known: Proof | undefined): number | undefined {
-	if (!known || known.ok || known.accepted || known.commit !== head)
+	if (known?.output === undefined || known.ok || known.commit !== head)
 		return undefined;
 	return (known.tries ?? 1) + 1;
 }
@@ -283,7 +283,7 @@ export class CheckEngine {
 
 	/**
 	 * Runs what needs running and answers when all ended or after `waitMs`. A
-	 * check that failed at this commit runs again only when `again` is set.
+	 * check whose command failed at this commit runs again only when `again` is set.
 	 */
 	async run(
 		request: CheckRequest,
@@ -302,7 +302,7 @@ export class CheckEngine {
 		const results: Results = new Map();
 		for (const [i, target] of request.targets.entries()) {
 			const key = keyOf(place, target.nodeId);
-			if (this.isDue(key, states[i].state, again))
+			if (this.isDue(key, states[i], again))
 				this.active.set(key, this.runOne(key, place, target, results));
 		}
 		const jobs = request.targets.map((target) =>
@@ -317,9 +317,15 @@ export class CheckEngine {
 		return this.states(request);
 	}
 
-	private isDue(key: string, state: string, again: boolean): boolean {
+	private isDue(
+		key: string,
+		{ state, output }: CheckState,
+		again: boolean,
+	): boolean {
 		if (this.active.has(key)) return false;
-		if (again && state === "failed") return true;
+		// Without a command's output it was a fact, such as a commit that has not
+		// landed. That can change at the same commit, and costs little to ask.
+		if (state === "failed") return again || output === undefined;
 		return /^(stale|not-run)$/.test(state) && (again || !this.unread.has(key));
 	}
 

@@ -99,37 +99,40 @@ export function startsWork(nodeId: string, status: string): boolean {
 	);
 }
 
-type WriteCheck = (nodeId: string, check: NodeCheck) => void;
-
-export const writeCheck: WriteCheck = (nodeId, check) => {
+/**
+ * A write with a revision of its own: in browser mode every tab has to get it,
+ * or a tab's older copy of the check would win over what the app notes next.
+ */
+export function writeCheck(nodeId: string, check: NodeCheck): void {
 	useRoadmapStore.getState().updateNodesBatch([{ nodeId, check }]);
-};
+}
 
-/** Without a new revision, for a write that belongs to one just made. */
-export const writeCheckInPlace: WriteCheck = (nodeId, check) => {
-	const node = useRoadmapStore.getState().nodeIndex.get(nodeId);
-	if (node) node.check = check;
-};
-
-async function lockCheck(holder: RoadmapNode | undefined, write: WriteCheck) {
+async function lockCheck(holder: RoadmapNode | undefined) {
 	if (!holder?.check) return;
-	const check = await startedCheck(holder.check, holder.git?.branch);
-	if (check !== holder.check) write(holder.id, check);
+	const { base } = await startedCheck(holder.check, holder.git?.branch);
+	const now = checkOf(holder.id);
+	// Another window may have noted the start meanwhile.
+	if (now && !now.base) noteBase(holder.id, now, base);
+}
+
+const checkOf = (id: string) =>
+	useRoadmapStore.getState().nodeIndex.get(id)?.check;
+
+function noteBase(id: string, check: NodeCheck, base: string | undefined) {
+	if (base) writeCheck(id, { ...check, locked: true, base });
+	else if (!check.locked) writeCheck(id, { ...check, locked: true });
 }
 
 /**
  * Lock the check that guards a node, its own or the one above, when work on
  * the node has started, and note the commit.
  */
-export async function noteStart(
-	nodeId: string,
-	write = writeCheck,
-): Promise<void> {
+export async function noteStart(nodeId: string): Promise<void> {
 	const { schema, nodeIndex } = useRoadmapStore.getState();
 	const node = nodeIndex.get(nodeId);
 	if (!node || categoryIn(node.status ?? "") === "open") return;
 	const guard = guardsIn(schema?.nodes ?? []).get(nodeId);
-	if (guard) await lockCheck(nodeIndex.get(guard), write);
+	if (guard) await lockCheck(nodeIndex.get(guard));
 }
 
 /** Whether work on a node with this status goes on: neither open nor done. */
@@ -146,8 +149,7 @@ export async function noteLateStarts(): Promise<void> {
 		),
 	);
 	for (const id of holders)
-		if (!nodeIndex.get(id)?.check?.base)
-			await lockCheck(nodeIndex.get(id), writeCheckInPlace);
+		if (!nodeIndex.get(id)?.check?.base) await lockCheck(nodeIndex.get(id));
 }
 
 /** Set a status the user chose; an unproven done asks them first. */

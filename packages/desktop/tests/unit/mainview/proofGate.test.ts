@@ -42,6 +42,7 @@ vi.mock("../../../src/mainview/rpc", () => ({
 	},
 }));
 
+import { validateToolInput } from "../../../src/bun/agentToolSchemas";
 import { refreshProof } from "../../../src/mainview/lib/checks";
 import {
 	applyStatusEvents,
@@ -449,6 +450,43 @@ describe("an agent and the check itself", () => {
 	});
 });
 
+describe("a noted start", () => {
+	it("is a write that every window gets, with the revision answered", async () => {
+		const updates = [{ nodeId: "files", status: "in-progress" }];
+		const seen: unknown[] = [];
+		const stop = useRoadmapStore.subscribe((now, before) => {
+			if (now.agentRevision !== before.agentRevision)
+				seen.push(now.nodeIndex.get("files")?.check?.base);
+		});
+		const result = await call("updateNodes", { updates });
+		stop();
+		expect(seen.at(-1)).toBe("c".repeat(40));
+		expect(result).toMatchObject({
+			data: { revision: store().agentRevision },
+		});
+	});
+});
+
+describe("a started phase that its stage waits for", () => {
+	it("stays under it, but can move within", async () => {
+		await call("updateNodeStatus", { nodeId: "files", status: "in-progress" });
+		const { nodeId: other } = (
+			(await call("createNode", { parentId: "goal", title: "Other" })) as {
+				data: { nodeId: string };
+			}
+		).data;
+		const move = (nodeId: string, newParentId: string) =>
+			call("moveNode", { nodeId, newParentId });
+		expect(await move("files", other)).toMatchObject({ ok: true });
+		// Away from "Other", which could then be done without it.
+		expect(await move("files", "goal")).toMatchObject({
+			code: "check_locked",
+			error: expect.stringContaining("Other"),
+		});
+		expect(await move(other, "free")).toMatchObject({ ok: true });
+	});
+});
+
 describe("checkNode", () => {
 	it("says whether the node may be done and what is next", async () => {
 		main.states.phase = "needs-approval";
@@ -502,6 +540,11 @@ describe("checkNode", () => {
 		});
 		expect(store().agentRevision).toBeGreaterThan(revision);
 		expect(statusOf("phase")).toBe("in-progress");
+	});
+
+	it("takes no reason that says nothing", () => {
+		const input = { nodeId: "phase", correction: "  " };
+		expect(validateToolInput("checkNode", input).ok).toBe(false);
 	});
 
 	it("notes no correction for a check that failed for another reason", async () => {

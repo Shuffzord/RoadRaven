@@ -40,7 +40,6 @@ import {
 	noteStart,
 	unprovenOf,
 	writeCheck,
-	writeCheckInPlace,
 } from "../lib/proofGate";
 import { useEventLogStore } from "../store/eventLogStore";
 import { useRoadmapStore } from "../store/roadmapStore";
@@ -114,6 +113,10 @@ function nextStep(nodeId: string, states: CheckState[]): string {
 		return "The check cannot be run here; the reason says why.";
 	const touched = states.find((s) => s.changedFiles);
 	if (touched) return orchestratorsCall(touched);
+	// No command ran: the commit has not landed, or no file changed.
+	if (states.every((s) => s.state !== "failed" || s.output === undefined))
+		if (names.has("failed"))
+			return "The reason says which condition does not hold. Call checkNode again when it does.";
 	if (names.has("failed"))
 		return "The work is not done. Fix it, commit, and call checkNode again. For a check that failed for a reason outside the work, pass again: true.";
 	return "Commit the work, call checkNode, and set the status when it has passed.";
@@ -318,8 +321,42 @@ function escapes(plan: PlanNode[] | undefined): Refusal | undefined {
 		return {
 			...locked(guard),
 			error: `Work on "${titleOf(nodeId)}" has started under the check on "${titleOf(guard)}", so an agent cannot take it out from under that check.`,
-			hint: "Finish it where it is, or tell the human what has to change.",
+			hint: FINISH_THERE,
 			data: { nodeId },
+		};
+	}
+	return leaves(nodes, plan);
+}
+
+const FINISH_THERE =
+	"Finish it where it is, or tell the human what has to change.";
+
+/** The nodes above each node. */
+function ancestorsIn(nodes: readonly PlanNode[]): Map<string, string[]> {
+	const above = new Map<string, string[]>();
+	const walk = (node: PlanNode, path: string[]) => {
+		above.set(node.id, path);
+		for (const child of node.children ?? []) walk(child, [...path, node.id]);
+	};
+	for (const node of nodes) walk(node, []);
+	return above;
+}
+
+/** A started check that is taken from under a node that has to wait for it. */
+function leaves(
+	nodes: readonly RoadmapNode[],
+	plan: PlanNode[],
+): Refusal | undefined {
+	const after = ancestorsIn(plan);
+	for (const [nodeId, above] of ancestorsIn(nodes)) {
+		const node = nodeOf(nodeId);
+		if (!node?.check?.locked || categoryIn(node.status) === "done") continue;
+		const left = above.find((id) => !after.get(nodeId)?.includes(id));
+		if (!left) continue;
+		return {
+			...locked(nodeId),
+			error: `"${titleOf(left)}" cannot be done before the check on "${titleOf(nodeId)}" has passed, so an agent cannot move that node away.`,
+			hint: FINISH_THERE,
 		};
 	}
 	return undefined;
@@ -463,14 +500,22 @@ export function gateAgentWrite(
 		keepNotes(items);
 		const result = await write({ ...args, expectedRevision: verdict });
 		if (result.ok) await noteStarts(tool, items, result.data);
-		return result;
+		return withRevision(result);
 	});
 }
 
 async function noteStarts(tool: string, items: Item[], data: unknown) {
 	const made = (data as { nodeId?: string } | undefined)?.nodeId;
 	const ids = tool === "createNode" ? [made] : items.map((i) => i.nodeId);
-	for (const id of new Set(ids)) if (id) await noteStart(id, writeCheckInPlace);
+	for (const id of new Set(ids)) if (id) await noteStart(id);
+}
+
+/** Noting a start is a write too: answer the revision to go on from. */
+function withRevision(result: AgentResult): AgentResult {
+	const data = result.ok && (result.data as { revision?: number } | undefined);
+	if (!data || data.revision === undefined) return result;
+	const revision = useRoadmapStore.getState().agentRevision;
+	return { ok: true, data: { ...data, revision } };
 }
 
 /**
@@ -491,9 +536,9 @@ function noteCorrection(
 		if (!check || !changedFiles || !commit)
 			return {
 				ok: false,
-				error: `There is nothing to correct on "${titleOf(nodeId)}": its own check is ${state}, and not because a protected file changed.`,
+				error: `No correction was noted on "${titleOf(nodeId)}": at this commit checkNode has not asked about a changed file (its own check is ${state}).`,
 				code: "invalid_input",
-				hint: "Nothing was noted. Call checkNode without correction and follow its answer.",
+				hint: "Call checkNode without correction first. If it names changedFiles, look at those and answer.",
 				data: { nodeId },
 			};
 		const correction = {
@@ -537,12 +582,13 @@ export async function checkNodeTool(
 				next: "No check guards this node, so done would be a claim without proof. Give it one with updateNodes({ updates: [{ nodeId, check }] }).",
 			},
 		};
-	await runChecks(checkIds, WAIT_MS, args.again === true);
-	if (args.correction !== undefined) {
-		const refused = await noteCorrection(nodeId, String(args.correction));
-		if (refused) return refused;
-		await runChecks([nodeId], WAIT_MS, true);
-	}
+	// Before anything runs: an answer is about the files that were asked about.
+	const { correction } = args;
+	const refused =
+		correction !== undefined &&
+		(await noteCorrection(nodeId, String(correction)));
+	if (refused) return refused;
+	await runChecks(checkIds, WAIT_MS, args.again === true || !!correction);
 	const states = await checkStates(checkIds, [], guardAbove(nodeId));
 	void refreshProof();
 	const unproven = states.filter(

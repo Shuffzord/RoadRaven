@@ -665,6 +665,18 @@ describe("where", () => {
 		expect(runs()).toBe(0);
 	});
 
+	it("asks again by itself whether a commit has landed", async () => {
+		const check = { landedOn: "release" };
+		await allow(check);
+		git("branch", "release");
+		commit({ "a.txt": "1" });
+		expect((await run(target(check))).state).toBe("failed");
+		git("branch", "-f", "release");
+		const landed = await run(target(check));
+		expect(landed.state).toBe("passed");
+		expect(landed.tries).toBeUndefined();
+	});
+
 	it("checks that the commit is on a branch", async () => {
 		const check = { landedOn: "release" };
 		await allow(check);

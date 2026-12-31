@@ -31,7 +31,8 @@ Agents set a check with `createNode` or `updateNodes` and run it with
 its check,** and no agent can delete the node: only you can, in the side panel.
 Before that a plan can still be corrected. Nor can an agent take a task that has
 started out from under its check, by moving it or by giving it a check of its
-own.
+own; move a started node with a check away from a node that has to wait for it;
+or save another roadmap over a file whose checks are in force.
 
 ## What a move to done needs
 
@@ -72,7 +73,9 @@ The app then notes the commit, the files and the reason in `check.corrections`,
 and `files.unchanged` counts from that commit. The answer covers nothing else:
 
 - every other condition still has to hold, so the corrected tests must pass;
-- a later change to a protected file asks again.
+- it is about the change `checkNode` asked about, at that commit. A later one,
+  also one made between the question and the answer, asks again, until the node
+  is done. For a done node only the command has to keep passing.
 
 The card says **Tests corrected by an agent**, and the side panel shows each
 correction. If you disagree, have the old test restored and the node reopened.
@@ -187,9 +190,9 @@ download). So a command in a node is untrusted input.
 4. **A project cannot swap the program.** Programs are looked up in the absolute
    folders of `PATH`, never in the project and never in a `node_modules/.bin`,
    which `npx` puts there. One that is not there does not start: Windows
-   itself would look in the project next. Library preload variables are dropped (the app's own
-   launcher sets one with a relative path). So write `["npx", "vitest", "run"]`
-   or a script, not `["vitest", "run"]`.
+   itself would look in the project next. Library preload variables are dropped
+   (the app's own launcher sets one with a relative path). So write
+   `["npx", "vitest", "run"]` or a script, not `["vitest", "run"]`.
 5. **Before a project is approved, git is only asked where it is.** `git status`
    and `git diff` can start programs named in a repository's own config, so they
    wait for the approval. After it, hooks, fsmonitor, external diff and the

@@ -2,7 +2,7 @@ import { getLogger } from "@logtape/logtape";
 import type { ServerWebSocket } from "bun";
 import { validateToolInput } from "./agentToolSchemas";
 import type { AgentRequest } from "./eventSchema";
-import { planViewRefusal } from "./planViewGate";
+import { fileRefusal } from "./fileRefusal";
 import { activateMainWindow } from "./platform/window";
 import { getOwnership, setOwnership } from "./refMap";
 import {
@@ -145,13 +145,13 @@ export async function agentRequestHandler(
 	// minor surface where extra args could shadow real ones in handlers.
 	const validatedParams = validated.data;
 
-	const refusal = planViewRefusal(
+	const refusal = fileRefusal(
 		request.method,
 		validatedParams as Record<string, unknown>,
 		getCachedMainPath(),
 	);
 	if (refusal) {
-		sendError(ws, request.id, "plan_view_read_only", refusal);
+		sendError(ws, request.id, refusal.code, refusal.message, refusal.hint);
 		return;
 	}
 
