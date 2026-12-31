@@ -21,6 +21,8 @@ interface Entry<T> {
 	stableKey?: string;
 	key?: string;
 	children: Entry<T>[];
+	/** Position in the whole tree, from 1. */
+	uid: number;
 	words?: Set<string>;
 	match?: Entry<unknown>;
 }
@@ -52,6 +54,7 @@ function index<T extends { title: string; children?: T[] }>(
 			title: normalize(node.title),
 			...keys(node),
 			children: [],
+			uid: all.length + 1,
 		};
 		all.push(entry);
 		entry.children = index(node.children ?? [], keys, entry, all);
@@ -78,40 +81,82 @@ function similarity(a: Entry<unknown>, b: Entry<unknown>): number {
 type Next = Entry<PlanNode>;
 type Prev = Entry<PreviousNode>;
 
+/** Candidates looked at or copied while pairing: what tests bound. */
+export const work = { examined: 0 };
+
 const link = (a: Next, b: Prev) => {
 	a.match = b;
 	b.match = a;
 };
 
-/** Same parent means: both at the root, or the parents are already matched. */
-const sameParent = (a: Next, b: Prev) =>
-	a.parent ? a.parent.match === b.parent : b.parent === null;
+/** A signature's unmatched previous nodes, and how many are used up. */
+interface Bucket {
+	items: Prev[];
+	from: number;
+}
 
-/** The unmatched previous nodes, by signature, in document order. */
+type Signature = (e: Next | Prev) => string | undefined;
+
+/** Looking further than this for an acceptable candidate is not worth it. */
+const SCAN_LIMIT = 50;
+
+/**
+ * The bucket a node looks in, or is filed under. With `under`, only nodes of
+ * the same parent share one: both roots, or parents already matched.
+ */
+function bucketKey(e: Next | Prev, signature: Signature, under: boolean) {
+	const s = signature(e);
+	if (s === undefined || !under) return s;
+	if (!e.parent) return `0\n${s}`;
+	// A previous parent is itself; a new one stands for what it matched.
+	const old = "id" in e.parent.node ? e.parent : e.parent.match;
+	return old && `${old.uid}\n${s}`;
+}
+
 function bucketsOf(
 	previous: Prev[],
-	signature: (e: Prev) => string | undefined,
-): Map<string, Prev[]> {
-	const buckets = new Map<string, Prev[]>();
-	for (const b of previous.filter((p) => !p.match)) {
-		const s = signature(b);
-		if (s === undefined) continue;
-		buckets.set(s, [...(buckets.get(s) ?? []), b]);
+	signature: Signature,
+	under: boolean,
+): Map<string, Bucket> {
+	const buckets = new Map<string, Bucket>();
+	for (const b of previous) {
+		const key = b.match ? undefined : bucketKey(b, signature, under);
+		if (key === undefined) continue;
+		work.examined++;
+		const bucket = buckets.get(key);
+		if (bucket) bucket.items.push(b);
+		else buckets.set(key, { items: [b], from: 0 });
 	}
 	return buckets;
+}
+
+/** The first unmatched node of a bucket that `accept` takes. */
+function firstFree(
+	bucket: Bucket,
+	accept: (b: Prev) => boolean,
+): Prev | undefined {
+	while (bucket.items[bucket.from]?.match) bucket.from++;
+	const end = Math.min(bucket.items.length, bucket.from + SCAN_LIMIT);
+	for (let i = bucket.from; i < end; i++) {
+		work.examined++;
+		const b = bucket.items[i];
+		if (!b.match && accept(b)) return b;
+	}
+	return undefined;
 }
 
 /** Pair unmatched nodes that share a signature, in document order. */
 function pass(
 	next: Next[],
 	previous: Prev[],
-	signature: (e: Next | Prev) => string | undefined,
-	accept: (a: Next, b: Prev) => boolean,
+	signature: Signature,
+	{ under = false, accept = (_a: Next, _b: Prev): boolean => true } = {},
 ): void {
-	const buckets = bucketsOf(previous, signature);
-	for (const a of next.filter((n) => !n.match)) {
-		const bucket = buckets.get(signature(a) as string);
-		const found = bucket?.find((b) => !b.match && accept(a, b));
+	const buckets = bucketsOf(previous, signature, under);
+	for (const a of next) {
+		if (a.match) continue;
+		const bucket = buckets.get(bucketKey(a, signature, under) as string);
+		const found = bucket && firstFree(bucket, (b) => accept(a, b));
 		if (found) link(a, found);
 	}
 }
@@ -201,22 +246,28 @@ export function assignIds(
 	index(previous, (n) => n.metadata ?? {}, null, old);
 
 	const stable = (e: Next | Prev) => e.stableKey;
+	const stableTitle = (e: Next | Prev) =>
+		e.stableKey === undefined ? undefined : `${e.stableKey}\n${e.title}`;
 	const keyTitle = (e: Next | Prev) =>
 		e.key === undefined ? undefined : `${e.key}\n${e.title}`;
 	const title = (e: Next | Prev) => e.title;
 	const key = (e: Next | Prev) => e.key;
+	const under = { under: true };
 	// Parents are listed before children, so one pass settles a whole branch.
-	pass(next, old, stable, (a, b) => sameParent(a, b) && a.title === b.title);
-	pass(next, old, stable, sameParent);
-	pass(next, old, keyTitle, sameParent);
-	pass(next, old, title, sameParent);
+	pass(next, old, stableTitle, under);
+	pass(next, old, stable, under);
+	pass(next, old, keyTitle, under);
+	pass(next, old, title, under);
 	// Moved elsewhere: the same id or the same words under another parent.
-	pass(next, old, stable, (a, b) => a.title === b.title);
+	pass(next, old, stableTitle);
 	// Retitled and moved at once: the guaranteed id still names it.
-	pass(next, old, stable, () => true);
-	pass(next, old, keyTitle, () => true);
-	pass(next, old, title, () => true);
-	pass(next, old, key, (a, b) => sameParent(a, b) && similarity(a, b) > 0.2);
+	pass(next, old, stable);
+	pass(next, old, keyTitle);
+	pass(next, old, title);
+	pass(next, old, key, {
+		under: true,
+		accept: (a, b) => similarity(a, b) > 0.2,
+	});
 	rewordedPass(next, old);
 	movedAndRewordedPass(next, old);
 	positionPass(next, old);
