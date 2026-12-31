@@ -5,19 +5,30 @@ Backlog.md or plain markdown checklists, RoadRaven can show it as a tree that
 follows those files. Nothing changes in how you work, and the plan files are
 only read.
 
+Without the desktop app, run RoadRaven in your project folder:
+
 ```bash
-# from a RoadRaven checkout
-bun run plugins/claude-code/src/index.ts plans /path/to/project
+npx @roadraven/mcp
 ```
 
-Open `/path/to/project/.roadraven/plans.roadmap.json` in RoadRaven (File >
-Open, once). Leave the command running: when a plan file changes, the tree
-updates.
+It finds the plan files, opens them as a tree in a browser tab, and follows
+them. If you last had another roadmap of this folder open, that one comes back
+instead: open `.roadraven/plans.roadmap.json` from the File menu.
 
-| Option | Effect |
+With the desktop app running, keep the view with the `plans` command and open
+`.roadraven/plans.roadmap.json` in the app (File > Open, once):
+
+```bash
+npx @roadraven/mcp plans /path/to/project
+```
+
+| Option of `plans` | Effect |
 |---|---|
 | `--once` | Write the roadmap and exit |
 | `--out <file>` | Write it somewhere else |
+
+An MCP server that an agent starts does not open the plan view by itself, so an
+agent is not handed a tree that its edits cannot stay in.
 
 ## What is read
 
