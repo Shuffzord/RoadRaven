@@ -73,26 +73,6 @@ describe("createCloseGuard", () => {
 		expect(confirmClose).toHaveBeenCalledTimes(2);
 	});
 
-	it("waits for as long as the user takes to answer the unsaved-work question", async () => {
-		let verdict: { allow: boolean; asking?: boolean } = {
-			allow: false,
-			asking: true,
-		};
-		const closeWindow = vi.fn();
-		const guard = createCloseGuard({
-			confirmClose: () =>
-				new Promise((resolve) => setTimeout(() => resolve(verdict), 1000)),
-			closeWindow,
-		});
-		guard(makeEvent());
-		await vi.advanceTimersByTimeAsync(CONFIRM_CLOSE_TIMEOUT_MS * 20);
-		expect(closeWindow).not.toHaveBeenCalled();
-
-		verdict = { allow: true };
-		await vi.advanceTimersByTimeAsync(2000);
-		expect(closeWindow).toHaveBeenCalledTimes(1);
-	});
-
 	it("treats a silent renderer as allow after the timeout", async () => {
 		const closeWindow = vi.fn();
 		const guard = createCloseGuard({

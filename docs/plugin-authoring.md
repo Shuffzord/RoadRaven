@@ -184,10 +184,8 @@ overlays).
   for forward compatibility but is not yet wired. A future release will add the
   plugin host that calls these methods.
 - Authentication / token-gated handshake — none today; the localhost-only
-  WebSocket binding is the trust boundary, and a handshake that carries an
-  `Origin` header (a web page) is refused with 403. A producer must not send
-  one; Node's and Bun's `WebSocket` and the `ws` package send none by
-  default. A future plugin-secrets story will introduce an auth model.
+  WebSocket binding is the trust boundary. A future plugin-secrets story will
+  introduce an auth model.
 - Event queueing across disconnects — producer responsibility for now; a future
   plugin host may offer a coordinated buffer.
 

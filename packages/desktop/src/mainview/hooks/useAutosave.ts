@@ -112,9 +112,8 @@ async function flushNowSerialized(): Promise<void> {
 	if (state.isUntitled || !state.filePath) {
 		// A fresh File > New or sample has no disk path but also no edits yet —
 		// neither should pop the Save As dialog on its own (v0.8.2 F7). Only
-		// prompt once the user has actually changed something. And not while the
-		// "Save changes?" question of a close is open: it offers Save As itself.
-		if (!hasUnsavedEdits(state) || state.pendingDiscard) {
+		// prompt once the user has actually changed something.
+		if (!hasUnsavedEdits(state)) {
 			return;
 		}
 		// WR-01 (Wave 3 review): mark saveState="saving" BEFORE the dialog opens
