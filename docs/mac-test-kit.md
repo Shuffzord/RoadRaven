@@ -20,6 +20,21 @@ curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.
 
 It downloads about 180 MB, puts RoadRaven in your Applications folder and starts it.
 
+### If you downloaded the .dmg in a browser
+
+macOS then says **"RoadRaven" Not Opened: Apple could not verify "RoadRaven" is free of malware**. That is because the project has no paid Apple developer account, not because something was found. Click **Done**, not **Move to Trash**. Then either:
+
+- open **System Settings → Privacy & Security**, scroll down to the line about RoadRaven, click **Open Anyway** and confirm with your password, or
+- paste this in Terminal, then open RoadRaven from Applications:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/RoadRaven.app
+  ```
+
+The install line above does not run into this, because Terminal does not put a browser's mark on the download.
+
+If you have time to spare, please try **Open Anyway** once and tell us how it went. It needs a password, so our test machines cannot check it.
+
 ## 2. Check these things
 
 Write down the number of anything that goes wrong, with a few words.
@@ -31,7 +46,7 @@ Write down the number of anything that goes wrong, with a few words.
 5. Click a card, press Return, type a name, press Return again. The card has the new name.
 6. Press `⌘ F`, type `First`. The card is found. `⌘ A`, `⌘ C`, `⌘ V` work in that box.
 7. Press `⇧ ⌘ S`, choose the Desktop, save. The file is there.
-8. Press `⌘ N`, add a card, then press `⌘ Q`. RoadRaven asks before it throws your work away.
+8. Press `⌘ N`, add a card, and cancel the save window that appears. Press `⌘ Q`. RoadRaven asks before it throws your work away, and waits for your answer.
 9. Quit. Open RoadRaven again from Applications. Your saved file is back.
 10. Text is sharp, nothing is cut off, and the icon in the Dock looks right.
 
