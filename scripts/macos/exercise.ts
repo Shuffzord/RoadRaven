@@ -22,7 +22,7 @@ const RELEASE_URL = "http://127.0.0.1:8765";
 const EVENT_API = "127.0.0.1:47921";
 const ROADMAP = join(HOME, "hello.json");
 const SECOND_STEP = "c3d4e5f6-a7b8-4c9d-ae1f-2a3b4c5d6e7f";
-const KEY = { return: 36, escape: 53, a: 0, c: 8, d: 2, f: 3, g: 5, n: 45, o: 31, q: 12, s: 1, v: 9 };
+const KEY = { return: 36, escape: 53, tab: 48, a: 0, c: 8, d: 2, f: 3, g: 5, n: 45, o: 31, q: 12, s: 1, v: 9 };
 
 const sleep = (ms: number) => Bun.sleep(ms);
 
@@ -252,9 +252,10 @@ const makesOneCard = async (...keys: (keyof typeof KEY)[]) => {
 await check("Duplicate a card with Cmd+D", () => makesOneCard("d"));
 await check("Copy and paste a card with Cmd+C and Cmd+V", () => makesOneCard("c", "v"));
 
+const saveDialog = () => Bun.spawnSync(["pgrep", "-f", "osascript -l JavaScript"]).exitCode === 0;
 const saveAs = async (name: string, confirm: "return" | "escape") => {
 	await press("s", "command", "shift");
-	await until("the native save dialog", 8, () => sh(["pgrep", "-f", "choose file name"]));
+	await until("the native save dialog", 8, saveDialog);
 	await sleep(2500);
 	shot(`save-dialog-${confirm}`);
 	if (confirm === "return") {
@@ -262,7 +263,8 @@ const saveAs = async (name: string, confirm: "return" | "escape") => {
 		await type(name);
 	}
 	await press(confirm);
-	await sleep(1500);
+	await until("the dialog to close", 8, () => !saveDialog());
+	await sleep(1000);
 };
 
 await check("Cancel the save dialog", async () => {
@@ -290,24 +292,29 @@ const closeButton = () =>
 
 await check("Close guard holds a window with unsaved work", async () => {
 	await press("n", "command");
-	await sleep(1500);
+	await until("a new roadmap", 8, async () => !(await eventApi()).includes("Hello World"));
 	const rootId = JSON.parse(await eventApi()).result.schema.nodes[0].id;
 	await eventApi("createNode", { parentId: rootId, title: "Unsaved node" });
 	// The first edit of an untitled roadmap asks where to save it. Not now.
-	await until("the save dialog of the first edit", 8, () => sh(["pgrep", "-f", "choose file name"]));
+	await until("the save dialog of the first edit", 8, saveDialog);
 	await sleep(1500);
 	await press("escape");
-	await sleep(1000);
+	await until("that dialog to close", 8, () => !saveDialog());
 	closeButton();
-	await sleep(2000);
-	if (!(await appUp())) throw new Error("the window closed without a question");
+	await sleep(10_000);
 	shot("close-guard-question");
-	await sleep(8000);
 	if (!(await appUp())) throw new Error("the app closed while its question was open");
 	await press("escape");
 	await sleep(4000);
 	if (!(await eventApi()).includes("Unsaved node")) throw new Error("the work is gone after Cancel");
-	return "the app asked, waited 10 seconds for the answer, and kept the work after Cancel";
+	closeButton();
+	await sleep(2000);
+	// From "Save As...", which has the focus, back over "Cancel" to "Don't save".
+	await press("tab", "shift");
+	await press("tab", "shift");
+	await press("return");
+	await until("the app to quit after Don't save", 15, appDown);
+	return "it asked and waited 10 seconds, Cancel kept the work, Don't save quit";
 });
 
 writeFileSync(join(out, "roadraven.log"), log());
@@ -366,7 +373,7 @@ await check("macOS blocks a browser download", async () => {
 	if (await appUp()) throw new Error("it started: the kit's text about the warning is wrong");
 	return "macOS shows its warning and does not start the app";
 });
-systemEvents('tell process "CoreServicesUIAgent" to click button "Done" of window 1');
+await until("the warning to close", 10, () => systemEvents('tell process "CoreServicesUIAgent" to click button "Done" of window 1')).catch((e) => console.log(e.message));
 await sleep(2000);
 
 await check("The way past the block works", async () => {

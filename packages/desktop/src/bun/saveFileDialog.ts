@@ -1,11 +1,11 @@
 /**
  * Native save-file dialog via shell-out to the OS-provided dialog tool:
  *   - Windows → PowerShell + System.Windows.Forms.SaveFileDialog
- *   - macOS   → osascript + `choose file name`
+ *   - macOS   → osascript + NSSavePanel
  *   - Linux   → zenity --file-selection --save
  *
  * These are the standard documented invocation patterns from each platform's
- * own docs (Microsoft System.Windows.Forms, Apple AppleScript, GNOME zenity).
+ * own docs (Microsoft System.Windows.Forms, Apple AppKit, GNOME zenity).
  * Pattern referenced from nativefiledialog-for-bun's script fallbacks
  * (https://github.com/Catharacta/nativefiledialog-for-bun) when designing this
  * module; no code copied.
@@ -103,35 +103,42 @@ function formatWindowsFilter(filters?: FileFilter[]): string {
 async function saveFileMacOS(
 	options: SaveDialogOptions,
 ): Promise<string | null> {
-	return runDialog(["osascript", "-e", macSaveScript(options)]);
+	return runDialog([
+		"osascript",
+		"-l",
+		"JavaScript",
+		"-e",
+		macSaveScript(options),
+	]);
 }
 
-/** Exported for tests. */
+/**
+ * Opens an NSSavePanel and returns the chosen path, "" on cancel. Exported for
+ * tests.
+ *
+ * Not AppleScript's `choose file name`: on macOS 15 and 26 its window opens
+ * without the keyboard, so what the user types lands in the roadmap behind it.
+ */
 export function macSaveScript(options: SaveDialogOptions): string {
-	const promptArg = options.title
-		? ` with prompt "${escapeAS(options.title)}"`
-		: "";
-	const defaultNameArg = options.defaultName
-		? ` default name "${escapeAS(options.defaultName)}"`
-		: "";
-	// `default location` takes an alias; a plain path string is an error (-1700).
-	const defaultLocationArg = options.defaultPath
-		? ` default location (POSIX file "${escapeAS(options.defaultPath)}" as alias)`
-		: "";
-
-	// AppleScript `choose file name` returns a file reference; POSIX path
-	// converts it to a /usr/style path. Cancel (error -128) becomes an empty
-	// string; any other error must fail loudly, or Save As silently does nothing.
-	// `activate` puts the dialog in front of the app and gives it the keyboard.
+	const extensions = options.filters?.flatMap((f) => f.extensions) ?? [];
+	// JSON is valid JavaScript, so no value can end its string.
+	const js = JSON.stringify;
 	return [
-		"activate",
-		"try",
-		`  set f to choose file name${promptArg}${defaultNameArg}${defaultLocationArg}`,
-		"  return POSIX path of f",
-		"on error number -128",
-		'  return ""',
-		"end try",
-	].join("\n");
+		'ObjC.import("AppKit");',
+		"const app = $.NSApplication.sharedApplication;",
+		"app.setActivationPolicy(1);", // accessory: may take the keyboard, no Dock icon
+		"const panel = $.NSSavePanel.savePanel;",
+		options.title && `panel.message = ${js(options.title)};`,
+		options.defaultName &&
+			`panel.nameFieldStringValue = ${js(options.defaultName)};`,
+		options.defaultPath &&
+			`panel.directoryURL = $.NSURL.fileURLWithPath(${js(options.defaultPath)});`,
+		extensions.length > 0 && `panel.allowedFileTypes = $(${js(extensions)});`,
+		"app.activateIgnoringOtherApps(true);",
+		'panel.runModal == 1 ? panel.URL.path.js : "";',
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 // ─── Linux ────────────────────────────────────────────────────────────────────
@@ -186,8 +193,4 @@ async function runDialog(cmd: string[]): Promise<string | null> {
 
 function escapePs(str: string): string {
 	return str.replace(/'/g, "''");
-}
-
-function escapeAS(str: string): string {
-	return str.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
