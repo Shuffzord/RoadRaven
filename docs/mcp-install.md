@@ -153,7 +153,8 @@ its own process:
 - **A new roadmap has no file until `saveFileAs`.** `createRoadmap` makes an
   untitled roadmap in memory. `saveFile` on it answers `save_error` with a
   hint to call `saveFileAs(path)`; after that, edits save on their own. If the
-  host stops while an untitled roadmap has edits, it is written to
+  host stops while an untitled roadmap has edits, or while a file has edits
+  that cannot be written to it, the roadmap is written to
   `roadmap-recovered-<date>T<time>.json` in the permitted folder (or in
   `recovered/` in the user-data folder when there is none) and the path is
   printed on the server's error output.
@@ -178,6 +179,12 @@ What differs from the desktop app:
   may be looking at it: a dialog there would leave the agent's save waiting
   until it timed out, with the roadmap still unsaved.) Save As from the tab's
   own File menu shows the page's save dialog.
+- **`createRoadmap` looks before it replaces.** The desktop app replaces the
+  open roadmap at once. In browser mode a file's edits that autosave has not
+  written yet are written first (`autosave_timeout` when they cannot be), and
+  a `createRoadmap` that had to wait behind a tab's open Save As dialog
+  answers `stale_write` when the roadmap changed in that time. An untitled
+  roadmap that did not change is replaced, as in the app.
 - **No Setup Wizard, in-app updater or native menus.** File dialogs are part
   of the page and list folders through the host.
 
