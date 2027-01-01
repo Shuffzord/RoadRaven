@@ -1,7 +1,8 @@
 /**
  * Task Master: `.taskmaster/tasks/tasks.json` (older projects: `tasks/tasks.json`),
  * flat `{tasks: []}` or tagged `{"<tag>": {tasks: []}}`, with the current tag in
- * `.taskmaster/state.json`.
+ * `.taskmaster/state.json`. `.taskmaster/config.json` says when the tasks are
+ * kept in the tool's hosted service instead.
  */
 import type {
 	Category,
@@ -29,6 +30,7 @@ interface Source {
 
 const TASKS_FILE = /(^|\/)(\.taskmaster\/)?tasks\/tasks\.json$/;
 const STATE_FILE = /(^|\/)\.taskmaster\/state\.json$/;
+const CONFIG_FILE = /(^|\/)\.taskmaster\/config\.json$/;
 const NOT_PLANS =
 	/(^|\/)(node_modules|vendor|templates|fixtures|__fixtures__|test-fixtures|testdata)\//;
 
@@ -135,6 +137,27 @@ function currentTags(
 			current.set(file.path.slice(0, -".taskmaster/state.json".length), tag);
 	}
 	return current;
+}
+
+const HOSTED =
+	'the tasks are kept in Task Master\'s hosted service (storage type "api"), not in this folder; a tasks.json here may be an old copy';
+
+/**
+ * With `storage.type: "api"` in config.json the tool reads the tasks from its
+ * hosted service and never from the project (task-master-ai 0.43.1,
+ * packages/tm-core/src/modules/storage/services/storage-factory.ts:63-107;
+ * `init` writes the setting, scripts/init.js:736-746).
+ */
+function hostedProblems(files: PlanFile[]): PlanProblem[] {
+	return files
+		.filter((file) => {
+			if (!CONFIG_FILE.test(file.path)) return false;
+			const { data } = parseJson(file.text);
+			return (
+				isObject(data) && isObject(data.storage) && data.storage.type === "api"
+			);
+		})
+		.map(({ path }) => ({ path, message: HOSTED, notice: true }));
 }
 
 class Statuses {
@@ -273,9 +296,12 @@ export const taskMasterReader: PlanReader = {
 	format: "task-master",
 	label: "Task Master",
 	matches: (path) =>
-		(TASKS_FILE.test(path) || STATE_FILE.test(path)) && !NOT_PLANS.test(path),
+		(TASKS_FILE.test(path) ||
+			STATE_FILE.test(path) ||
+			CONFIG_FILE.test(path)) &&
+		!NOT_PLANS.test(path),
 	read(files) {
-		const problems: PlanProblem[] = [];
+		const problems = hostedProblems(files);
 		const statuses = new Statuses();
 		const current = currentTags(files, problems);
 		const sources = sourcesOf(files, problems);

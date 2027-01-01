@@ -94,6 +94,7 @@ describe("Task Master trees the tool wrote", () => {
 		const files = tree("five-tags");
 		// The task_NNN.md files `generate` wrote beside tasks.json are not read.
 		expect(files.map((f) => f.path)).toEqual([
+			".taskmaster/config.json",
 			".taskmaster/state.json",
 			".taskmaster/tasks/tasks.json",
 		]);
@@ -208,5 +209,49 @@ describe("Task Master files the tool did not write", () => {
 		// Hand-made: a merge conflict, and JSON that holds no task list.
 		for (const broken of ["<<<<<<< HEAD", { a: 1 }])
 			expect(reader.read([file(OWN, broken)]).problems).toHaveLength(1);
+	});
+});
+
+describe("Task Master hosted storage", () => {
+	// Hand-made from the tool's source, not from a run: the hosted choice of
+	// `init` needs an account. It adds this block to config.json
+	// (scripts/init.js:736-746), and for the local choice the one below (749-753).
+	const CONFIG = ".taskmaster/config.json";
+	const hosted = {
+		storage: {
+			type: "api",
+			apiEndpoint: "https://tryhamster.com/api",
+			operatingMode: "team",
+		},
+	};
+	const local = { storage: { type: "file", operatingMode: "solo" } };
+	const said = {
+		path: CONFIG,
+		message: expect.stringContaining("hosted service"),
+		notice: true,
+	};
+
+	it("says that the tasks are not in the folder", () => {
+		expect(reader.matches(CONFIG)).toBe(true);
+		expect(reader.read([file(CONFIG, hosted)])).toMatchObject({
+			nodes: [],
+			problems: [said],
+		});
+	});
+
+	it("says so beside a tasks.json left in the folder, which still shows", () => {
+		const files = tree("one-tag").map((f) =>
+			f.path === CONFIG
+				? file(CONFIG, { ...JSON.parse(f.text), ...hosted })
+				: f,
+		);
+		const { nodes, problems } = reader.read(files);
+		expect(nodes).toHaveLength(9);
+		expect(problems).toEqual([said]);
+	});
+
+	it("says nothing when the config keeps the tasks in the folder", () => {
+		for (const config of [local, {}, "{"])
+			expect(reader.read([file(CONFIG, config)]).problems).toEqual([]);
 	});
 });
