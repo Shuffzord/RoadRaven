@@ -133,3 +133,16 @@ describe("spec-kit code fences", () => {
 		expect(all).not.toContain("example");
 	});
 });
+
+describe("spec-kit titles with file names in them", () => {
+	it("keep their double underscores", () => {
+		const text =
+			"## Phase 1: Setup\n\n- [X] T001 Create the checkout package in src/checkout/__init__.py\n- [ ] T002 [P] Configure Jest in web/__tests__/setup.ts\n- [ ] T005 Add `__str__` and `__repr__` to the Money value object\n";
+		const phase = read({ "specs/001-a/tasks.md": text })[0].children?.[0];
+		expect(phase?.children?.map((n) => n.title)).toEqual([
+			"Create the checkout package in src/checkout/__init__.py",
+			"Configure Jest in web/__tests__/setup.ts",
+			"Add __str__ and __repr__ to the Money value object",
+		]);
+	});
+});

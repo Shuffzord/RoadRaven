@@ -45,11 +45,11 @@ function statusFromWords(words: string): string | undefined {
 	return undefined;
 }
 
-/** Markdown to plain words. */
+/** Markdown to plain words. "__" stays: task text names files (src/pkg/__init__.py). */
 function plain(text: string): string {
 	return text
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/\*\*|__|~~|`/g, "")
+		.replace(/\*\*|~~|`/g, "")
 		.replace(/✅|✔️?|☑️?|🎯|⚠️?|🚧|🔄|⏳/gu, "")
 		.replace(/\s+/g, " ")
 		.trim();
