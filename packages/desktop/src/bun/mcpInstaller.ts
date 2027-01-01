@@ -102,14 +102,12 @@ export function detectClaudeCode(): boolean {
 	return existsSync(getClaudeConfigPath()) || existsSync(claudeDir());
 }
 
-/** Path to the OpenCode config. OpenCode uses `~/.config` on Windows too. */
+/**
+ * Path to the OpenCode config. OpenCode uses `~/.config` on Windows too. It
+ * merges an opencode.jsonc next to this file, so RoadRaven leaves that alone.
+ */
 export function getOpenCodeConfigPath(): string {
 	return join(homeDir(), ".config", "opencode", "opencode.json");
-}
-
-/** JSONC variant of the OpenCode config — RoadRaven never writes to this one. */
-export function getOpenCodeJsoncPath(): string {
-	return join(homeDir(), ".config", "opencode", "opencode.jsonc");
 }
 
 /**
@@ -346,17 +344,10 @@ export function readClaudeConfig(): Record<string, unknown> | null {
 
 /**
  * Read + parse the OpenCode config. Returns null when the file does not
- * exist. THROWS when a sibling opencode.jsonc exists (RoadRaven only writes
- * .json and must not risk clobbering a JSONC config with comments) or when
- * the JSON fails to parse — callers must not overwrite a config they could
- * not safely read.
+ * exist. THROWS when the JSON fails to parse — callers must not overwrite a
+ * config they could not safely read.
  */
 export function readOpenCodeConfig(): Record<string, unknown> | null {
-	if (existsSync(getOpenCodeJsoncPath())) {
-		throw new Error(
-			"opencode.jsonc exists — RoadRaven only writes opencode.json and will not overwrite a JSONC config",
-		);
-	}
 	const path = getOpenCodeConfigPath();
 	if (!existsSync(path)) return null;
 	const raw = readFileSync(path, "utf-8");
@@ -425,7 +416,7 @@ export function isOpenCodeMcpInstalled(): boolean {
 		const serverPath = entry?.command?.[1];
 		return typeof serverPath === "string" && existsSync(serverPath);
 	} catch {
-		// Corrupt / jsonc config → treat as not installed (install will fail loudly).
+		// Corrupt config → treat as not installed (install will fail loudly).
 		return false;
 	}
 }
@@ -542,7 +533,7 @@ function registerOpenCodeHost(dest: string): {
 	});
 
 	try {
-		const existing = readOpenCodeConfig(); // throws on jsonc/corrupt — do NOT overwrite
+		const existing = readOpenCodeConfig(); // throws on corrupt — do NOT overwrite
 		const merged = mergeOpenCodeConfig(existing, dest);
 		writeClaudeConfig(openCodeConfigPath, merged);
 		steps.push({

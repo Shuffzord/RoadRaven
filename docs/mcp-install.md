@@ -93,8 +93,8 @@ afterwards.
 - If you have a skill named `orchestrate` or `work-node` in another folder that
   OpenCode reads, such as `~/.claude/skills/`, OpenCode uses RoadRaven's. Your
   files stay as they are.
-- If you have an `opencode.jsonc`, the wizard installs the skills but does not
-  edit that file. It shows the lines to add to it by hand.
+- If you have an `opencode.jsonc`, the wizard leaves it as it is and writes
+  `opencode.json` next to it. OpenCode reads both.
 - To remove the skills, delete those two folders. The app does not put them
   back unless you install again.
 
