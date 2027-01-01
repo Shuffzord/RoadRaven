@@ -37,12 +37,32 @@ with the name of the plan file to edit instead.
 
 ### spec-kit
 
-**Read:** `specs/<feature>/tasks.md`, and `.specify/feature.json` to know the current feature.
+Checked against specify-cli 1.5.1 (December 2026).
 
-Each feature is a card, each phase heading with tasks a card under it, and each
-checkbox a task. `[x]` is completed, `[~]` or `[/]` in progress, a struck-out
-`[-]` cancelled. The first unticked task of the current feature shows as in
-progress: the feature `feature.json` names, else the only partly ticked one.
+**Read:** the `tasks.md` of each feature folder: the folders under `specs/`,
+and the folder `.specify/feature.json` names, which may be anywhere in the
+project.
+
+Each feature is a card, each heading with tasks a card under it (a phase, and
+a section inside a phase), and each checkbox a task. spec-kit itself writes two
+marks: `[ ]` for a task to do, and `[X]` or `[x]` for one that is done.
+RoadRaven also understands three marks spec-kit does not write: `[~]` and `[/]`
+for in progress, and a struck-out `[-]` for cancelled. A feature shows once it
+has a `tasks.md`; its `spec.md` and `plan.md` are not plans and are not shown.
+
+spec-kit has no "in progress" mark. RoadRaven shows the current feature as in
+progress, and its first unticked task too once one of its tasks is ticked. The
+current feature is the one `.specify/feature.json` names; a `feature.json` that
+names a folder outside the one RoadRaven reads is not followed. spec-kit keeps
+that file out of git (since v0.16.1), so a fresh clone has none: without it,
+the current feature is the partly ticked one, when there is only one.
+
+**Not seen:** the `SPECIFY_FEATURE_DIRECTORY` environment variable, which
+spec-kit takes before `feature.json`. RoadRaven reads files only; spec-kit's
+scripts normally write the variable's folder into `feature.json`, and then it
+is followed. A named folder outside `specs/` is not found inside `templates/`,
+`examples/` and the other folders RoadRaven leaves out when it looks for
+checklists.
 
 ![Left: spec-kit plan files for a bike shop. Right: the same plan as a tree in RoadRaven's browser tab, its cards coloured done, in progress and not started](../screenshots/plan-readers/spec-kit.png)
 

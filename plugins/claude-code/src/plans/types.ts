@@ -59,6 +59,14 @@ export interface PlanReader {
 	label: string;
 	/** Is this repo-relative path one of this format's plan files (or a file it needs for status)? */
 	matches(path: string): boolean;
-	/** All matched files of one repo, sorted by path. Must not throw on any content. */
-	read(files: PlanFile[]): PlanResult;
+	/**
+	 * Paths among all the plan files found that are this format's too, which
+	 * their names do not tell and only the files' text can.
+	 */
+	claims?(files: PlanFile[], root?: string): string[];
+	/**
+	 * Its files of one repo, sorted by path. `root` is the folder the paths are
+	 * in, when the caller knows it. Must not throw on any content.
+	 */
+	read(files: PlanFile[], root?: string): PlanResult;
 }
