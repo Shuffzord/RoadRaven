@@ -49,6 +49,7 @@ marks: `[ ]` for a task to do, and `[X]` or `[x]` for one that is done.
 RoadRaven also understands three marks spec-kit does not write: `[~]` and `[/]`
 for in progress, and a struck-out `[-]` for cancelled. A feature shows once it
 has a `tasks.md`; its `spec.md` and `plan.md` are not plans and are not shown.
+Until then, a `plan.md` with checkboxes can show under Checklists.
 
 spec-kit has no "in progress" mark. RoadRaven shows the current feature as in
 progress, and its first unticked task too once one of its tasks is ticked. The
