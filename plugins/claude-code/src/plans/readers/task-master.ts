@@ -41,6 +41,10 @@ const CATEGORIES: [RegExp, Category][] = [
 const isObject = (v: unknown): v is Json =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** `{}` is the file the tool creates before its first write: no tasks yet. */
+const isEmptyObject = (v: unknown): boolean =>
+	isObject(v) && Object.keys(v).length === 0;
+
 const objects = (v: unknown): Json[] =>
 	Array.isArray(v) ? v.filter(isObject) : [];
 
@@ -90,7 +94,7 @@ function parseTags(
 ): { tags?: Tag[]; problem?: string } {
 	const { data, error } = parseJson(raw);
 	if (error) return own || raw.includes('"tasks"') ? { problem: error } : {};
-	const tags = tagsOf(data);
+	const tags = isEmptyObject(data) ? [] : tagsOf(data);
 	if (own) return tags ? { tags } : { problem: "no task list in this file" };
 	return tags && looksLikeTaskMaster(tags) ? { tags } : {};
 }

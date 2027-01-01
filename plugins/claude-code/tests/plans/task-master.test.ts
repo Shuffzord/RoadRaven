@@ -165,6 +165,13 @@ describe("Task Master trees the tool wrote", () => {
 		expect(stableKeys(before.nodes)).toHaveLength(10);
 		expect(stableKeys(after.nodes)).toEqual(stableKeys(before.nodes));
 	});
+
+	it("reads the empty object the tool creates before its first write as an empty plan", () => {
+		// The whole file, as file-operations.ts:190 writes it; `list` shows no tasks for it.
+		const { nodes, problems } = reader.read([file(OWN, "{}")]);
+		expect(nodes.flatMap((n) => n.children ?? [])).toEqual([]);
+		expect(problems).toEqual([]);
+	});
 });
 
 describe("Task Master files the tool did not write", () => {
@@ -189,6 +196,7 @@ describe("Task Master files the tool did not write", () => {
 		for (const data of [
 			{ tasks: [{ label: "build", type: "shell" }] },
 			{ a: 1 },
+			{},
 			"// x",
 		]) {
 			const result = reader.read([file("tasks/tasks.json", data)]);
