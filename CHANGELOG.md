@@ -3,6 +3,52 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Plan readers: checked against each tool's current release, and fixed.**
+  Each reader was compared with its tool's current release, installed and
+  run: spec-kit (specify-cli 1.5.1), GSD Core 1.26.0, BMad Method 7.3.0, Task
+  Master 0.43.1 and Backlog.md 2.1.1. What was wrong:
+  - **BMAD:** the reader read the files of BMad 6. In a BMad 7 project,
+    tickets that were only a row in `tickets.toml`, bugs, spikes and
+    initiatives were missing, and a story with a result file showed twice.
+  - **GSD:** workstreams were not read, so a project that plans in them
+    showed nothing, and a phase was called done on a tick in the roadmap. GSD
+    Core goes by the files: a summary file finishes a plan, and a passed
+    verification report completes a phase.
+  - **spec-kit:** a feature folder outside `specs/` that
+    `.specify/feature.json` names was read as a plain checklist, and `__` was
+    dropped from titles, so `__init__.py` showed as `init.py`.
+  - **Task Master:** the empty file Task Master creates before its first
+    task was reported as having no task list, and a project that keeps its
+    tasks in Task Master's hosted service got "No plan tasks found" with no
+    reason.
+  - **Backlog.md:** the finished status was told by its name, where
+    Backlog.md takes the last entry of `statuses`. A stray file in a task
+    folder became a card, and the cards were not in the order of
+    `backlog task list`.
+
+  What each reader reads, and what it does not:
+  [Plan readers](docs/plan-readers.md).
+
+### Changed
+
+- **BMad 6 projects are no longer read.** A project whose plan is still in
+  `sprint-status.yaml`, `epics.md` and story files shows no BMAD cards, and
+  the command says once that `bmad migrate` converts the plan.
+- **The sample plans are made with the tools.** The five tools' samples in
+  `samples/fixtures/plans` were made again with the releases named above, and
+  each tool accepts its sample. Files that a tool has an AI agent write were
+  written after the tool's templates. The samples were written by hand
+  before. The pictures in the docs show the new samples.
+- Plan files are searched 12 folders deep (was 8): a BMad 7 program keeps its
+  tickets seven folders under the project's own.
+- GSD phases have two new statuses: **Executed**, when every plan is finished
+  and no verification report has passed, and **Needs review**, when the report
+  asks for a person. "Human needed" and "Gaps found" are gone.
+
 ## [0.9.7] - 2027-01-01
 
 ### Added
