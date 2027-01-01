@@ -86,11 +86,48 @@ as in progress.
 
 ### Backlog.md
 
-**Read:** the task, draft and milestone files under `backlog/`, and `config.yml`.
+Checked against Backlog.md 2.1.1 (December 2026).
+
+**Read:** in `backlog/`, `.backlog/` or the folder that `backlog.config.yml`
+names: the tasks `tasks/<prefix>-*.md` and `completed/<prefix>-*.md` (`task-`
+unless the config sets `task_prefix`), the drafts `drafts/draft-*.md`, and the
+milestones `milestones/m-*.md` and `archive/milestones/m-*.md`. The config is
+`config.yml` in that folder or `backlog.config.yml` beside it, and it may lie
+below the folder you run in. Any other file in these folders is not a task for
+Backlog.md and is not shown.
 
 Milestones hold tasks, subtasks sit under their parent task, and acceptance
-criteria are cards under their task. A task keeps its `status`, spelled as
-`config.yml` lists it; a ticked criterion is done.
+criteria are cards under their task. A task keeps its `status`, spelled as the
+config lists it; a task without one shows as "No Status", as in Backlog.md. A
+ticked criterion is done.
+
+**Which status is finished:** the last entry of `statuses` in the config, as
+Backlog.md has it. The first entry is not started and every other status is in
+progress. Their names do not matter: with `["Backlog", "Doing", "Done",
+"Verified"]` only "Verified" is finished. A `backlog/` folder without a config
+is not a project for Backlog.md; it is still shown, and there the names of the
+statuses decide.
+
+**Order:** as `backlog task list` has it: the statuses in the config's order,
+and within one status by `ordinal`, then priority, then id. Subtasks are in
+id order.
+
+A subtask that names another milestone than its parent's is shown in that
+milestone, where Backlog.md counts it, and its notes name the parent.
+
+In a workspace (`projects:` in the config) each project is a group, in the
+order of `backlog workspace list`. A project's milestone that a milestone of
+the workspace links to is shown under it, as "[web] Launch".
+
+**Limits:**
+
+- Only the files as they are checked out are read. Backlog.md by default also
+  lists tasks, and newer states of a task, that exist only on another git
+  branch; those are not shown.
+- Tasks in `completed/` are shown, though Backlog.md's board leaves them out.
+  Archived tasks and archived drafts are not shown. An archived milestone is
+  shown while a task still names it.
+- Definition of Done items are not shown.
 
 ![Left: Backlog.md plan files for a bike shop. Right: the same plan as a tree in RoadRaven's browser tab, its cards coloured done, in progress and not started](../screenshots/plan-readers/backlog.png)
 
