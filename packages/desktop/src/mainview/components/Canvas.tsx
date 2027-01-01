@@ -4,7 +4,7 @@ import Tree from "react-d3-tree";
 import { useShallow } from "zustand/react/shallow";
 import type { NodeStatus } from "../../../../../packages/core/src/schema";
 import { defaultStatusFor } from "../../../../../packages/core/src/statusCategory";
-import ravenLogo from "../assets/raven-logo.svg";
+import ravenLogo from "../assets/raven-logo.svg?inline";
 import { useCanvasFocusController } from "../hooks/useCanvasFocusController";
 import { useCanvasViewport } from "../hooks/useCanvasViewport";
 import { useFileActions } from "../hooks/useFileActions";
@@ -496,11 +496,11 @@ export function Canvas() {
 					<div
 						className="absolute inset-0 opacity-[0.04] bg-rv-text-primary"
 						style={{
-							maskImage: `url(${ravenLogo})`,
+							maskImage: `url("${ravenLogo}")`,
 							maskSize: "contain",
 							maskRepeat: "no-repeat",
 							maskPosition: "center",
-							WebkitMaskImage: `url(${ravenLogo})`,
+							WebkitMaskImage: `url("${ravenLogo}")`,
 							WebkitMaskSize: "contain",
 							WebkitMaskRepeat: "no-repeat",
 							WebkitMaskPosition: "center",

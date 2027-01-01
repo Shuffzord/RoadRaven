@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import ravenLogo from "../assets/raven-logo.svg";
+import ravenLogo from "../assets/raven-logo.svg?inline";
 import { SAMPLES } from "../samples";
 import { useEventApiStore } from "../store/eventApiStore";
 
@@ -58,11 +58,11 @@ export function WelcomeScreen({
 						aria-hidden="true"
 						className="w-[48px] h-[48px] bg-rv-accent"
 						style={{
-							maskImage: `url(${ravenLogo})`,
+							maskImage: `url("${ravenLogo}")`,
 							maskSize: "contain",
 							maskRepeat: "no-repeat",
 							maskPosition: "center",
-							WebkitMaskImage: `url(${ravenLogo})`,
+							WebkitMaskImage: `url("${ravenLogo}")`,
 							WebkitMaskSize: "contain",
 							WebkitMaskRepeat: "no-repeat",
 							WebkitMaskPosition: "center",
