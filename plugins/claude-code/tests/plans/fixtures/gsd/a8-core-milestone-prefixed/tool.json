@@ -1,0 +1,39 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "2-01",
+			"name": "Trail records",
+			"status": "Executed",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "02-01-01",
+					"objective": null,
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "2-02",
+			"name": "Photo attachments",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "02-02-01",
+					"objective": null,
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "2-03",
+			"name": "Share summary",
+			"status": "Pending",
+			"plan_count": 0
+		}
+	]
+}

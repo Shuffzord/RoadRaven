@@ -1,0 +1,44 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "1",
+			"name": "Trail records",
+			"status": "Pending",
+			"plan_count": 0
+		},
+		{
+			"number": "2",
+			"name": "Photo attachments",
+			"status": "Pending",
+			"plan_count": 0
+		},
+		{
+			"number": "3",
+			"name": "Share summary",
+			"status": "Pending",
+			"plan_count": 0
+		},
+		{
+			"number": "PAY",
+			"name": "Payment gateway",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "PAY-01",
+					"objective": "Charge a card",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "AUD-2",
+			"name": "Audit log",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		}
+	]
+}
