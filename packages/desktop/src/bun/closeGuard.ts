@@ -3,12 +3,26 @@ import type { WillCloseEvent } from "./platform/window";
 
 export const CONFIRM_CLOSE_TIMEOUT_MS = 3000;
 
+/** `asking`: the user has not decided yet, ask again. */
+type CloseAnswer = { allow: boolean; asking?: boolean };
+
 export interface CloseGuardDeps {
 	/** Ask the renderer whether the window may close (webview confirmClose). */
-	confirmClose: () => Promise<{ allow: boolean }>;
+	confirmClose: () => Promise<CloseAnswer>;
 	/** Close the window programmatically (platform closeMainWindow). */
 	closeWindow: () => void;
 	timeoutMs?: number;
+}
+
+export interface CloseGuard {
+	/** Handler for a request to close the window or quit the app. */
+	onCloseRequest: (event: WillCloseEvent) => void;
+	/**
+	 * Lets the app end without the question, for an update's restart, which has
+	 * asked already (mainview/lib/updateActions.ts). Call the returned function
+	 * when that restart did not happen.
+	 */
+	approve: () => () => void;
 }
 
 /**
@@ -25,50 +39,62 @@ export interface CloseGuardDeps {
  * close back through will-close: the second event then answers allow.
  *
  * A renderer that times out or throws is treated as allow so it can never
- * trap the user in the window.
+ * trap the user in the window. The time limit is for a renderer that is gone,
+ * not for the user: while its dialog is open the renderer answers `asking`,
+ * and it is asked again until there is a verdict.
  */
-export function createCloseGuard(
-	deps: CloseGuardDeps,
-): (event: WillCloseEvent) => void {
+export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
 	const timeoutMs = deps.timeoutMs ?? CONFIRM_CLOSE_TIMEOUT_MS;
 	let closeApproved = false;
 	let confirmInFlight = false;
 
-	return (event) => {
-		if (closeApproved) {
-			event.response = { allow: true };
-			return;
-		}
-		event.response = { allow: false };
-		if (confirmInFlight) return;
-		confirmInFlight = true;
-		void confirmWithTimeout(deps.confirmClose, timeoutMs).then((allow) => {
-			confirmInFlight = false;
-			if (!allow) return;
+	return {
+		approve: () => {
 			closeApproved = true;
-			deps.closeWindow();
-		});
+			return () => {
+				closeApproved = false;
+			};
+		},
+		onCloseRequest: (event) => {
+			event.response = { allow: closeApproved };
+			if (closeApproved || confirmInFlight) return;
+			confirmInFlight = true;
+			void askUntilDecided(deps.confirmClose, timeoutMs).then((allow) => {
+				confirmInFlight = false;
+				if (!allow) return;
+				closeApproved = true;
+				deps.closeWindow();
+			});
+		},
 	};
+}
+
+async function askUntilDecided(
+	confirmClose: CloseGuardDeps["confirmClose"],
+	timeoutMs: number,
+): Promise<boolean> {
+	let answer = await confirmWithTimeout(confirmClose, timeoutMs);
+	while (answer.asking) {
+		answer = await confirmWithTimeout(confirmClose, timeoutMs);
+	}
+	return answer.allow;
 }
 
 async function confirmWithTimeout(
 	confirmClose: CloseGuardDeps["confirmClose"],
 	timeoutMs: number,
-): Promise<boolean> {
+): Promise<CloseAnswer> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<boolean>((resolve) => {
+	const timeout = new Promise<CloseAnswer>((resolve) => {
 		timer = setTimeout(() => {
 			bunLogger.warn`confirmClose: renderer silent for ${timeoutMs}ms; allowing close`;
-			resolve(true);
+			resolve({ allow: true });
 		}, timeoutMs);
 	});
-	const answer = confirmClose().then(
-		(r) => r.allow,
-		(err) => {
-			bunLogger.error`confirmClose failed: ${String(err)}; allowing close`;
-			return true;
-		},
-	);
+	const answer = confirmClose().catch((err): CloseAnswer => {
+		bunLogger.error`confirmClose failed: ${String(err)}; allowing close`;
+		return { allow: true };
+	});
 	try {
 		return await Promise.race([answer, timeout]);
 	} finally {

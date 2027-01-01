@@ -125,6 +125,20 @@ describe("fileRpc handlers (v0.8.2)", () => {
 		expect(atomicWrite).not.toHaveBeenCalled();
 	});
 
+	it("saveFileAs tells a failed write from a cancel", async () => {
+		const { ctx } = makeCtx();
+		const handlers = createFileRpcHandlers(ctx);
+		const loaded = await handlers.loadFile({ path: SINGLE_ROOT });
+		if (!loaded.data) throw new Error("fixture failed to load");
+		const path = join(FIXTURES, "no-permission", "plan.json");
+		vi.mocked(pickSaveFilePath).mockResolvedValueOnce(path);
+		vi.mocked(atomicWrite).mockRejectedValueOnce(new Error("EACCES"));
+
+		await expect(handlers.saveFileAs({ schema: loaded.data })).resolves.toEqual(
+			{ filePath: null, failedPath: path },
+		);
+	});
+
 	it("saveFileAs writes the root only and reports linkedFilesNotCopied (A6)", async () => {
 		const { ctx } = makeCtx();
 		const handlers = createFileRpcHandlers(ctx);

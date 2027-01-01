@@ -91,9 +91,12 @@ function errorMessage(error: unknown): string {
 
 export function createUpdateService({
 	flushPending,
+	approveQuit = () => () => undefined,
 	seam = platformUpdater,
 }: {
 	flushPending: () => Promise<void>;
+	/** CloseGuard.approve: the renderer has asked about unsaved work already. */
+	approveQuit?: () => () => void;
 	seam?: UpdaterSeam;
 }): UpdateService {
 	let state: UpdateState = { status: "idle" };
@@ -178,6 +181,7 @@ export function createUpdateService({
 	}
 
 	async function apply(): Promise<void> {
+		const quitIsOff = approveQuit();
 		try {
 			// R3: an async before-quit handler gets no event-loop time under
 			// applyUpdate, so pending saves are flushed here, first.
@@ -186,6 +190,7 @@ export function createUpdateService({
 		} catch (error) {
 			setState({ status: "error", message: errorMessage(error) });
 		}
+		quitIsOff(); // still running: the restart did not happen
 	}
 
 	return {

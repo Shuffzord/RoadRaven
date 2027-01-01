@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isGeneratedView } from "../../planView";
 import { serializeFileOperation } from "../fileOperationQueue";
+import { reportFailedSaveAs } from "../lib/saveAsFailure";
 import { electroview } from "../rpc";
 import { hasUnsavedEdits, useRoadmapStore } from "../store/roadmapStore";
 
@@ -112,8 +113,9 @@ async function flushNowSerialized(): Promise<void> {
 	if (state.isUntitled || !state.filePath) {
 		// A fresh File > New or sample has no disk path but also no edits yet —
 		// neither should pop the Save As dialog on its own (v0.8.2 F7). Only
-		// prompt once the user has actually changed something.
-		if (!hasUnsavedEdits(state)) {
+		// prompt once the user has actually changed something. And not while the
+		// "Save changes?" question of a close is open: it offers Save As itself.
+		if (!hasUnsavedEdits(state) || state.pendingDiscard) {
 			return;
 		}
 		// WR-01 (Wave 3 review): mark saveState="saving" BEFORE the dialog opens
@@ -127,6 +129,7 @@ async function flushNowSerialized(): Promise<void> {
 			const result = await electroview.rpc.request.saveFileAs({
 				schema: state.schema,
 			});
+			reportFailedSaveAs(result);
 			if (result?.filePath) {
 				useRoadmapStore.setState({
 					filePath: result.filePath,

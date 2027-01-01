@@ -31,6 +31,7 @@
     "demo:record": "bun run --cwd packages/desktop test:e2e --config=scripts/demo/playwright.config.ts",
     "demo:build": "bun run --cwd packages/desktop build --config vite.demo.config.ts",
     "theme:lint": "bun run --cwd packages/desktop theme:lint",
+    "release": "bun scripts/release.ts",
     "release:smoke": "bun scripts/release-smoke.ts",
     "release:verify": "bun scripts/release-verify.ts",
     "verify": "bun run test && bun run test:typecheck && bun run test:typecheck:tests && bun run test:build && bun run test:lint && bunx fallow --summary",

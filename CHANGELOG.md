@@ -3,6 +3,46 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Security
+
+- **The desktop app's agent connection refuses web pages.** The app's local
+  WebSocket for agents accepted any client on the computer, a page open in the
+  browser included. A handshake that carries an `Origin` header is now refused
+  with 403. Agents and the MCP server are not affected: their clients send
+  none. Browser mode already had this check and a token.
+
+### Added
+
+- **RoadRaven for the Mac.** The desktop app runs on macOS 14 and newer, on
+  Apple Silicon and Intel. Install it with the line Linux uses:
+  `curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.sh | sh`.
+  It updates itself like on Windows and Linux. RoadRaven has no paid Apple
+  developer account, so a download with a browser needs one extra step; the
+  README says which.
+
+### Fixed
+
+- **Closing the window no longer throws away unsaved work after 3 seconds.**
+  With a new roadmap that had no file yet, the app asked "Save changes to this
+  roadmap?" and closed by itself while you were still choosing. It now waits
+  for your answer. Since 0.8.2, on all systems.
+- **No save dialog on top of that question.** An unsaved new roadmap asks for
+  a file every 30 seconds; it now waits while the question is open.
+- **Linux: starting RoadRaven while it is running shows the running window.**
+  It opened a Chromium browser window with a search page.
+- **Save As says when the file could not be written**, for example in a folder
+  without write permission. It closed without a word.
+
+### Changed
+
+- **The app runs on Electrobun 2.0.8** (was 2.0.1). The Linux download grows
+  from 179 MB to 209 MB, and the first update after this one is a full
+  download, not a small patch.
+- **A release is one command**, `bun run release X.Y.Z`, with a rehearsal that
+  publishes nothing ([docs/releasing.md](docs/releasing.md)).
+
 ## [0.9.5] - 2026-12-31
 
 ### Added

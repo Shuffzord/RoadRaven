@@ -88,31 +88,25 @@ The desktop app version has ONE source: `packages/desktop/package.json`.
 renderer's `__APP_VERSION__` Vite define (`src/mainview/lib/appVersion.ts`)
 all read it at build/run time — never add a version literal to source.
 
-To release a new version:
+To release a new version, on an up-to-date `master` with the changes written
+under `## [Unreleased]` in `CHANGELOG.md`:
 
 ```bash
-bun scripts/bump-version.ts X.Y.Z   # from the repo root; validate-then-write,
-                                     # aborts without touching anything on a mismatch
+bun run release X.Y.Z --rehearse   # go through every step, publish nothing
+bun run release X.Y.Z              # release it; run it again after a failure
 ```
 
-It rewrites the three publishable package.json files (desktop, core,
-plugins/claude-code) and the literal pins in
-`plugins/claude-code/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`,
-plus both
-version fields in `plugins/claude-code/server.json` (MCP Registry metadata)
-and every `@roadraven/mcp@X.Y.Z` pin in `plugins/claude-code/README.md`,
-and the three workspace `version` fields in `bun.lock`.
+It bumps the version, moves the pins in `README.md` and `docs/`, runs the
+checks, opens and merges the release PR, tags, and publishes. It asks before
+every step that cannot be taken back, and npm still needs a person's 2FA.
+Details: [docs/releasing.md](docs/releasing.md).
 
-It does NOT touch prose: grep `README.md` and `docs/` for the previous
-version (`vX.Y.Z`, `@roadraven/mcp@X.Y.Z`) and update those pins by hand,
-add the `## [X.Y.Z] - date` entry to `CHANGELOG.md`, then commit as
-`chore(release): bump version to X.Y.Z`. Running the script with the current
-version is a safe no-op and doubles as a consistency check.
-
-The full release runbook is [docs/releasing.md](docs/releasing.md):
-`bun run release:smoke` before tagging (install and upgrade in an isolated
-Claude config), the tag, npm stage approval, MCP Registry, then
-`bun run release:verify`.
+`bun scripts/bump-version.ts X.Y.Z` is the bump alone: the three publishable
+package.json files (desktop, core, plugins/claude-code), the plugin and
+marketplace manifests, `plugins/claude-code/server.json` (MCP Registry
+metadata), the `@roadraven/mcp@X.Y.Z` pins in `plugins/claude-code/README.md`
+and the workspace versions in `bun.lock`. It aborts without touching anything
+on a mismatch, and with the current version it is a consistency check.
 
 ## Electrobun-specific patterns
 
