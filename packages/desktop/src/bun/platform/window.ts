@@ -9,8 +9,12 @@
 // by inference (e.g. `ReturnType<typeof createMainWindow<AppRpc>>`) instead
 // of importing BrowserView/BrowserWindow themselves.
 
+import { getLogger } from "@logtape/logtape";
 import type { ElectrobunRPCSchema } from "electrobun/bun";
-import { BrowserView, BrowserWindow } from "electrobun/bun";
+import { BrowserView, BrowserWindow, BuildConfig } from "electrobun/bun";
+import { configureWindowsTaskbar } from "./windowsTaskbar";
+
+const taskbarCleanup = new WeakMap<object, () => void>();
 
 /**
  * Wraps BrowserView.defineRPC<Schema>({...}) — defines the bun-side RPC
@@ -36,7 +40,24 @@ type RpcInstance = NonNullable<DefaultWindowOptions["rpc"]>;
 export function createMainWindow<Rpc extends RpcInstance>(
 	opts: ConstructorParameters<typeof BrowserWindow<Rpc>>[0],
 ) {
-	return new BrowserWindow<Rpc>(opts);
+	if (process.platform !== "win32" || !BuildConfig.getSync().isPackaged) {
+		return new BrowserWindow<Rpc>(opts);
+	}
+	// Give the shell a complete identity before the window enters the taskbar.
+	const window = new BrowserWindow<Rpc>({ ...opts, hidden: true });
+	try {
+		taskbarCleanup.set(window, configureWindowsTaskbar(window.ptr));
+	} catch (error) {
+		getLogger(["bun", "window"]).error(
+			"Could not configure Windows taskbar: {error}",
+			{ error },
+		);
+	}
+	if (!opts?.hidden) {
+		if (opts?.activate === false) window.showInactive();
+		else window.show();
+	}
+	return window;
 }
 
 // The window returned by createMainWindow, without callers naming BrowserWindow.
@@ -90,5 +111,14 @@ export function onWillClose(
  * re-enter the will-close callback.
  */
 export function closeMainWindow(win: MainWindowLike): void {
+	try {
+		taskbarCleanup.get(win)?.();
+	} catch (error) {
+		getLogger(["bun", "window"]).error(
+			"Could not clear Windows taskbar properties: {error}",
+			{ error },
+		);
+	}
+	taskbarCleanup.delete(win);
 	win.close();
 }
