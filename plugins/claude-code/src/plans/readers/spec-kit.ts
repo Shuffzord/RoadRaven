@@ -1,7 +1,10 @@
 /**
- * GitHub Spec Kit: one `specs/<feature>/tasks.md` per feature, `## Phase`
- * headings and checkbox tasks. `.specify/feature.json` names the current one.
+ * GitHub Spec Kit: one `tasks.md` per feature folder, `## Phase` headings and
+ * checkbox tasks. Feature folders are under `specs/`, or wherever
+ * `.specify/feature.json` says the current one is. Checked against
+ * specify-cli 1.5.1 (tag v1.5.1); `file:line` below is its source at that tag.
  */
+import { isAbsolute, posix, relative, resolve } from "node:path";
 import { stripSpans } from "../text";
 import type { PlanFile, PlanNode, PlanReader, PlanStatus } from "../types";
 
@@ -17,7 +20,10 @@ const STATUSES: PlanStatus[] = [
 	{ id: DONE, label: "Completed", category: "done" },
 ];
 
-const TASKS = /(^|\/)specs\/(.+\/)?tasks\.md$/i;
+const TASKS = /(^|\/)tasks\.md$/i;
+/** A feature's plan is a design document, not a task list (scripts/bash/common.sh:234-240). */
+const PLAN = /(^|\/)plan\.md$/;
+const IN_SPECS = /(^|\/)specs\//i;
 const POINTER = /(^|\/)\.specify\/feature\.json$/;
 /** Templates, vendored tool sources, test data, and Kiro's own specs folder. */
 const FOREIGN =
@@ -274,7 +280,7 @@ function parse(text: string): Parsed {
 }
 
 interface Feature {
-	/** Everything before `specs/`: "" for the repo's own project. */
+	/** The folder that holds its `.specify/`: "" for the repo's own project. */
 	project: string;
 	dir: string;
 	node: PlanNode;
@@ -282,6 +288,8 @@ interface Feature {
 
 const GENERIC =
 	/^(?:implementation\s+)?(?:tasks?|task (?:list|breakdown)|任务(?:清单|列表)?)\s*(?:[:：\-—–]\s*|$)/i;
+/** The tool's FEATURE_NUM: digits, or a timestamp (create-new-feature.sh:358, 383). */
+const NUMBER = /^(\d{8}-\d{6}|\d+)[-_]/;
 
 function featureTitle(heading: string | undefined, folder: string): string {
 	const title = plain(heading ?? "")
@@ -292,14 +300,18 @@ function featureTitle(heading: string | undefined, folder: string): string {
 		)
 		.trim();
 	if (title && !/\[.*\]/.test(title)) return title;
-	return folder.replace(/^\d+[-_]/, "").replace(/[-_/]+/g, " ") || "Tasks";
+	return folder.replace(NUMBER, "").replace(/[-_/]+/g, " ") || "Tasks";
 }
 
-function feature(file: PlanFile): Feature {
-	const dir = file.path.slice(0, file.path.lastIndexOf("/"));
+const dirOf = (path: string) =>
+	path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/** `owner`: the project whose pointer names the folder, for one outside `specs/`. */
+function feature(file: PlanFile, owner = ""): Feature {
+	const dir = dirOf(file.path);
 	const at = /(^|\/)specs(\/|$)/i.exec(dir);
-	const project = at ? dir.slice(0, at.index) : "";
-	const folder = at ? dir.slice(at.index + at[0].length) : dir;
+	const project = at ? dir.slice(0, at.index) : owner;
+	const folder = at ? dir.slice(at.index + at[0].length) : posix.basename(dir);
 	const parsed = parse(file.text);
 	const node: PlanNode = {
 		title: featureTitle(parsed.title, folder),
@@ -309,25 +321,91 @@ function feature(file: PlanFile): Feature {
 		type: "milestone",
 		source: file.path,
 		stableKey: `feature:${dir}`,
-		key: /(?:^|\/)(\d+)[-_][^/]*$/.exec(folder)?.[1],
+		key: NUMBER.exec(posix.basename(folder))?.[1],
 		children: parsed.nodes,
 	};
 	return { project, dir, node };
 }
 
-/** The feature directory each `.specify/feature.json` points at. */
-function pointers(files: PlanFile[]): Map<string, string> {
-	const out = new Map<string, string>();
+/**
+ * What a pointer file says, read as the tool reads it: as JSON, and failing
+ * that its first such line (scripts/bash/common.sh:95-132).
+ */
+function pointerValue(text: string): string | undefined {
+	try {
+		const value = JSON.parse(text)?.feature_directory;
+		if (typeof value === "string" && value) return value;
+	} catch {
+		// Half written: the line may still be whole.
+	}
+	return /"feature_directory"\s*:\s*"([^"]*)"/.exec(text)?.[1] || undefined;
+}
+
+/**
+ * The folder a pointer names, as a path from the folder being read; undefined
+ * when it is not in it. The tool takes the value from the folder that holds
+ * `.specify/`, or as it stands when absolute (common.sh:204-210).
+ */
+function pointed(
+	project: string,
+	value: string,
+	root?: string,
+): string | undefined {
+	// An absolute value cannot be placed without knowing where this folder is.
+	if (root === undefined && isAbsolute(value)) return undefined;
+	const from = root ?? "/unknown";
+	// "\": what the tool's PowerShell scripts write on Windows.
+	const to = relative(from, resolve(from, project, value.replace(/\\+/g, "/")));
+	const dir = to.replace(/\\/g, "/");
+	const outside = dir === ".." || dir.startsWith("../") || isAbsolute(to);
+	return outside ? undefined : dir;
+}
+
+/** Each project's pointer: the folder it names, if that is in what is read. */
+function pointers(
+	files: PlanFile[],
+	root?: string,
+): Map<string, string | undefined> {
+	const out = new Map<string, string | undefined>();
 	for (const file of files) {
-		if (!POINTER.test(file.path)) continue;
-		const project = file.path.replace(POINTER, "");
+		// A pointer in test data or a vendored copy is not this repo's.
+		if (!POINTER.test(file.path) || FOREIGN.test(file.path)) continue;
 		// A broken or half-written pointer is no evidence, not a problem.
-		const value = /"feature_directory"\s*:\s*"([^"]*)"/.exec(file.text)?.[1];
-		if (!value) continue;
-		const dir = value.replace(/\\\\?/g, "/").replace(/^\.\/|\/+$/g, "");
-		out.set(project, project ? `${project}/${dir}` : dir);
+		const value = pointerValue(file.text);
+		if (value === undefined) continue;
+		const project = file.path.replace(POINTER, "");
+		out.set(project, pointed(project, value, root));
 	}
 	return out;
+}
+
+/** A task list known by its path: one under `specs/`. */
+const inSpecs = (path: string) =>
+	TASKS.test(path) && IN_SPECS.test(path) && !FOREIGN.test(path);
+
+/** A feature's task list: under `specs/`, or in the folder a pointer names. */
+const isTasks = (path: string, named: Set<string | undefined>) =>
+	inSpecs(path) || (TASKS.test(path) && named.has(dirOf(path)));
+
+/**
+ * What the pointers add to the files known by their path: the task list of a
+ * named folder outside `specs/`, and each `plan.md` that is surely a feature's,
+ * beside a task list or under the `specs/` of a project with a pointer.
+ */
+function claims(files: PlanFile[], root?: string): string[] {
+	const current = pointers(files, root);
+	const named = new Set(current.values());
+	const paths = files.map((f) => f.path);
+	const features = new Set([
+		...named,
+		...paths.filter((p) => isTasks(p, named)).map(dirOf),
+	]);
+	const specs = [...current.keys()].map((p) => (p ? `${p}/specs/` : "specs/"));
+	return paths.filter((path) =>
+		PLAN.test(path)
+			? features.has(dirOf(path)) || specs.some((s) => path.startsWith(s))
+			: isTasks(path, named),
+	);
 }
 
 /** The first unticked task, marking the headings above it as under way. */
@@ -342,15 +420,8 @@ function startNext(nodes: PlanNode[]): boolean {
 	return false;
 }
 
-/**
- * The next task counts as under way only where the current feature is certain:
- * the one the pointer names, else the only partly ticked one of its project.
- */
-function markCurrent(features: Feature[], pointed: string | undefined): void {
-	const named = features.find((f) => f.dir === pointed);
-	const partly = features.filter((f) => f.node.status === ACTIVE);
-	const current = named ?? (partly.length === 1 ? partly[0] : undefined);
-	if (!current || current.node.status === DONE) return;
+function start(current: Feature): void {
+	if (current.node.status === DONE) return;
 	if (current.node.status === ACTIVE) startNext(current.node.children ?? []);
 	current.node.status = ACTIVE;
 }
@@ -362,18 +433,47 @@ function byProject(features: Feature[]): Map<string, Feature[]> {
 	return out;
 }
 
+const within = (dir: string, project: string) =>
+	project === "" || dir === project || dir.startsWith(`${project}/`);
+
+/**
+ * The next task counts as under way only where the current feature is certain:
+ * the one a pointer names, and no other under that pointer's project. Where
+ * there is no pointer (the tool keeps it out of git, so a fresh clone has
+ * none), the only partly ticked feature of a project.
+ */
+function markCurrent(
+	features: Feature[],
+	current: Map<string, string | undefined>,
+): void {
+	const named = new Set(current.values());
+	const projects = [...current.keys()];
+	const unpointed = features.filter(
+		(f) => !projects.some((p) => within(f.dir, p)),
+	);
+	for (const f of features) if (named.has(f.dir)) start(f);
+	for (const own of byProject(unpointed).values()) {
+		const partly = own.filter((f) => f.node.status === ACTIVE);
+		if (partly.length === 1) start(partly[0]);
+	}
+}
+
 export const specKitReader: PlanReader = {
 	format: "spec-kit",
 	label: "Spec Kit",
-	matches: (path) =>
-		POINTER.test(path) || (TASKS.test(path) && !FOREIGN.test(path)),
-	read: (files) => {
-		const features = files.filter((f) => !POINTER.test(f.path)).map(feature);
-		const current = pointers(files);
-		const projects = byProject(features);
+	matches: (path) => POINTER.test(path) || inSpecs(path),
+	claims,
+	read: (files, root) => {
+		const current = pointers(files, root);
+		const named = new Set(current.values());
+		const owner = (dir: string) =>
+			[...current].find(([, to]) => to === dir)?.[0];
+		const features = files
+			.filter((f) => isTasks(f.path, named))
+			.map((f) => feature(f, owner(dirOf(f.path))));
+		markCurrent(features, current);
 		const nodes: PlanNode[] = [];
-		for (const [project, own] of projects) {
-			markCurrent(own, current.get(project));
+		for (const [project, own] of byProject(features)) {
 			const children = own.map((f) => f.node);
 			if (!project) nodes.push(...children);
 			else

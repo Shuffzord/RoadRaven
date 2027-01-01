@@ -174,6 +174,7 @@ export function createPlanSync(
 			files,
 			previous,
 			lastGood,
+			root,
 		);
 		problems.push(...unread);
 		const [top] = roadmap.nodes;
