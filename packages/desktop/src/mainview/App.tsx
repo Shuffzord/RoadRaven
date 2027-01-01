@@ -22,6 +22,7 @@ import { UpdateAvailableDialog } from "./components/UpdateAvailableDialog";
 import { useAutosave } from "./hooks/useAutosave";
 import { useFileActions } from "./hooks/useFileActions";
 import { useFileViewSettings } from "./hooks/useFileViewSettings";
+import { useLiveTick } from "./hooks/useLiveTick";
 import { useProofWatch } from "./hooks/useProofWatch";
 import { useReopenLastFile } from "./hooks/useReopenLastFile";
 import { useUiSettingsHydration } from "./hooks/useUiSettingsHydration";
@@ -51,16 +52,7 @@ export default function App() {
 	useFileViewSettings();
 	// Keeps the cards' proof current (docs/node-proof.md).
 	useProofWatch();
-
-	// Plan 04-03: 1Hz tick for live-pulse selector re-evaluation (D-14/D-15).
-	// bumpLiveTick increments liveTick in roadmapStore; useIsNodeLive selectors
-	// subscribe to liveTick so they re-evaluate every second without touching dataKey.
-	useEffect(() => {
-		const t = setInterval(() => {
-			useRoadmapStore.getState().bumpLiveTick();
-		}, 1000);
-		return () => clearInterval(t);
-	}, []);
+	useLiveTick();
 
 	// Phase 04 UAT fix: pull current Event API state on mount. The Bun-side
 	// initial push races bundle load and is dropped silently if the renderer's

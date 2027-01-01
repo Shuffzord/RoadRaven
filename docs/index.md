@@ -15,6 +15,8 @@ A keyboard-first desktop editor for visual roadmap trees. Built on
 |------|-------|
 | Install (Windows + Linux) | [README — install](https://github.com/Shuffzord/RoadRaven#install) |
 | **Connect an MCP host** (Claude Code, OpenCode, etc.) | [MCP install guide](mcp-install.html) |
+| See, and try, a done with proof | [Node checks: a true story, and one to try](node-checks.html) |
+| Node checks: every option and the threat model | [Node checks and proof](node-proof.html) |
 | Show spec-kit, GSD, BMAD, Task Master, Backlog.md or checklist plans | [Plan readers](plan-readers.html) |
 | Architecture overview | [Architecture](architecture-overview.html) |
 | Local development | [Development guide](development-guide.html) |

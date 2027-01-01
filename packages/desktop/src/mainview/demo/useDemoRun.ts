@@ -15,6 +15,7 @@ import { handleAgentRequest } from "../rpc/agentRpcHandler";
 import { useFileViewStore } from "../store/fileViewStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { type Camera, shotCamera, WIDE } from "./camera";
+import { openCheckDesk } from "./checkDesk";
 import { type DemoRun, playDemo } from "./player";
 import {
 	DEMO_STEPS,
@@ -59,6 +60,7 @@ const foldView = (fold: DemoFold): void => {
  */
 export const loadDemo = (): void => {
 	const store = useRoadmapStore.getState();
+	openCheckDesk();
 	store.loadSchema(demoRoadmap(), null);
 	useFileViewStore.getState().expandAll();
 	store.setViewport({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, 1);

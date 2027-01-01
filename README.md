@@ -101,6 +101,67 @@ Read the open RoadRaven roadmap, pick the first todo node, do the work, and set 
 
 Nodes change colour on the canvas as the agent works. That is the whole idea.
 
+## Done, with proof
+
+![Left: an agent's calls and the answers it gets. Right: its card in RoadRaven. The agent sets "Delivery price" to done and is refused; a question asks whether RoadRaven may run "node --test", with an Allow button; the check passes and the card turns green and says "Proven at" and a commit; after the next commit it says "Proof is old"](screenshots/node-checks/live.gif)
+
+Give a node a **check**, and an agent's "done" is refused until the check has
+passed for the current commit.
+
+1. **The agent says done.** It is refused, and told why.
+2. **You allow the command, once.** Nothing runs before you do.
+3. **The check passes.** The card says **Proven at**, and the commit.
+4. **The next commit makes the proof old.** The card says so, until the check
+   has passed again.
+
+What a check can ask for, and the card you get:
+
+<table>
+<tr><td width="58%">
+
+**The tests must pass**
+
+```json
+"check": { "run": ["node", "--test"] }
+```
+
+</td><td><img src="screenshots/node-checks/tests-pass.png" width="272" alt="A green card: Delivery price, Completed, Proven at a commit"></td></tr>
+<tr><td>
+
+**Nobody touches the acceptance tests**
+
+```json
+"check": {
+  "run": ["node", "--test"],
+  "files": { "unchanged": ["tests/acceptance/**"] }
+}
+```
+
+Here one of them was switched off. The test run alone ends well; the check
+fails and names the file.
+
+</td><td><img src="screenshots/node-checks/tests-untouched.png" width="272" alt="A card still in work: Card payments, Building, Check failed"></td></tr>
+<tr><td>
+
+**The pull request is merged**
+
+```json
+"check": { "pr": "merged" }
+```
+
+The one linked to the node, here #72 of this repository. Uses the `gh` command.
+
+</td><td><img src="screenshots/node-checks/pr-merged.png" width="272" alt="A green card: Show other tools' plans, pull request 72, Completed, Proven at a commit"></td></tr>
+</table>
+
+A green node means its check passed, at that commit, and a proof that has gone
+old is refused. It is as good as the test behind it.
+
+To try it, open the **Node Checks** sample from the Welcome screen, or read
+[what happened when a protected test was wrong](docs/node-checks.md). Every
+option, and what a check does not protect against:
+[Node checks and proof](docs/node-proof.md).
+
 ## Already have a plan?
 
 ![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](screenshots/plan-readers/live.gif)

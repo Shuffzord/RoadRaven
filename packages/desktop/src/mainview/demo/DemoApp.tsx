@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef } from "react";
+import { type CSSProperties, useRef } from "react";
 import ravenLogo from "../assets/raven-logo.svg";
 import { Canvas } from "../components/Canvas";
 import {
@@ -6,6 +6,8 @@ import {
 	dialogSecondaryButtonStyle,
 } from "../components/dialogStyles";
 import { SidePanel } from "../components/SidePanel";
+import { useLiveTick } from "../hooks/useLiveTick";
+import { useProofWatch } from "../hooks/useProofWatch";
 import { useRoadmapStore } from "../store/roadmapStore";
 import type { DemoLine } from "./script";
 import { type DemoCamera, useDemoRun } from "./useDemoRun";
@@ -103,14 +105,9 @@ export function DemoApp() {
 	const setSelectedNode = useRoadmapStore((s) => s.setSelectedNode);
 	const lens = useRef<HTMLDivElement | null>(null);
 	const demo = useDemoRun(lens);
-
-	// App's 1 Hz tick: card pulses and "last event Xs ago" follow it.
-	useEffect(() => {
-		const t = setInterval(() => {
-			useRoadmapStore.getState().bumpLiveTick();
-		}, 1000);
-		return () => clearInterval(t);
-	}, []);
+	useProofWatch();
+	// Card pulses and "last event Xs ago" follow it.
+	useLiveTick();
 
 	return (
 		<div id="app" className="h-screen w-screen bg-rv-bg-base">

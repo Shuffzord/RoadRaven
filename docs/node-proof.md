@@ -4,6 +4,7 @@ A node can carry a **check**. RoadRaven refuses to move that node to a status
 of the `done` category until the check has passed for the current commit, shows
 the proof on the card, and flags a done node whose proof has gone stale.
 
+New to checks? [A true story, and one to try](node-checks.md) is the quick way in.
 This page is both the reference and the threat model of the part that runs
 commands.
 

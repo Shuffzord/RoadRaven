@@ -1,3 +1,4 @@
+import type { NodeCheck } from "../../../../../packages/core/src/check";
 import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import { NEW_ROADMAP_STATUS_CONFIG } from "../../../../../packages/core/src/statusCategory";
 import { LOGO_FX_VARIANT, type LogoFxVariant } from "../lib/logoFx/constants";
@@ -92,9 +93,10 @@ const create = (
 	id: string,
 	title: string,
 	type: string,
+	check?: NodeCheck,
 ): DemoStep => ({
 	wait,
-	call: { tool: "createNode", args: { parentId, id, title, type } },
+	call: { tool: "createNode", args: { parentId, id, title, type, check } },
 });
 
 const update = (
@@ -110,6 +112,17 @@ const update = (
 const fitView = (wait: number): DemoStep => ({
 	wait,
 	call: { tool: "cameraFitView", args: {} },
+});
+
+/** The agent has a node's check run. checkDesk.ts says how it ends. */
+const runCheck = (
+	wait: number,
+	nodeId: string,
+	direction: Direction,
+): DemoStep => ({
+	wait,
+	...direction,
+	call: { tool: "checkNode", args: { nodeId } },
 });
 
 /** A status reported by CI, which shows the GitHub Actions badge on the card. */
@@ -275,7 +288,9 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 	create(250, "kernel", "kernel-drivers", "Borrow-check the drivers", "task"),
 	create(250, "kernel", "kernel-scheduler", "Port the scheduler", "task"),
 	create(250, "shell", "shell-start", "Rewrite the Start menu", "task"),
-	create(250, "shell", "shell-clippy", "Get Clippy past clippy", "task"),
+	create(250, "shell", "shell-clippy", "Get Clippy past clippy", "task", {
+		run: ["cargo", "clippy", "--", "-D", "warnings"],
+	}),
 	create(250, "legacy", "legacy-bsod", "Keep the blue screen blue", "task"),
 	create(250, "legacy", "legacy-uat", "Solitaire still works", "uat"),
 	fitView(300),
@@ -352,17 +367,43 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 		say: line("Run", "Meanwhile, the other two kept going."),
 	},
 
-	// ---- Review. The last task of a phase plays the phase-completed effect.
-	{ wait: 1400, shot: ["shell"] },
+	// ---- Proof. The one call in the script that the app refuses.
+	{ wait: 1400, shot: ["shell-clippy"] },
+	update(1000, [{ nodeId: "shell-clippy", status: "completed" }], {
+		say: line(
+			"Proof",
+			"The Shell agent says done. This task has a check, so the app says no.",
+		),
+	}),
+	runCheck(2600, "shell-clippy", {
+		say: line(
+			"Proof",
+			"The check runs cargo clippy: 412 warnings. Still open.",
+		),
+	}),
 	update(
-		1000,
+		2200,
 		[
 			{
 				nodeId: "shell-clippy",
-				status: "completed",
 				notes: "0 clippy warnings. Clippy asks if you are writing a kernel.",
 				notesMode: "append",
 			},
+		],
+		{ say: line("Run", "The agent goes back, fixes all 412 and commits.") },
+	),
+	runCheck(1600, "shell-clippy", {
+		say: line("Proof", "The check runs again and passes."),
+	}),
+	update(1300, [{ nodeId: "shell-clippy", status: "completed" }], {
+		say: line("Proof", "Now done counts. The card names the commit."),
+	}),
+
+	// ---- Review. The last task of a phase plays the phase-completed effect.
+	{ wait: 2200, shot: ["shell"] },
+	update(
+		1000,
+		[
 			{
 				nodeId: "shell",
 				status: "review",
@@ -404,8 +445,10 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 			),
 		},
 	),
+	// The proof lines made the cards taller.
+	fitView(900),
 	// Late enough for the logo to be free again after the phase effect.
-	ciPassed(2700, "kernel"),
+	ciPassed(1800, "kernel"),
 
 	// ---- The human check.
 	{ wait: 700, shot: ["legacy", "legacy-uat"] },
