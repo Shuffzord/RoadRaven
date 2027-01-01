@@ -30,7 +30,7 @@ import { parseArgs } from "node:util";
 
 const TARGET_MS = 60_000;
 const LIMIT_MS = 180_000;
-const EXPECTED_TOOLS = 22;
+const EXPECTED_TOOLS = 23;
 const NODE_TITLE = "Ship browser mode";
 
 /** The smallest MCP stdio client: newline-delimited JSON-RPC 2.0. */

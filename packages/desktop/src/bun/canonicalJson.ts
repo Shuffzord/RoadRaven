@@ -10,7 +10,7 @@
  * - Schema root: version, revision, title, statusConfig, typeConfig, nodes —
  *   then any unknown keys alphabetically.
  * - Node objects: id, title, status, type, createdAt, updatedAt, notes,
- *   metadata, git, plugin, $ref, children — then any unknown keys
+ *   metadata, git, check, plugin, $ref, children — then any unknown keys
  *   alphabetically.
  * - git objects: repo, branch, pr, head, auto (at, from, to) — then unknown
  *   alphabetically.
@@ -44,6 +44,7 @@ const NODE_KEYS = [
 	"notes",
 	"metadata",
 	"git",
+	"check",
 	"plugin",
 	"$ref",
 	"children",

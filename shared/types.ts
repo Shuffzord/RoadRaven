@@ -1,4 +1,5 @@
 import type { IntegrationEvent } from "../packages/core/src/plugin.ts";
+import type { CheckRpc } from "./checks.ts";
 import type { PluginCommandKind } from "./claudePlugin.ts";
 import type { ThemeFile } from "./themeSchema.ts";
 
@@ -404,7 +405,7 @@ export type RoadmapRPCType = {
 				params: { id: string; reservedIds?: string[] };
 				response: ThemeDeleteResult;
 			};
-		};
+		} & CheckRpc;
 		messages: {
 			nodeStatusUpdate: {
 				nodeId: string;

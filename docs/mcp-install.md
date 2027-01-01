@@ -128,7 +128,7 @@ its own process:
 - **The host holds the roadmap.** It runs the same tool handler, the same
   checks (kill switch, input validation, path allowlist, `$ref` boundary,
   `stale_write` revisions) and the same autosave and file code as the desktop
-  app, so the 22 tools behave the same in both modes.
+  app, so the 23 tools behave the same in both modes.
 - **The canvas is a browser tab** at `http://127.0.0.1:47921/` (the next free
   port up to 47930 when that one is taken). A tab mirrors the host's
   document and sends your edits back. Open several tabs, or none: agents keep

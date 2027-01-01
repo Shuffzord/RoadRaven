@@ -172,13 +172,13 @@ describe("browser mode (no desktop app running)", () => {
 	const status = (server: Server) => server.call<Status>("getEventApiStatus");
 
 	it(
-		"serves all 22 tools, saves into the workspace and shows the canvas in a browser",
+		"serves all 23 tools, saves into the workspace and shows the canvas in a browser",
 		async () => {
 			const spawnedAt = performance.now();
 			const server = await start();
 
 			const { tools } = await server.client.listTools();
-			expect(tools).toHaveLength(22);
+			expect(tools).toHaveLength(23);
 
 			await server.call("createRoadmap", { title: "Browser mode" });
 			const created = await server.call<{
@@ -304,7 +304,7 @@ describe("browser mode (no desktop app running)", () => {
 			copyFileSync(ENTRY, copy);
 			const server = await start(copy);
 
-			expect((await server.client.listTools()).tools).toHaveLength(22);
+			expect((await server.client.listTools()).tools).toHaveLength(23);
 			expect(await server.text("getOpenFile")).toBe(
 				"Error (app_not_running): RoadRaven is not running. Start the app and retry.",
 			);

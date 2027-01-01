@@ -17,6 +17,7 @@ import {
 	NODE_FOCUSED_ATTR,
 	NODE_OFFSET_ATTR,
 	NODE_PROGRESS_ATTR,
+	NODE_PROOF_ATTR,
 	NODE_RIBBON_ATTR,
 	NODE_STATUS_ATTR,
 	NODE_TYPE_CHIP_ATTR,
@@ -370,6 +371,7 @@ const TALL_CARDS_SCHEMA = {
 						"Pull request #218: fallow 4 config for the Portal and an audit of staged changes in the commit hook",
 					status: "not-started",
 					git: { repo: "acme/portal", pr: 218 },
+					check: { run: ["bun", "run", "test"] },
 				},
 				{
 					id: "tall-2",
@@ -377,6 +379,12 @@ const TALL_CARDS_SCHEMA = {
 						"CI additions: Landing build and tests, secret scan on pull requests, dependency audit, all behind the one gate job",
 					status: "not-started",
 					git: { repo: "acme/portal", pr: 219 },
+					check: {
+						run: ["bun", "run", "test"],
+						corrections: [
+							{ commit: "c".repeat(40), files: ["a.test.ts"], reason: "typo" },
+						],
+					},
 				},
 				{
 					id: "tall-3",
@@ -400,11 +408,12 @@ const TALL_CARDS_SCHEMA = {
 
 test.describe("Canvas comfort — tall cards", () => {
 	for (const layout of ["LR", "TB"] as const) {
-		test(`cards with long titles and a pull request line do not touch in ${layout}`, async ({
+		test(`cards with long titles, a pull request line and a proof line do not touch in ${layout}`, async ({
 			page,
 		}) => {
 			await seedSchema(page, TALL_CARDS_SCHEMA);
 			await expect(page.locator(`[${NODE_CARD_ATTR}]`)).toHaveCount(6);
+			await expect(page.locator(`[${NODE_PROOF_ATTR}]`)).toHaveCount(2);
 			await page
 				.getByRole("radiogroup", { name: "Tree layout direction" })
 				.getByRole("button", { name: layout })

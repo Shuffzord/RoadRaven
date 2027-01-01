@@ -97,13 +97,13 @@ touch, each with a last note and `notesMode: "append"`. If it answers
 - **A task node you created, and a phase node you were given:** `review`
   when the checks pass and the roadmap has it; otherwise no `status` (it
   stays active). The phase's note links the report. Only the orchestrator or
-  the human sets a done status, after their own run of the checks.
+  the human sets a done status or answers a `check` that a test was wrong.
 - **A node you work on for the human, with no orchestrator:** done
   (`completed`) when the checks pass and, where the project uses pull
-  requests, the change is merged. Then set its `uat` child, if it has one,
-  active; the human closes that one.
+  requests, the change is merged. With a `check`: commit if you may, call
+  `checkNode({ nodeId })`; the app refuses done with `proof_required` until it
+  passed. Then set its `uat` child, if any, active; the human closes that one.
 - **You had to stop**, on any of these: waiting (`blocked`), with what you
   need as the last note.
 
-Whoever gave you the work re-runs the checks before accepting it, so report
-what you actually saw.
+Whoever gave you the work checks it before accepting, so report what you saw.

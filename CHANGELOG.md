@@ -15,6 +15,25 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Checks: a node is done when it is proven, not when an agent says so.**
+  A node can carry a check: a command that must succeed, files that must or
+  must not change, a branch the commit must be on, or a linked pull request
+  that is merged or has passed its checks. RoadRaven runs it on the current
+  commit and refuses an agent's move to done, by any tool, until it passes
+  (`proof_required`). A check on a phase also guards the tasks under it, and
+  once work has started no agent can change it (`check_locked`). The card
+  shows the commit it was proven at and warns when that proof is out of date.
+  You can always overrule; the card then says "Accepted by you". Works in the
+  desktop app and in browser mode. New tool: `checkNode`. Roadmaps without
+  checks work as before.
+- **Nothing runs before you allow it.** RoadRaven asks once for each exact
+  command, folder and project, in its own window. No agent can ask or answer
+  that question. The rules and the limits are in
+  [docs/node-proof.md](docs/node-proof.md).
+- **A protected test that turns out wrong goes back to the orchestrator.** When
+  a protected test changes after work has started, or after the phase it proved
+  was done, the agent that planned the work decides and gives a reason. The
+  tests must still pass, and the card says "Tests corrected by an agent".
 - **RoadRaven for the Mac.** The desktop app runs on macOS 14 and newer, on
   Apple Silicon and Intel. Install it with the line Linux uses:
   `curl -fsSL https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/install.sh | sh`.
@@ -37,6 +56,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The `orchestrate` skill writes acceptance tests before each phase and gives
+  the phase a check; `work-node` reports a wrong test instead of editing it.
 - **The app runs on Electrobun 2.0.8** (was 2.0.1). The Linux download grows
   from 179 MB to 209 MB, and the first update after this one is a full
   download, not a small patch.

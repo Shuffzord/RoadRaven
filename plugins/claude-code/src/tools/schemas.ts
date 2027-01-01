@@ -17,6 +17,10 @@
 //   schema only checks the input shape, not the live tree state).
 import { z } from "zod";
 import {
+	CorrectionReasonSchema,
+	NewNodeCheckSchema,
+} from "../../../../packages/core/src/check";
+import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
 	TypeConfigSchema,
@@ -77,6 +81,10 @@ const GitLinkPatchInput = z
 	.describe(
 		"Branch / pull request link patch: null value deletes that key, unlisted keys kept, null removes the link. Lands on the link legacy metadata (branch, pr, pr_url, head) held, and removes those metadata keys. Needs app 0.9.3 or newer.",
 	);
+
+const CheckInput = NewNodeCheckSchema.describe(
+	'What must hold before the node may be done; all given conditions must. run: the command as an argv array, no shell, e.g. ["bun","run","test"], with cwd (a folder inside the project) and timeoutSec. files.changed / files.unchanged: glob patterns of files that must have changed / must not have changed since the node was started. landedOn: a branch the commit must be on. pr: "merged" or "checks-passed" for the linked pull request. The human allows each command once. An agent cannot change or remove it once work on the node has started.',
+);
 
 // A status input: the app resolves it against the open roadmap and refuses
 // anything else with invalid_status listing the roadmap's ids.
@@ -143,6 +151,7 @@ export const CreateNodeInputSchema = z.object({
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 	git: GitLinkPatchInput.optional(),
+	check: CheckInput.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -234,16 +243,18 @@ export const UpdateNodesInputSchema = z.object({
 							"Shallow metadata patch — null value deletes that key, unlisted keys preserved",
 						),
 					git: GitLinkPatchInput.optional(),
+					check: CheckInput.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
 						u.metadata !== undefined ||
-						u.git !== undefined,
+						u.git !== undefined ||
+						u.check !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata, git",
+							"Each update needs at least one of status, notes, metadata, git, check",
 					},
 				),
 		)
@@ -260,6 +271,17 @@ export const MoveNodeInputSchema = z.object({
 	newParentId: IdString,
 	position: z.number().int().min(0).optional(),
 	expectedRevision: ExpectedRevision,
+});
+
+export const CheckNodeInputSchema = z.object({
+	nodeId: IdString.describe("The node you want to set done"),
+	again: z
+		.boolean()
+		.optional()
+		.describe("Also run a check that already failed at this commit"),
+	correction: CorrectionReasonSchema.optional().describe(
+		"For the orchestrator of the plan only, never the agent that did the work: files that files.unchanged protects have changed, you compared the change with what the human asked for, and it is right. Say why the old version was wrong. Covers those files as they are at this commit; the human sees it on the card.",
+	),
 });
 
 // -- Delete tool --------------------------------------------------------------

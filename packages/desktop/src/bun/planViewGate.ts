@@ -3,7 +3,7 @@
  * an agent's edit to it would be undone: refuse it and name the file to edit.
  */
 import { readFileSync } from "node:fs";
-import { isGeneratedView } from "../planView";
+import { isGeneratedView, planViewReason } from "../planView";
 
 const EDITS = new Set([
 	"updateNodeStatus",
@@ -56,11 +56,11 @@ export function planViewRefusal(
 	args: Record<string, unknown>,
 	path: string | null,
 ): string | null {
+	// A roadmap saved over a view would take its place: the view stops there.
+	if (method === "saveFileAs" && isViewFile(String(args.path)))
+		return "That file is the view of other tools' plan files. Save the roadmap under another name.";
 	if (!path || !EDITS.has(method)) return null;
 	const view = readView(path);
 	if (!view) return null;
-	const source =
-		find(view.nodes, targetOf(args))?.metadata?.source ??
-		"the plan file it came from";
-	return `This roadmap is a view of other tools' plan files and follows them, so this edit would not stay. Edit ${source} instead.`;
+	return planViewReason(find(view.nodes, targetOf(args))?.metadata?.source);
 }

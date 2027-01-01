@@ -304,6 +304,26 @@ export function openPullRequestLabel(repo: string, pr: number): string {
 	return `Open pull request #${pr} of ${repo} on GitHub`;
 }
 
+// -- Node checks and proof ----------------------------------------------------
+// Rendered by CheckSection.tsx (side panel), NodeProofBadge.tsx (card),
+// ProofPill.tsx (status bar) and UnprovenDialog.tsx; read by
+// tests/unit/ui/proof.test.tsx and tests/ui/node-proof.spec.ts.
+
+/** Accessible name of the side panel's Check section (`role="region"`). */
+export const CHECK_SECTION_LABEL = "Check";
+/** On the card's proof line; its value is the check's state. */
+export const NODE_PROOF_ATTR = "data-proof";
+/** Asks to allow a check's command (ApprovalDialog.tsx), and its answers. */
+export const CHECK_ALLOW_LABEL = "Allow…";
+export const CHECK_YES_LABEL = "Allow";
+export const CHECK_DENY_LABEL = "Don't allow";
+export const CHECK_RUN_LABEL = "Run check";
+export const CHECK_SAVE_LABEL = "Save check";
+export const CHECK_REMOVE_LABEL = "Remove check";
+export const CHECK_PICK_FOLDER_LABEL = "Choose project folder…";
+/** The dialog's button that marks a node done without a passing check. */
+export const DONE_ANYWAY_LABEL = "Mark done anyway";
+
 // -- Status list window (v0.9.3) ----------------------------------------------
 // Rendered by ContextMenu.tsx (Change Status submenu) and StatusListDialog.tsx;
 // selected on by tests/unit/ui/ContextMenu.test.tsx,

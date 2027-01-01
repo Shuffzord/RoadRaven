@@ -130,6 +130,14 @@ export const BROWSER_REQUEST_ROUTES = {
 
 	importTheme: "dialog",
 
+	// Node checks (docs/node-proof.md): the host runs and judges them.
+	getCheckStates: "main",
+	runChecks: "main",
+	acceptUnproven: "main",
+	currentCommit: "main",
+	askApproval: "main",
+	allowChecks: "main",
+
 	resolveRef: "main",
 	revealInFolder: "main",
 	logMessage: "main",
@@ -157,6 +165,9 @@ export const BROWSER_REQUEST_ROUTES = {
 	// In the contract, answered by neither the desktop app nor the host.
 	exportHtml: "unavailable",
 	exportPng: "unavailable",
+	// The tab's path dialog picks files, not folders. A roadmap here is in the
+	// project folder already.
+	pickCheckFolder: "unavailable",
 } as const satisfies Record<keyof MainRequests, BrowserRequestRoute>;
 
 type Routes = typeof BROWSER_REQUEST_ROUTES;

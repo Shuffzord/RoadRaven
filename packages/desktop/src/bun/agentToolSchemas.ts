@@ -27,6 +27,10 @@
 
 import { z } from "zod";
 import {
+	CorrectionReasonSchema,
+	NewNodeCheckSchema,
+} from "../../../../packages/core/src/check";
+import {
 	NewStatusConfigSchema,
 	StatusCategorySchema,
 	TypeConfigSchema,
@@ -93,6 +97,7 @@ const CreateNodeInputSchema = z.object({
 	notes: z.string().optional(),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 	git: GitLinkPatchInput.optional(),
+	check: NewNodeCheckSchema.optional(),
 	expectedRevision: ExpectedRevision,
 });
 
@@ -159,16 +164,18 @@ const UpdateNodesInputSchema = z.object({
 					notesMode: z.enum(["replace", "append"]).optional(),
 					metadata: z.record(z.string(), z.unknown().nullable()).optional(),
 					git: GitLinkPatchInput.optional(),
+					check: NewNodeCheckSchema.optional(),
 				})
 				.refine(
 					(u) =>
 						u.status !== undefined ||
 						u.notes !== undefined ||
 						u.metadata !== undefined ||
-						u.git !== undefined,
+						u.git !== undefined ||
+						u.check !== undefined,
 					{
 						message:
-							"Each update needs at least one of status, notes, metadata, git",
+							"Each update needs at least one of status, notes, metadata, git, check",
 					},
 				),
 		)
@@ -182,6 +189,13 @@ const MoveNodeInputSchema = z.object({
 	newParentId: IdString,
 	position: z.number().int().min(0).optional(),
 	expectedRevision: ExpectedRevision,
+});
+
+// Runs a node's check (docs/node-proof.md).
+const CheckNodeInputSchema = z.object({
+	nodeId: IdString,
+	again: z.boolean().optional(),
+	correction: CorrectionReasonSchema.optional(),
 });
 
 // -- Delete tool -------------------------------------------------------------
@@ -233,6 +247,7 @@ const TOOL_SCHEMAS: Record<string, z.ZodType> = {
 	updateNodeMetadata: UpdateNodeMetadataInputSchema,
 	updateNodes: UpdateNodesInputSchema,
 	moveNode: MoveNodeInputSchema,
+	checkNode: CheckNodeInputSchema,
 	// Delete
 	deleteNode: DeleteNodeInputSchema,
 	// File-lifecycle
@@ -258,7 +273,9 @@ export function validateToolInput(
 	method: string,
 	params: Record<string, unknown>,
 ): ValidationResult {
-	const schema = TOOL_SCHEMAS[method];
+	const schema = Object.hasOwn(TOOL_SCHEMAS, method)
+		? TOOL_SCHEMAS[method]
+		: undefined;
 	if (!schema) {
 		// Unknown method — let the renderer handle it (returns unknown_tool).
 		return { ok: true, data: params };

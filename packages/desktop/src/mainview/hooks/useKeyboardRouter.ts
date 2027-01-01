@@ -9,6 +9,7 @@ import { type FileCommandId, getFileCommand } from "../lib/fileCommands";
 import { requestNodeFocus } from "../lib/focusRequest";
 import { stepHistoryAndReveal } from "../lib/historyActions";
 import { getNodeCollapseState, toggleNodeCollapse } from "../lib/nodeCollapse";
+import { changeStatus } from "../lib/proofGate";
 import { indentAndReveal, outdentAndReveal } from "../lib/structureActions";
 import { useEventLogStore } from "../store/eventLogStore";
 import { usePreferencesStore } from "../store/preferencesStore";
@@ -345,7 +346,7 @@ export function useKeyboardRouter(deps: RouterDeps): void {
 					: undefined;
 			if (focusedId && hotkeyStatus) {
 				e.preventDefault();
-				store.updateNodeStatus(focusedId, hotkeyStatus);
+				void changeStatus(focusedId, hotkeyStatus);
 				return;
 			}
 

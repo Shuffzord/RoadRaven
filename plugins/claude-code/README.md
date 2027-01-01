@@ -2,7 +2,7 @@
 
 The MCP server and Claude Code plugin for [RoadRaven](https://github.com/Shuffzord/RoadRaven),
 which shows your project's plan as a tree and updates it live as the work
-happens, in its desktop app or in a browser tab. The server gives an agent 22 tools to read the open
+happens, in its desktop app or in a browser tab. The server gives an agent 23 tools to read the open
 roadmap, create, edit, move and delete nodes, and set their status. The
 plugin adds two skills that tell Claude how to use those tools to plan and
 run real work.

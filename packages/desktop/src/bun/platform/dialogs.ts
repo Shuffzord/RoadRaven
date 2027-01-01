@@ -11,6 +11,9 @@ export interface OpenFileDialogOptions {
 	allowsMultipleSelection?: boolean;
 }
 
+/** The "open" picker can pick a folder. */
+export const canPickFolders: boolean = true;
+
 /** Wraps Utils.openFileDialog — pops the native "open" file picker. */
 export async function openFileDialog(
 	opts: OpenFileDialogOptions,

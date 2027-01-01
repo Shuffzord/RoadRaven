@@ -5,7 +5,9 @@ import {
 } from "../../../../../packages/core/src/statusCategory";
 import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
+import { changeStatus } from "../lib/proofGate";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { CheckSection } from "./CheckSection";
 import { IntegrationZone } from "./IntegrationZone";
 import { LinkSection } from "./LinkSection";
 import { MarkdownRenderer } from "./MarkdownRenderer";
@@ -224,7 +226,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 	const handleStatusChange = useCallback(
 		(next: string) => {
 			if (!selectedNode) return;
-			useRoadmapStore.getState().updateNodeStatus(selectedNode.id, next);
+			void changeStatus(selectedNode.id, next);
 			flash("status");
 		},
 		[selectedNode, flash],
@@ -508,6 +510,13 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							node={selectedNode}
 							isEditing={isEditing}
 							onCommitted={() => flash("link")}
+						/>
+
+						<FieldLabel>CHECK</FieldLabel>
+						<CheckSection
+							key={`check-${selectedNode.id}`}
+							node={selectedNode}
+							isEditing={isEditing}
 						/>
 
 						<FieldLabel flashing={flashedFields.has("metadata")}>

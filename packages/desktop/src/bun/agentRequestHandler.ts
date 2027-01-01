@@ -2,7 +2,7 @@ import { getLogger } from "@logtape/logtape";
 import type { ServerWebSocket } from "bun";
 import { validateToolInput } from "./agentToolSchemas";
 import type { AgentRequest } from "./eventSchema";
-import { planViewRefusal } from "./planViewGate";
+import { fileRefusal } from "./fileRefusal";
 import { activateMainWindow } from "./platform/window";
 import { getOwnership, setOwnership } from "./refMap";
 import {
@@ -20,6 +20,7 @@ type WsLike = ServerWebSocket<{
 	version?: string;
 	helloAt: number | null;
 	connectedAt: number;
+	origin?: string;
 }>;
 
 type MainWindowLike = Parameters<typeof activateMainWindow>[0] & {
@@ -76,6 +77,12 @@ function raiseOnReveal(method: string, mainWindow: MainWindowLike): void {
 	}
 }
 
+/** Runs a check or writes one (docs/node-proof.md, rule 9). */
+function isCheckRequest({ method, params }: AgentRequest): boolean {
+	const updates = Array.isArray(params.updates) ? params.updates : [];
+	return method === "checkNode" || [params, ...updates].some((p) => p?.check);
+}
+
 /**
  * Phase 6 PLUG-AGENT-TRANSPORT-01 / SAFETY-01..03.
  *
@@ -123,18 +130,28 @@ export async function agentRequestHandler(
 		sendError(ws, request.id, validated.code, validated.error, validated.hint);
 		return;
 	}
+	if (ws.data.origin && isCheckRequest(request)) {
+		agentLogger.warn`Check request from a web page refused origin=${ws.data.origin}`;
+		sendError(
+			ws,
+			request.id,
+			"agent_api_disabled",
+			"Node checks are not available to web pages.",
+		);
+		return;
+	}
 	// Replace request.params with the validated (and parsed) data so downstream
 	// consumers see the typed values. Zod stripping unknown fields also closes a
 	// minor surface where extra args could shadow real ones in handlers.
 	const validatedParams = validated.data;
 
-	const refusal = planViewRefusal(
+	const refusal = fileRefusal(
 		request.method,
 		validatedParams as Record<string, unknown>,
 		getCachedMainPath(),
 	);
 	if (refusal) {
-		sendError(ws, request.id, "plan_view_read_only", refusal);
+		sendError(ws, request.id, refusal.code, refusal.message, refusal.hint);
 		return;
 	}
 

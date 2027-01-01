@@ -1,6 +1,7 @@
 import { APP_VERSION } from "../lib/appVersion";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { EventApiPill } from "./EventApiPill";
+import { ProofPill } from "./ProofPill";
 import { SaveIndicator } from "./SaveIndicator";
 import { UpdatePill } from "./UpdatePill";
 
@@ -22,6 +23,7 @@ export function StatusBar() {
 
 			{/* Right section */}
 			<div className="flex items-center gap-2.5">
+				<ProofPill />
 				<SaveIndicator />
 				<span>{nodeCount} nodes</span>
 				<UpdatePill />

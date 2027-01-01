@@ -26,7 +26,7 @@ export async function handlePushFileChanged(msg: {
 
 /**
  * pushStatusUpdate — applies batched node status updates in-place via
- * applyEventBatch. Does NOT bump dataKey (PLUG-03 dataKey invariant).
+ * applyEventBatch, behind the gate for node checks. Does NOT bump dataKey (PLUG-03 dataKey invariant).
  */
 export async function handlePushStatusUpdate(msg: {
 	updates: Array<{
@@ -37,8 +37,8 @@ export async function handlePushStatusUpdate(msg: {
 		lastEventAt: number;
 	}>;
 }): Promise<void> {
-	const { useRoadmapStore } = await import("./store/roadmapStore");
-	useRoadmapStore.getState().applyEventBatch(msg.updates);
+	const { applyStatusEvents } = await import("./lib/proofGate");
+	await applyStatusEvents(msg.updates);
 }
 
 /**

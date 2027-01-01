@@ -39,6 +39,8 @@ Things you will probably notice and must leave alone: report, don't fix.
 - Existing tests expected to change, and why.
 
 ## Checks
+The acceptance tests in `<path>` decide when this phase is done. Make them
+pass; do not edit them. If one contradicts the outcome above, stop and report.
 The project's commands to run before reporting, exactly as written here:
 `<test command>`, `<lint command>`, `<type-check or build command>`. Write
 "none in this project" for a category that does not exist rather than

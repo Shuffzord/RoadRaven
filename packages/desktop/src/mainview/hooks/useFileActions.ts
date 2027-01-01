@@ -3,6 +3,7 @@ import type { RoadmapSchema } from "../../../../../packages/core/src/schema";
 import type { RoadmapRPCType } from "../../../../../shared/types";
 import { serializeFileOperation } from "../fileOperationQueue";
 import { basename, dirname } from "../lib/filePath";
+import { applyStatusEvents } from "../lib/proofGate";
 import { reportFailedSaveAs } from "../lib/saveAsFailure";
 // Cycle useFileActions → rpc → rpcHandlers → useFileActions: rpc reaches back
 // here only via dynamic import() at call time, so there is no runtime init
@@ -53,7 +54,7 @@ function applyLoadedFile(
 	const store = useRoadmapStore.getState();
 	const loadedPath = response.filePath ?? path;
 	store.loadSchema(response.data, loadedPath, response.linkedFiles ?? []);
-	store.applyEventBatch(response.sidecarUpdates ?? []);
+	void applyStatusEvents(response.sidecarUpdates ?? [], true);
 	return loadedPath;
 }
 

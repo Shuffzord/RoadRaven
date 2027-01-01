@@ -19,14 +19,13 @@ ask the human once, and if that does not help keep the plan in markdown as
 
 ## The loop
 
-1. **Understand, then prove.** Read the code before planning; what you
-   conclude from reading is a hypothesis. For a bug, get a failing test or a
-   measurement first; if it will not reproduce, report that instead of
-   planning a fix.
+1. **Understand, then prove.** What you conclude from reading the code is a
+   hypothesis. For a bug, get a failing test or a measurement first; if it
+   will not reproduce, report that instead of planning a fix.
 2. **Find the project's own checks:** test, lint, type-check and build, in
    the README, the package manifest (`package.json`, `pyproject.toml`,
-   `Cargo.toml`, `Makefile`, `go.mod`) or the CI config; ask if unclear. Run
-   them once before any change, so "it broke" later is a comparison.
+   `Cargo.toml`, `Makefile`, `go.mod`) or the CI config. Run them once before
+   any change, so "it broke" later is a comparison.
 3. **Plan as a roadmap.** Build the tree described below, then call
    `cameraFitView()` so the human sees all of it. Include, per phase, the
    existing tests it is expected to change and why, so a test that changes
@@ -66,9 +65,11 @@ ask the human once, and if that does not help keep the plan in markdown as
   brackets; a roadmap with the older four has `in-progress` as its active status.
 - Create nodes with `createNode({ parentId, title, type, status, notes })`
   and keep every returned id; the phase ids go into the briefs.
+- **Every phase of a git project gets a `check`:** acceptance tests you write
+  from the request before the brief, as [references/checks.md](references/checks.md) says.
 - **A `uat` child only when a human must look, click, confirm or decide:**
-  `type: "uat"` under the phase, open, with **Steps** and
-  **Expected** lists in the notes. A change no user can see gets none.
+  `type: "uat"` under the phase, open, with **Steps** and **Expected** lists
+  in the notes. What a check can judge gets none.
 - Numbers (check results, counts) go in metadata, evidence and decisions in
   notes, the branch, pull request and verified commit in `git`.
 - **Two or more nodes to change, or any sweep: one `updateNodes({ updates })`
@@ -81,10 +82,10 @@ ask the human once, and if that does not help keep the plan in markdown as
 | When | Phase status | What you do |
 |---|---|---|
 | Brief sent | active (`building`) | Fill [references/brief-template.md](references/brief-template.md), one sub-agent per phase. Write `git: { branch }` on the phase, in its `updateNodes()` item or already in `createNode()`; if the project is not a git repository, leave `git` out. |
-| Agent reports | active (`review` if the roadmap has it) | Re-run the project's checks yourself and read the diff. Confirm only the briefed files changed. |
+| Agent reports | active (`review` if the roadmap has it) | Read the diff against the request, point by point; confirm only the briefed files changed. Commit the phase, then `checkNode({ nodeId })`. |
 | Sent back (fix round) | stays active | Brief the same phase node again, saying `Fix round <n>`, with a precise ask; the agent reopens its task node. Patching it yourself hides the defect from the agent and from the record. |
 | Pull request open | stays active | Write `git: { pr, head }`. |
-| Verified and, where the project uses pull requests, merged | done (`completed`) | Only you or the human set a done status. Set the phase and its task nodes done, check results in metadata; set the `uat` child, if any, active, which notifies the human. If they want commits, one per phase. |
+| Verified and, where the project uses pull requests, merged | done (`completed`) | Only you or the human set a done status. The app refuses it (`proof_required`) until the check passed. Set the phase and its task nodes done; set the `uat` child, if any, active, which notifies the human. |
 | Needs a decision | waiting (`blocked`) | The question, as the last note. |
 
 - **Done means done.** Active means someone works on it now; waiting for a
@@ -98,19 +99,18 @@ ask the human once, and if that does not help keep the plan in markdown as
 
 ## Rules that save retries
 
-- **Numbers in a report are claims:** re-run the checks yourself.
+- **Numbers in a report are claims:** run the check or the tests yourself.
 - **One owner per file at a time.** Two agents editing one file, or you
   committing while an agent is still editing, loses work.
 - **`priority: "next"` (set from the pane) goes first;** once started, clear
   it: `updateNodeMetadata({ nodeId, patch: { priority: null } })`.
-- **Only write to nodes you created or were given.** The rest of the roadmap
-  belongs to the human. Never delete or rename their nodes.
+- **Only write to nodes you created or were given;** the rest is the human's.
 - **`expectedRevision` counts every change in the roadmap,** so pass it only
   when a write replaces notes, a status or metadata you chose from your last
   read; an append never needs it. On `stale_write` nothing was written: read
   again and redo.
-- **Decide with defaults:** state it, one line of reason, move on. Ask only
-  when the answer changes scope, product behaviour or something irreversible.
+- **Decide with defaults,** one line of reason; ask only when the answer
+  changes scope, product behaviour or something irreversible.
 - **After an interruption, a context summary or in a new session on a plan,**
   right after `getOpenFile()`: `getRoadmap({ rootId, depth })` with the
   goal's id and `depth` 3, not the whole roadmap. Check each active or

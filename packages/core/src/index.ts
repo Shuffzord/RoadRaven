@@ -1,3 +1,10 @@
+export type { NewNodeCheck, NodeCheck } from "./check.ts";
+export {
+	checksGuarding,
+	doneClaims,
+	NewNodeCheckSchema,
+	NodeCheckSchema,
+} from "./check.ts";
 export { readGitLink } from "./gitLink.ts";
 export type { IntegrationEvent, RoadmapPlugin } from "./plugin.ts";
 export { LIFECYCLE_NODE_ID } from "./plugin.ts";

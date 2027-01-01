@@ -26,6 +26,7 @@ describe("a tool the app does not know", () => {
 	it.each([
 		["updateNodes", "0.8.0"],
 		["revealNode", "0.9.0"],
+		["checkNode", "0.9.6"],
 	])("%s names the minimum and both versions", async (tool, min) => {
 		const call = async (openFile: () => unknown) =>
 			(await agentToolCallback(tool, app(openFile, fail("unknown_tool")))({}))
