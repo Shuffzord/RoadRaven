@@ -173,7 +173,7 @@ option, and what a check does not protect against:
 
 ## Already have a plan?
 
-![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](screenshots/plan-readers/live.gif)
+![Three plans, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: GSD writes a plan's summary file, a BMAD ticket's status changes to done, a checklist box is ticked, and each time the matching card turns done a moment later](screenshots/plan-readers/live.gif)
 
 The tree follows your plan files. Change the plan in its own file: an edit made
 in the tree is put back.
@@ -192,7 +192,7 @@ keeps its cards only while RoadRaven keeps running, and no copy of your plan
 files is kept outside the project. Details, and pictures for all
 six: [Plan readers](docs/plan-readers.md).
 
-![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](screenshots/plan-readers/bmad.png)
+![Left: a BMAD ticket list and two result files for a bike shop. Right: the same plan in RoadRaven's browser tab, an initiative with its epics and stories coloured done, in progress, built, blocked and planned](screenshots/plan-readers/bmad.png)
 
 ## Screenshots
 

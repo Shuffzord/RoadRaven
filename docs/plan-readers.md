@@ -5,7 +5,7 @@ Backlog.md or plain markdown checklists, RoadRaven can show it as a tree that
 follows those files. Nothing changes in how you work, and the plan files are
 only read.
 
-![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](../screenshots/plan-readers/live.gif)
+![Three plans, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: GSD writes a plan's summary file, a BMAD ticket's status changes to done, a checklist box is ticked, and each time the matching card turns done a moment later](../screenshots/plan-readers/live.gif)
 
 Without the desktop app, run RoadRaven in your project folder:
 
@@ -125,7 +125,7 @@ covered and misses a plan or summary written later is taken as stale. Also not
 read: completed todos, the `.phase-id` file of a phase folder, `state.json`,
 requirements and research.
 
-![Left: a GSD roadmap and state file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](../screenshots/plan-readers/gsd.png)
+![Left: a GSD roadmap, state file and plan file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](../screenshots/plan-readers/gsd.png)
 
 ### BMAD
 
@@ -172,7 +172,7 @@ plain number, which names a ticket of the same folder, what a ticket depends on
 is shown as written and not checked, so a tree that BMad refuses for such a
 reference still shows.
 
-![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](../screenshots/plan-readers/bmad.png)
+![Left: a BMAD ticket list and two result files for a bike shop. Right: the same plan in RoadRaven's browser tab, an initiative with its epics and stories coloured done, in progress, built, blocked and planned](../screenshots/plan-readers/bmad.png)
 
 ### Task Master
 
@@ -293,8 +293,9 @@ installed instead of Playwright's.
 - Statuses keep the tool's own names. A checkbox has only two states, so "in
   progress" is shown only where the files say it: a partly ticked group, or a
   tool's "current item" file. spec-kit shows the first unticked task of the
-  feature you are on as in progress: the one `.specify/feature.json` names,
-  else the only partly ticked one.
+  feature you are on as in progress, once one of its tasks is ticked: the
+  feature `.specify/feature.json` names or, only when the project has no such
+  file, the only partly ticked one.
 - Only checkboxes and status marks count. A section of plain bullets is left
   out, so a file whose `## Done` section is all ticked and whose `## Next`
   section is plain bullets shows as done.

@@ -46,7 +46,7 @@ Full description and security model:
 
 ## Already have a plan?
 
-![Three plan files, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: a box is ticked in the file, and a moment later the matching card turns done](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/live.gif)
+![Three plans, from GSD, BMAD and a markdown checklist, each beside RoadRaven in a browser tab: GSD writes a plan's summary file, a BMAD ticket's status changes to done, a checklist box is ticked, and each time the matching card turns done a moment later](https://raw.githubusercontent.com/Shuffzord/RoadRaven/master/screenshots/plan-readers/live.gif)
 
 In a folder with plan files from **spec-kit**, **GSD**, **BMAD**, **Task
 Master**, **Backlog.md** or **markdown checklists**, run:
