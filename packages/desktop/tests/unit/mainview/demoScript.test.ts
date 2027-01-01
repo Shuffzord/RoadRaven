@@ -12,7 +12,7 @@ import {
 	type DemoStep,
 	demoRoadmap,
 } from "../../../src/mainview/demo/script";
-import { refreshProof } from "../../../src/mainview/lib/checks";
+import { refreshProof, runChecks } from "../../../src/mainview/lib/checks";
 import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
 import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
 import { useProofStore } from "../../../src/mainview/store/proofStore";
@@ -93,6 +93,8 @@ describe("demo proof", () => {
 			for (const { call } of DEMO_STEPS) {
 				if (!call) continue;
 				await handleAgentRequest(call.tool, call.args);
+				// A viewer who presses "Run check" in the side panel changes nothing.
+				await runChecks(["shell-clippy"], 0, true);
 				const now = await clippy();
 				if (now[0] && JSON.stringify(now) !== JSON.stringify(seen.at(-1)))
 					seen.push(now);

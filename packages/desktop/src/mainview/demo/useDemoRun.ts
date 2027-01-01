@@ -113,6 +113,12 @@ export function useDemoRun(lens: RefObject<HTMLElement | null>) {
 		return () => run.current?.stop();
 	}, [play]);
 
+	// The app pans to a card that is opened, and measures wrong in a close-up.
+	const opened = useRoadmapStore((s) => s.selectedNodeId);
+	useEffect(() => {
+		if (opened) setCamera({ at: WIDE, cut: true });
+	}, [opened]);
+
 	const togglePause = useCallback(() => setIsPaused((p) => !p), []);
 
 	return {

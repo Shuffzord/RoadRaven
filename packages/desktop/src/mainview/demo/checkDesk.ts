@@ -27,7 +27,9 @@ export function openCheckDesk(): void {
 	answerChecksWith({
 		getCheckStates: states,
 		runChecks: (params) => {
-			runs++;
+			// The side panel's button runs a check "again": it must not get ahead
+			// of the story.
+			if (!params.again) runs++;
 			return states(params);
 		},
 		currentCommit: async () => ({ commit: COMMITS[runs > 0 ? 1 : 0] }),

@@ -111,8 +111,8 @@ passed for the current commit.
 1. **The agent says done.** It is refused, and told why.
 2. **You allow the command, once.** Nothing runs before you do.
 3. **The check passes.** The card says **Proven at**, and the commit.
-4. **The next commit makes the proof old.** The card says so, until the check
-   has passed again.
+4. **The next change makes the proof old.** Once a commit has changed the
+   project, the card says so, until the check has passed again.
 
 What a check can ask for, and the card you get:
 
@@ -128,7 +128,7 @@ What a check can ask for, and the card you get:
 </td><td><img src="screenshots/node-checks/tests-pass.png" width="272" alt="A green card: Delivery price, Completed, Proven at a commit"></td></tr>
 <tr><td>
 
-**Nobody touches the acceptance tests**
+**The tests must pass, and the acceptance tests stay as they are**
 
 ```json
 "check": {
@@ -154,8 +154,8 @@ The one linked to the node, here #72 of this repository. Uses the `gh` command.
 </td><td><img src="screenshots/node-checks/pr-merged.png" width="272" alt="A green card: Show other tools' plans, pull request 72, Completed, Proven at a commit"></td></tr>
 </table>
 
-A green node means its check passed, at that commit, and a proof that has gone
-old is refused. It is as good as the test behind it.
+A green node means its check passed, at that commit, and an agent that says done
+on an old proof is refused. A proof is as good as the test behind it.
 
 To try it, open the **Node Checks** sample from the Welcome screen, or read
 [what happened when a protected test was wrong](docs/node-checks.md). Every

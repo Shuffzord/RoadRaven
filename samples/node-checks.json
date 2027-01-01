@@ -35,7 +35,7 @@
       "title": "Start here: save this in a git project",
       "status": "not-started",
       "type": "goal",
-      "notes": "A node can carry a **check**. An agent cannot set the node to done until the check has passed for the current commit, and the card names that commit.\n\n## First: save this in a git project\n\nA check runs in a project, so right now the cards say **Check cannot run**. Choose **File > Save As** and save this roadmap in the folder of any git project that has a commit. An empty one will do:\n\n```bash\nmkdir try-checks\ncd try-checks\ngit init\ngit commit --allow-empty -m \"Start\"\n```\n\nThen open the tasks from top to bottom. Each one says what to do and what you will see. They need only `git`, and the only file you make is `hello-checks.txt`.\n\nA green node means that its check passed, at that commit. It is as good as the check behind it.",
+      "notes": "A node can carry a **check**. An agent's \"done\" is refused until the check has passed for the current commit, and the card names that commit.\n\n## First: save this in a git project\n\nA check runs in a project, so right now the cards say **Check cannot run**. A new, empty project is the easiest:\n\n```bash\nmkdir try-checks\ncd try-checks\ngit init\ngit commit --allow-empty -m \"Start\"\n```\n\nChoose **File > Save As** and save this roadmap in that folder. A project of your own works too: save it in the top folder, and commit your open changes first, because a check needs everything to be committed. The roadmap file itself does not count.\n\nThen go through the tasks in order. Each one says what to do and what you will see. They need only `git`, and the only file you make is `hello-checks.txt`.\n\nA green node means that its check passed, at that commit. It is as good as the check behind it.",
       "children": [
         {
           "id": "30000000-0000-4000-8000-000000000002",
@@ -52,7 +52,7 @@
               "hello-checks.txt"
             ]
           },
-          "notes": "The check of this task asks git for the word *hello* in `hello-checks.txt`. Your own would run your tests.\n\n1. Set this task to **In Progress**. Its card says **Check needs your OK**.\n2. In the **Check** section of this panel press **Allow…**. You see the exact command. You are asked once for each command.\n3. Press **Run check**. It fails: there is no such file yet.\n4. Ask your agent to set this task to done. It is refused, and told why. (You can overrule a check. The app asks you first, and the card then says **Accepted by you**.)\n5. Make the file and commit it:\n\n```bash\necho hello > hello-checks.txt\ngit add hello-checks.txt\ngit commit -m \"Say hello\"\n```\n\n6. Run the check again, then set the task to **Completed**. The card says **Proven at** and the commit.\n7. Commit anything else. The card says **Proof is old** until the check has passed again."
+          "notes": "The check of this task asks git for the word *hello* in `hello-checks.txt`. Yours would run your tests.\n\n1. Right-click the card and choose **Change Status**, **In Progress**. The card says **Check needs your OK**.\n2. Click the card, and in the **Check** section of this panel press **Allow…**. You see the exact command. You are asked once for each command.\n3. Press **Run check**. It fails: there is no such file yet.\n4. Ask your agent to set this task to done. It is refused, and told why.\n5. In the project's top folder, make the file and commit it:\n\n```bash\necho hello > hello-checks.txt\ngit add hello-checks.txt\ngit commit -m \"Say hello\"\n```\n\n6. Press **Run check** again, then set the task to **Completed**. The card says **Proven at** and the commit.\n\nGo on with task 2 and keep an eye on this card. When the project changes, it says **Proof is old**, until its check has passed again.\n\nYou can overrule a check: set a task to done yourself, and the app asks you first. The card then says **Accepted by you**."
         },
         {
           "id": "30000000-0000-4000-8000-000000000003",
@@ -74,7 +74,7 @@
               ]
             }
           },
-          "notes": "This check also watches a file that must not change after work has started. With your project it would be the tests an agent has to pass.\n\n1. Finish task 1, then set this one to **In Progress**.\n2. Change the file and commit it:\n\n```bash\necho hello again > hello-checks.txt\ngit commit -am \"Change the file\"\n```\n\n3. Press **Run check**. The word is still there, and the check fails all the same: it names the file that changed. Put the old text back and commit, and it passes."
+          "notes": "This check also watches a file that must stay as it is once work has started. In your project that would be the tests an agent has to pass.\n\n1. Finish task 1 first. What must not change is counted from the moment this task starts.\n2. Set this task to **In Progress**.\n3. Change the file and commit it:\n\n```bash\necho hello again > hello-checks.txt\ngit commit -am \"Change the file\"\n```\n\n4. Click the card and press **Run check**. The word is still there, and the check fails all the same: it names the file that changed.\n5. Put the old text back, commit, and run it again. It passes:\n\n```bash\necho hello > hello-checks.txt\ngit commit -am \"Put it back\"\n```"
         },
         {
           "id": "30000000-0000-4000-8000-000000000004",
