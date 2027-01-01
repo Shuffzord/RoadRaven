@@ -128,6 +128,7 @@ describe("FileMenu — structure", () => {
 			"Save As…",
 			"Reveal in Folder",
 			"Copy Path",
+			"Copy Share Link…",
 			"Close File",
 		]);
 		expect(menu.querySelectorAll('[role="separator"]').length).toBe(3);

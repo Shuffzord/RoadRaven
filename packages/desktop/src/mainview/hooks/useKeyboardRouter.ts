@@ -219,6 +219,16 @@ function historyKeyStep(e: KeyboardEvent): "undo" | "redo" | null {
 	return null;
 }
 
+/** The keys that only look: the ones a read-only page keeps. */
+function isViewKey(e: KeyboardEvent): boolean {
+	if (e.ctrlKey || e.metaKey || e.altKey) return false;
+	const active = document.activeElement;
+	if (e.key === " " && active?.closest("button, a")) return false;
+	// The arrows scroll the side panel and the "About this view" panel.
+	if (active?.closest("aside, section")) return /^(F6|Escape)$/.test(e.key);
+	return /^(Arrow\w+| |c|F6|Escape)$/i.test(e.key);
+}
+
 export function useKeyboardRouter(deps: RouterDeps): void {
 	// Mirror the latest deps in a ref so the document listener never needs to
 	// be detached/re-attached when volatile state (inlineRename.state, etc.)
@@ -537,6 +547,7 @@ export function useKeyboardRouter(deps: RouterDeps): void {
 		// (claimed === preventDefault was called), so the card's bubble-phase
 		// onKeyDown never sees Space/Enter/etc.
 		const capturingHandler = (e: KeyboardEvent): void => {
+			if (useUiStore.getState().readOnly && !isViewKey(e)) return;
 			handler(e);
 			if (e.defaultPrevented) e.stopPropagation();
 		};

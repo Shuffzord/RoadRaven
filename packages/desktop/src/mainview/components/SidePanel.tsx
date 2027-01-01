@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { checkOf } from "../../../../../packages/core/src/check";
+import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import {
 	defaultStatusFor,
 	statusListOf,
@@ -7,6 +9,7 @@ import { useEditModeFocus } from "../hooks/useEditModeFocus";
 import { COPY_NOTES_LABEL, NOTES_COPIED_LABEL } from "../lib/domContract";
 import { changeStatus } from "../lib/proofGate";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 import { CheckSection } from "./CheckSection";
 import { IntegrationZone } from "./IntegrationZone";
 import { LinkSection } from "./LinkSection";
@@ -124,6 +127,10 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 	const selectedNode = selectedNodeId
 		? nodeIndex.get(selectedNodeId)
 		: undefined;
+
+	// A shared roadmap: no way into editing, and nothing about empty fields,
+	// which the sender may have left out (src/mainview/view).
+	const readOnly = useUiStore((s) => s.readOnly);
 
 	const [width, setWidth] = useState(340);
 	const [copied, setCopied] = useState(false);
@@ -309,7 +316,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 					{selectedNode && !isEditing && (
 						<CopyNotesButton notes={selectedNode.notes ?? ""} />
 					)}
-					{selectedNode && !isEditing && (
+					{selectedNode && !isEditing && !readOnly && (
 						<button
 							className="flex items-center justify-center w-7 h-7 rounded-[6px] text-rv-text-tertiary hover:bg-rv-bg-hover hover:text-rv-text-primary transition-colors duration-150"
 							type="button"
@@ -342,6 +349,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 						type="button"
 						onClick={onClose}
 						aria-label="Close panel"
+						data-panel-focus={readOnly ? "" : undefined}
 					>
 						<svg
 							aria-hidden="true"
@@ -423,42 +431,54 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							</div>
 						)}
 
-						<FieldLabel flashing={flashedFields.has("type")}>TYPE</FieldLabel>
-						{isEditing ? (
-							types.length > 0 ? (
-								<MenuSelect
-									label="Type"
-									value={selectedNode.type ?? ""}
-									options={[
-										{ value: "", label: "(none)" },
-										...types.map((t) => ({ value: t.id, label: t.label })),
-									]}
-									onChange={handleTypeChange}
-									className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
-								/>
+						<KnownField known={selectedNode.type}>
+							<FieldLabel flashing={flashedFields.has("type")}>TYPE</FieldLabel>
+							{isEditing ? (
+								types.length > 0 ? (
+									<MenuSelect
+										label="Type"
+										value={selectedNode.type ?? ""}
+										options={[
+											{ value: "", label: "(none)" },
+											...types.map((t) => ({ value: t.id, label: t.label })),
+										]}
+										onChange={handleTypeChange}
+										className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
+									/>
+								) : (
+									<input
+										type="text"
+										value={selectedNode.type ?? ""}
+										onChange={(e) => handleTypeChange(e.target.value)}
+										aria-label="Type"
+										placeholder="type (freeform)"
+										className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
+									/>
+								)
 							) : (
-								<input
-									type="text"
-									value={selectedNode.type ?? ""}
-									onChange={(e) => handleTypeChange(e.target.value)}
-									aria-label="Type"
-									placeholder="type (freeform)"
-									className="w-full text-[12px] text-rv-text-primary bg-rv-bg-input border border-rv-border rounded-[6px] px-2 py-1 mb-4 focus:border-rv-border-focus outline-none"
-								/>
-							)
-						) : (
-							<div className="mb-4">
-								<span className="inline-block px-2.5 py-[3px] text-[11px] font-semibold rounded-[4px] bg-rv-accent-muted text-rv-accent">
-									{selectedNode.type ?? "Unknown"}
-								</span>
-							</div>
-						)}
+								<div className="mb-4">
+									<span className="inline-block px-2.5 py-[3px] text-[11px] font-semibold rounded-[4px] bg-rv-accent-muted text-rv-accent">
+										{selectedNode.type ?? "Unknown"}
+									</span>
+								</div>
+							)}
+						</KnownField>
 
-						<FieldLabel>CREATED</FieldLabel>
-						<MetaRow label="Date" value={formatDate(selectedNode.createdAt)} />
+						<KnownField known={selectedNode.createdAt}>
+							<FieldLabel>CREATED</FieldLabel>
+							<MetaRow
+								label="Date"
+								value={formatDate(selectedNode.createdAt)}
+							/>
+						</KnownField>
 
-						<FieldLabel>UPDATED</FieldLabel>
-						<MetaRow label="Date" value={formatDate(selectedNode.updatedAt)} />
+						<KnownField known={selectedNode.updatedAt}>
+							<FieldLabel>UPDATED</FieldLabel>
+							<MetaRow
+								label="Date"
+								value={formatDate(selectedNode.updatedAt)}
+							/>
+						</KnownField>
 
 						<FieldLabel>ID</FieldLabel>
 						<div className="flex items-center gap-2 mb-4">
@@ -504,76 +524,86 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							</button>
 						</div>
 
-						<FieldLabel flashing={flashedFields.has("link")}>LINK</FieldLabel>
-						<LinkSection
-							key={selectedNode.id}
-							node={selectedNode}
-							isEditing={isEditing}
-							onCommitted={() => flash("link")}
-						/>
-
-						<FieldLabel>CHECK</FieldLabel>
-						<CheckSection
-							key={`check-${selectedNode.id}`}
-							node={selectedNode}
-							isEditing={isEditing}
-						/>
-
-						<FieldLabel flashing={flashedFields.has("metadata")}>
-							METADATA
-						</FieldLabel>
-						{isEditing ? (
-							<div className="mb-4">
-								<MetadataEditor
-									key={selectedNode.id}
-									metadata={metadata}
-									onChange={handleMetadataChange}
-								/>
-							</div>
-						) : Object.keys(metadata).length > 0 ? (
-							<div className="mb-4 flex flex-col gap-1">
-								{Object.entries(metadata).map(([k, v]) => (
-									<MetaRow
-										key={k}
-										label={k}
-										value={typeof v === "string" ? v : JSON.stringify(v)}
-									/>
-								))}
-							</div>
-						) : (
-							<p className="text-[13px] text-rv-text-tertiary mb-4">
-								No metadata for this node.
-							</p>
-						)}
-
-						<div className="h-px bg-rv-border my-4" />
-
-						{/* Integration zone — D-16, PLUG-05 (Plan 04-03) */}
-						<IntegrationZone nodeId={selectedNodeId} />
-
-						<div className="h-px bg-rv-border my-4" />
-
-						{isEditing ? (
-							<NotesEditor
-								nodeId={selectedNode.id}
-								notes={selectedNode.notes ?? ""}
-								onPersist={handleNotesPersist}
-								panelWidth={width}
+						<KnownField known={readGitLink(selectedNode)}>
+							<FieldLabel flashing={flashedFields.has("link")}>LINK</FieldLabel>
+							<LinkSection
+								key={selectedNode.id}
+								node={selectedNode}
+								isEditing={isEditing}
+								onCommitted={() => flash("link")}
 							/>
-						) : (
-							<>
-								<FieldLabel flashing={flashedFields.has("notes")}>
-									NOTES
-								</FieldLabel>
-								{selectedNode.notes ? (
-									<MarkdownRenderer content={selectedNode.notes} />
-								) : (
-									<p className="text-[13px] leading-[1.7] text-rv-text-tertiary">
-										No notes for this node.
-									</p>
-								)}
-							</>
-						)}
+						</KnownField>
+
+						<KnownField known={checkOf(selectedNode)}>
+							<FieldLabel>CHECK</FieldLabel>
+							<CheckSection
+								key={`check-${selectedNode.id}`}
+								node={selectedNode}
+								isEditing={isEditing}
+							/>
+						</KnownField>
+
+						<KnownField known={Object.keys(metadata).length > 0}>
+							<FieldLabel flashing={flashedFields.has("metadata")}>
+								METADATA
+							</FieldLabel>
+							{isEditing ? (
+								<div className="mb-4">
+									<MetadataEditor
+										key={selectedNode.id}
+										metadata={metadata}
+										onChange={handleMetadataChange}
+									/>
+								</div>
+							) : Object.keys(metadata).length > 0 ? (
+								<div className="mb-4 flex flex-col gap-1">
+									{Object.entries(metadata).map(([k, v]) => (
+										<MetaRow
+											key={k}
+											label={k}
+											value={typeof v === "string" ? v : JSON.stringify(v)}
+										/>
+									))}
+								</div>
+							) : (
+								<p className="text-[13px] text-rv-text-tertiary mb-4">
+									No metadata for this node.
+								</p>
+							)}
+						</KnownField>
+
+						<KnownField known={false}>
+							<div className="h-px bg-rv-border my-4" />
+
+							{/* Integration zone — D-16, PLUG-05 (Plan 04-03) */}
+							<IntegrationZone nodeId={selectedNodeId} />
+						</KnownField>
+
+						<KnownField known={selectedNode.notes}>
+							<div className="h-px bg-rv-border my-4" />
+
+							{isEditing ? (
+								<NotesEditor
+									nodeId={selectedNode.id}
+									notes={selectedNode.notes ?? ""}
+									onPersist={handleNotesPersist}
+									panelWidth={width}
+								/>
+							) : (
+								<>
+									<FieldLabel flashing={flashedFields.has("notes")}>
+										NOTES
+									</FieldLabel>
+									{selectedNode.notes ? (
+										<MarkdownRenderer content={selectedNode.notes} />
+									) : (
+										<p className="text-[13px] leading-[1.7] text-rv-text-tertiary">
+											No notes for this node.
+										</p>
+									)}
+								</>
+							)}
+						</KnownField>
 					</>
 				) : (
 					<p className="text-[13px] text-rv-text-tertiary">
@@ -583,6 +613,21 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 			</div>
 		</aside>
 	);
+}
+
+/**
+ * A field of the panel. A shared roadmap shows it only when it holds
+ * something: the sender may have left it out, so "none" would be a guess.
+ */
+function KnownField({
+	known,
+	children,
+}: {
+	known: unknown;
+	children: React.ReactNode;
+}) {
+	const readOnly = useUiStore((s) => s.readOnly);
+	return readOnly && !known ? null : children;
 }
 
 function FieldLabel({

@@ -1,0 +1,12 @@
+/* As demo.css: this folder is the Vite root, and the class names sit above it. */
+@import "../index.css";
+@source "..";
+
+/* On a phone the side panel takes the page instead of half of it. */
+@media (max-width: 640px) {
+	#app[data-card-open] > aside {
+		position: fixed;
+		inset: 50px 0 0;
+		width: auto !important;
+	}
+}

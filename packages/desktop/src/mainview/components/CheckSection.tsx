@@ -30,9 +30,10 @@ import {
 	CHECK_SAVE_LABEL,
 	CHECK_SECTION_LABEL,
 } from "../lib/domContract";
-import { proofText, TESTS_CORRECTED } from "../lib/proofText";
+import { proofText, recordedText, TESTS_CORRECTED } from "../lib/proofText";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 import { MenuSelect } from "./MenuSelect";
 
 const FIELDS: ReadonlyArray<{
@@ -116,6 +117,7 @@ export function CheckSection({
 
 function CheckView({ node, check }: { node: RoadmapNode; check: NodeCheck }) {
 	const state = useProofStore((s) => s.states[node.id]);
+	const readOnly = useUiStore((s) => s.readOnly);
 	return (
 		<div className="flex flex-col gap-1.5 text-[12px] text-rv-text-secondary">
 			{conditions(check).map(([label, value]) => (
@@ -139,8 +141,28 @@ function CheckView({ node, check }: { node: RoadmapNode; check: NodeCheck }) {
 					</code>
 				</div>
 			))}
-			{state && <CheckResult node={node} state={state} />}
+			{state &&
+				(readOnly ? (
+					<RecordedResult state={state} />
+				) : (
+					<CheckResult node={node} state={state} />
+				))}
 		</div>
+	);
+}
+
+/** The sender's result on a shared roadmap: nothing runs there. */
+function RecordedResult({ state }: { state: CheckState }) {
+	return (
+		<>
+			<span role="status" className="font-semibold text-rv-text-primary">
+				{recordedText(state).text}
+				{state.at ? ` · ${new Date(state.at).toLocaleString()}` : ""}
+			</span>
+			{state.state !== "not-run" && (
+				<span>Recorded by the sender, not run here.</span>
+			)}
+		</>
 	);
 }
 

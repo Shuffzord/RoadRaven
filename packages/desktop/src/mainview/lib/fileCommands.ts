@@ -9,6 +9,7 @@ import {
 	saveAs,
 } from "../hooks/useFileActions";
 import type { useRoadmapStore } from "../store/roadmapStore";
+import { useShareStore } from "../store/shareStore";
 
 /**
  * v0.8.2 A3 — the one table of file verbs. The File menu, the document
@@ -24,7 +25,8 @@ export type FileCommandId =
 	| "saveAs"
 	| "closeFile"
 	| "revealInFolder"
-	| "copyPath";
+	| "copyPath"
+	| "copyShareLink";
 
 type RoadmapState = ReturnType<typeof useRoadmapStore.getState>;
 
@@ -116,6 +118,12 @@ export const fileCommands: readonly FileCommand[] = [
 		label: "Copy Path",
 		run: () => copyPath(),
 		isEnabled: hasPath,
+	},
+	{
+		id: "copyShareLink",
+		label: "Copy Share Link…",
+		run: async () => useShareStore.setState({ open: true }),
+		isEnabled: hasSchema,
 	},
 ];
 

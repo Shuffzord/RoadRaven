@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 
 export interface InlineRenameState {
 	nodeId: string | null;
@@ -35,6 +36,7 @@ export function useInlineRename() {
 	stateRef.current = state;
 
 	const open = useCallback((nodeId: string) => {
+		if (useUiStore.getState().readOnly) return;
 		// Moving the rename to another node commits the draft in flight
 		// instead of dropping it: React fires no blur when the input
 		// unmounts, and every other way of leaving a rename in this app

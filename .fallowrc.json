@@ -33,6 +33,10 @@
     // docs/demo for GitHub Pages.
     "packages/desktop/vite.demo.config.ts",
     "packages/desktop/src/mainview/demo/index.html",
+    // The viewer for shared roadmaps, built the same way: "view:build" passes
+    // --config vite.view.config.ts and writes docs/view for GitHub Pages.
+    "packages/desktop/vite.view.config.ts",
+    "packages/desktop/src/mainview/view/index.html",
     // Browser mode: the host the MCP server starts when no desktop app runs.
     // `build:host` passes --config vite.host.config.ts, which fallow does not
     // follow; that config bundles src/host/index.ts for Node into
@@ -117,6 +121,8 @@
   "ignorePatterns": [
     // The built demo page (bun run demo:build); GitHub Pages serves it.
     "docs/demo/**",
+    // The built viewer page (bun run view:build), served the same way.
+    "docs/view/**",
     // Herdr gallery recipes: plain-JS mods that the Herdr app loads from
     // mods/roadraven/mod.json. The two recipes ship the same mod, and nothing
     // in this repo imports or tests them.

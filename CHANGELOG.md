@@ -7,6 +7,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Share a roadmap as a link.** File > Copy Share Link… makes a link that
+  holds the open roadmap. Whoever opens it sees the roadmap read-only in their
+  browser, with nothing installed: pan, zoom, fold, open a card and read its
+  notes. Nothing is uploaded, and anyone who has the link can read it. You
+  choose whether notes, checks and other tool data go in. A roadmap that is
+  too big for a link can be shared by the public address of its file.
+  ([Share links](docs/share-links.md))
 - **A sample that leads you through checks.** **Node Checks** on the Welcome
   screen shows a refusal, the question before a command runs, a proof, a proof
   that is out of date and a protected file that changed. It needs only git.

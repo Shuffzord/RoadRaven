@@ -77,6 +77,7 @@ function FileMenuItems() {
 			<DropdownMenu.Separator className={SEP_CLASS} />
 			{item("revealInFolder")}
 			{item("copyPath")}
+			{item("copyShareLink")}
 			<DropdownMenu.Separator className={SEP_CLASS} />
 			{item("closeFile")}
 			{appLink && (
