@@ -45,6 +45,27 @@ const WHEN_DONE: Partial<typeof WHILE_OPEN> = {
 	unavailable: () => NO_PROOF,
 };
 
+/** What the sender of a shared roadmap had, on the page that shows it. */
+export function recordedText({ state, commit }: CheckState): ProofText {
+	const at = commit ? ` at commit ${short(commit)}` : "";
+	const by = "as recorded by the sender";
+	switch (state) {
+		case "passed":
+			return { text: `✓ Passed${at}, ${by}`, tone: "good" };
+		case "stale":
+			return { text: `Passed${at}, then changed, ${by}`, tone: "plain" };
+		case "failed":
+			return { text: `✕ Failed${at}, ${by}`, tone: "bad" };
+		case "accepted":
+			return {
+				text: "Accepted by the sender without a passing check",
+				tone: "plain",
+			};
+		default:
+			return { text: "No result recorded", tone: "plain" };
+	}
+}
+
 /** The card's proof line for a check's state. */
 export function proofText(state: CheckState, done: boolean): ProofText {
 	const say = (done && WHEN_DONE[state.state]) || WHILE_OPEN[state.state];

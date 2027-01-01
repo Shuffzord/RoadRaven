@@ -2,10 +2,14 @@
 // The demo page replays DEMO_STEPS through the real agent dispatcher. These
 // tests keep the script valid as the tools change, and pin the player's timing.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RoadmapSchemaSchema } from "../../../../../packages/core/src/schema";
+import {
+	type RoadmapSchema,
+	RoadmapSchemaSchema,
+} from "../../../../../packages/core/src/schema";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import { frame, unzoom, WIDE } from "../../../src/mainview/demo/camera";
 import { openCheckDesk } from "../../../src/mainview/demo/checkDesk";
+import { DEMO_LINK } from "../../../src/mainview/demo/demoLink";
 import { playDemo } from "../../../src/mainview/demo/player";
 import {
 	DEMO_STEPS,
@@ -14,9 +18,11 @@ import {
 } from "../../../src/mainview/demo/script";
 import { refreshProof, runChecks } from "../../../src/mainview/lib/checks";
 import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
+import { readFragment } from "../../../src/mainview/share/openLink";
 import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
 import { useProofStore } from "../../../src/mainview/store/proofStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
+import { makeLink } from "../../helpers/shareLink";
 
 // A browser has no Electrobun RPC, and neither does the demo page.
 vi.mock("../../../src/mainview/rpc", () => ({ electroview: null }));
@@ -77,6 +83,27 @@ describe("demo script", () => {
 	});
 });
 
+describe("demo share link", () => {
+	it("holds the roadmap and the results at the end of the run", async () => {
+		openCheckDesk();
+		useRoadmapStore.getState().loadSchema(demoRoadmap(), null);
+		for (const { call } of DEMO_STEPS)
+			if (call) await handleAgentRequest(call.tool, call.args);
+		await refreshProof();
+		const { link, problem } = await makeLink(
+			useRoadmapStore.getState().schema as RoadmapSchema,
+			useProofStore.getState().states,
+			{ notes: true, checks: true, links: true, data: false },
+		);
+		expect(problem).toBeUndefined();
+		const now = new URL(link as string).hash;
+		expect(
+			await readFragment(DEMO_LINK).catch(String),
+			`The demo ends differently now. Set DEMO_LINK to ${now}`,
+		).toEqual(await readFragment(now));
+	});
+});
+
 describe("demo proof", () => {
 	it("fails the check once, passes it after the fix, and starts over on a replay", async () => {
 		const clippy = async () => {
@@ -84,7 +111,11 @@ describe("demo proof", () => {
 			const { nodeIndex } = useRoadmapStore.getState();
 			const { state, commit } =
 				useProofStore.getState().states["shell-clippy"] ?? {};
-			return [nodeIndex.get("shell-clippy")?.status, state, commit];
+			return [
+				nodeIndex.get("shell-clippy")?.status,
+				state,
+				commit?.slice(0, 7),
+			];
 		};
 		const play = async () => {
 			openCheckDesk();

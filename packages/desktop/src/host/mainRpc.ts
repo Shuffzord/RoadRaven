@@ -11,6 +11,7 @@ import { createDialogRpcHandlers } from "../bun/rpc/dialogRpc";
 import { createEventApiRpcHandlers } from "../bun/rpc/eventApiRpc";
 import { createFileRpcHandlers, type FileRpcContext } from "../bun/rpc/fileRpc";
 import { createThemeRpcHandlers } from "../bun/rpc/setupRpc";
+import { createShareRpcHandlers } from "../bun/rpc/shareRpc";
 import {
 	createWindowRpcHandlers,
 	type WindowRpcContext,
@@ -55,6 +56,7 @@ export function createMainHandlers(
 			return file.newFile(params);
 		},
 		...createDialogRpcHandlers(),
+		...createShareRpcHandlers(),
 		...createCheckRpcHandlers(),
 		...createWindowRpcHandlers(ctx),
 		...createEventApiRpcHandlers({

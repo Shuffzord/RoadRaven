@@ -1,0 +1,880 @@
+[
+	{
+		"name": "the least there can be",
+		"roadmap": {
+			"version": "1.0",
+			"title": "T",
+			"nodes": [
+				{
+					"id": "a",
+					"title": "A",
+					"status": "blocked"
+				}
+			]
+		},
+		"states": {},
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": false
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.IxwVxwD4HYdxLLIFivI0r0VYtva6walngadBmCRfIH3gkNPvwBgFLIFLPQAEGVxj3QPJwYzLuDBLTiU",
+		"opens": {
+			"roadmap": {
+				"version": "1.0",
+				"title": "T",
+				"nodes": [
+					{
+						"id": "a",
+						"title": "A",
+						"status": "blocked"
+					}
+				]
+			},
+			"proof": {},
+			"left": [],
+			"elsewhere": 0,
+			"part": false
+		}
+	},
+	{
+		"name": "everything, other scripts and emoji",
+		"roadmap": {
+			"version": "1.1",
+			"title": "Żółw & 進捗 🐦‍⬛",
+			"statusConfig": [
+				{
+					"id": "todo",
+					"label": "Do zrobienia",
+					"category": "open"
+				},
+				{
+					"id": "done",
+					"label": "完了",
+					"category": "done",
+					"color": "#00ff00"
+				}
+			],
+			"typeConfig": [
+				{
+					"id": "task",
+					"label": "Задача"
+				}
+			],
+			"themeConfig": {
+				"a": 1
+			},
+			"nodes": [
+				{
+					"id": "root",
+					"title": "Ship it 🚀",
+					"status": "todo",
+					"type": "task",
+					"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+					"git": {
+						"repo": "a/b",
+						"branch": "feat/x",
+						"pr": 7,
+						"head": "abcdef1"
+					},
+					"createdAt": "2027-01-01T00:00:00Z",
+					"plugin": 0,
+					"children": [
+						{
+							"id": "11111111-2222-4333-8444-555555555555",
+							"title": "Prove it",
+							"status": "done",
+							"metadata": {
+								"agent": "x",
+								"deep": [
+									1,
+									{
+										"b": null
+									}
+								]
+							},
+							"check": {
+								"run": ["bun", "test"],
+								"files": {
+									"unchanged": ["tests/**"]
+								}
+							}
+						},
+						{
+							"id": "empty",
+							"title": "Empty",
+							"status": "todo",
+							"children": []
+						}
+					]
+				},
+				{
+					"id": "second",
+					"title": "Second tree",
+					"status": "done"
+				}
+			]
+		},
+		"states": {
+			"11111111-2222-4333-8444-555555555555": {
+				"nodeId": "11111111-2222-4333-8444-555555555555",
+				"state": "passed",
+				"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+				"at": "2027-01-01T10:00:00.000Z"
+			}
+		},
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": true
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.rPsV1AIAHAnlxssspZ8SxoHg-VpTZXdeWt7N_S2QrnCNCh9QmJ2qMs2Nr7BALust5HofHvim2T08FBMIttMsOl194YFuftkNysI4ijDEerVpUZsCyrJYOywK4dtXnUuA0wMVap1u60FM_IElIyJ7byfDqTpR_7B_uKuDtdcP4I-pYELYvAUvVCox6gZd8NxVi0HXS8NO6oJuL-wwJYJuJwTfq355RjXnRKJIhA0FLjxnIysoS_NOJUHIZvBKiza2sg3prglbPC7Hg2gLo6k5fEzLBROqwwqMIR2pg40dWNiKxibwedcCJIysgEGmNWGyA9s55so1N9euebgJm9sdhGx6CJHqdrncn6mbcqe_Nao0q6iLi6Kb_Vfd7On8UcV7ybS1T6rhZp5FpFDGb_I_vp9BPrE4AlKZHEQvGYyfrPIOO4Q0gCQWPVqSRRS4RDtMzsUFlX_osfxbyWpuvND6EtQRyOhgxO78gpUnEflein6S8duSQdjrEq7jARH4QkShO3JmoDege004Wmdczw_CyGKUbvdLcnokriCd8KCnl3goUbeubNK9GKQFY-Im-11JrBKzeokf7fo",
+		"opens": {
+			"roadmap": {
+				"version": "1.1",
+				"title": "Żółw & 進捗 🐦‍⬛",
+				"themeConfig": {
+					"a": 1
+				},
+				"statusConfig": [
+					{
+						"id": "todo",
+						"label": "Do zrobienia",
+						"category": "open"
+					},
+					{
+						"id": "done",
+						"label": "完了",
+						"color": "#00ff00",
+						"category": "done"
+					}
+				],
+				"typeConfig": [
+					{
+						"id": "task",
+						"label": "Задача"
+					}
+				],
+				"nodes": [
+					{
+						"id": "root",
+						"title": "Ship it 🚀",
+						"status": "todo",
+						"type": "task",
+						"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+						"createdAt": "2027-01-01T00:00:00Z",
+						"git": {
+							"repo": "a/b",
+							"branch": "feat/x",
+							"pr": 7,
+							"head": "abcdef1"
+						},
+						"plugin": 0,
+						"children": [
+							{
+								"id": "11111111-2222-4333-8444-555555555555",
+								"title": "Prove it",
+								"status": "done",
+								"metadata": {
+									"agent": "x",
+									"deep": [
+										1,
+										{
+											"b": null
+										}
+									]
+								},
+								"check": {
+									"run": ["bun", "test"],
+									"files": {
+										"unchanged": ["tests/**"]
+									}
+								}
+							},
+							{
+								"id": "empty",
+								"title": "Empty",
+								"status": "todo",
+								"children": []
+							}
+						]
+					},
+					{
+						"id": "second",
+						"title": "Second tree",
+						"status": "done"
+					}
+				]
+			},
+			"proof": {
+				"11111111-2222-4333-8444-555555555555": {
+					"state": "passed",
+					"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+					"at": "2027-01-01T10:00:00.000Z"
+				}
+			},
+			"left": [],
+			"elsewhere": 0,
+			"part": false
+		}
+	},
+	{
+		"name": "as ticked at first",
+		"roadmap": {
+			"version": "1.1",
+			"title": "Żółw & 進捗 🐦‍⬛",
+			"statusConfig": [
+				{
+					"id": "todo",
+					"label": "Do zrobienia",
+					"category": "open"
+				},
+				{
+					"id": "done",
+					"label": "完了",
+					"category": "done",
+					"color": "#00ff00"
+				}
+			],
+			"typeConfig": [
+				{
+					"id": "task",
+					"label": "Задача"
+				}
+			],
+			"themeConfig": {
+				"a": 1
+			},
+			"nodes": [
+				{
+					"id": "root",
+					"title": "Ship it 🚀",
+					"status": "todo",
+					"type": "task",
+					"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+					"git": {
+						"repo": "a/b",
+						"branch": "feat/x",
+						"pr": 7,
+						"head": "abcdef1"
+					},
+					"createdAt": "2027-01-01T00:00:00Z",
+					"plugin": 0,
+					"children": [
+						{
+							"id": "11111111-2222-4333-8444-555555555555",
+							"title": "Prove it",
+							"status": "done",
+							"metadata": {
+								"agent": "x",
+								"deep": [
+									1,
+									{
+										"b": null
+									}
+								]
+							},
+							"check": {
+								"run": ["bun", "test"],
+								"files": {
+									"unchanged": ["tests/**"]
+								}
+							}
+						},
+						{
+							"id": "empty",
+							"title": "Empty",
+							"status": "todo",
+							"children": []
+						}
+					]
+				},
+				{
+					"id": "second",
+					"title": "Second tree",
+					"status": "done"
+				}
+			]
+		},
+		"states": {
+			"11111111-2222-4333-8444-555555555555": {
+				"nodeId": "11111111-2222-4333-8444-555555555555",
+				"state": "passed",
+				"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+				"at": "2027-01-01T10:00:00.000Z"
+			}
+		},
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": false
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.YTMVRQIAHAnlxssspZ8SxoHg-Xc_VTbndphPLwPSE25VjPlFcGrKtPGbsECuu_O431nYwcqn2eF4JHGo0Sw6XX3h-bo12d9dkTgKAJtXN250HYBNAPStSSzxLN3mUZ9XomNJmUcEfWDJiHBvfxxO1Zn6h_3DVR17ef0A_hgKJoQJDXihdJqRrVjwbNViYEvNaq9ZBDau9pg0Fdurgu-Zvyyi6QmRWk2EDUkudi6grFBZjnd6WwjTjl_54gcmuwxpVthq7GbciW9gdDuHD7dZ4LA9bmCU5kgde9uBi63ENoDnXRMoYZwKGEyzIU0uEJ8q0A3BWOsTiU-nX8v0Mr1ApWdZpXWq6P7-ODyQ1qp-EKedQ1CtojPnRZT6TfbH99PJJ6Y1htQ0TuIvGYyDrkuqR7YCSNMspCV5soBD1GGkNdl_iFn-ljY-N6WqKUtF7UGF7AIxQ5Q08iQStpLaAlN_WjKoxpYoRiVwvu-JWrU4imYgHtB9DNLxN2s",
+		"opens": {
+			"roadmap": {
+				"version": "1.1",
+				"title": "Żółw & 進捗 🐦‍⬛",
+				"statusConfig": [
+					{
+						"id": "todo",
+						"label": "Do zrobienia",
+						"category": "open"
+					},
+					{
+						"id": "done",
+						"label": "完了",
+						"color": "#00ff00",
+						"category": "done"
+					}
+				],
+				"typeConfig": [
+					{
+						"id": "task",
+						"label": "Задача"
+					}
+				],
+				"nodes": [
+					{
+						"id": "root",
+						"title": "Ship it 🚀",
+						"status": "todo",
+						"type": "task",
+						"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+						"git": {
+							"repo": "a/b",
+							"branch": "feat/x",
+							"pr": 7
+						},
+						"children": [
+							{
+								"id": "n2",
+								"title": "Prove it",
+								"status": "done",
+								"check": {
+									"run": ["bun", "test"],
+									"files": {
+										"unchanged": ["tests/**"]
+									}
+								}
+							},
+							{
+								"id": "empty",
+								"title": "Empty",
+								"status": "todo",
+								"children": []
+							}
+						]
+					},
+					{
+						"id": "second",
+						"title": "Second tree",
+						"status": "done"
+					}
+				]
+			},
+			"proof": {
+				"n2": {
+					"state": "passed",
+					"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+					"at": "2027-01-01T10:00:00.000Z"
+				}
+			},
+			"left": ["data"],
+			"elsewhere": 0,
+			"part": false
+		}
+	},
+	{
+		"name": "only the links off",
+		"roadmap": {
+			"version": "1.1",
+			"title": "Żółw & 進捗 🐦‍⬛",
+			"statusConfig": [
+				{
+					"id": "todo",
+					"label": "Do zrobienia",
+					"category": "open"
+				},
+				{
+					"id": "done",
+					"label": "完了",
+					"category": "done",
+					"color": "#00ff00"
+				}
+			],
+			"typeConfig": [
+				{
+					"id": "task",
+					"label": "Задача"
+				}
+			],
+			"themeConfig": {
+				"a": 1
+			},
+			"nodes": [
+				{
+					"id": "root",
+					"title": "Ship it 🚀",
+					"status": "todo",
+					"type": "task",
+					"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+					"git": {
+						"repo": "a/b",
+						"branch": "feat/x",
+						"pr": 7,
+						"head": "abcdef1"
+					},
+					"createdAt": "2027-01-01T00:00:00Z",
+					"plugin": 0,
+					"children": [
+						{
+							"id": "11111111-2222-4333-8444-555555555555",
+							"title": "Prove it",
+							"status": "done",
+							"metadata": {
+								"agent": "x",
+								"deep": [
+									1,
+									{
+										"b": null
+									}
+								]
+							},
+							"check": {
+								"run": ["bun", "test"],
+								"files": {
+									"unchanged": ["tests/**"]
+								}
+							}
+						},
+						{
+							"id": "empty",
+							"title": "Empty",
+							"status": "todo",
+							"children": []
+						}
+					]
+				},
+				{
+					"id": "second",
+					"title": "Second tree",
+					"status": "done"
+				}
+			]
+		},
+		"states": {
+			"11111111-2222-4333-8444-555555555555": {
+				"nodeId": "11111111-2222-4333-8444-555555555555",
+				"state": "passed",
+				"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+				"at": "2027-01-01T10:00:00.000Z"
+			}
+		},
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": false,
+			"data": true
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.FYIVmwIAHAnlxssspZ8SxoHgqfY6ZXdeOnBhl9I0whHVSnEKZfg3HmFLc1lvIdf78MA3ze7hoZhAsJ1m0enq6___rU72X-0WxlGEIdZ9rQu1UyAN0LDOx0EfG3NroPLXdMdlbbuHBP3Ahinh39vxuJCo_MP-4S4na68fwB9TwZywpIEXymSYDqoD8DyQ9XhQbtX6rRIYDGt9JkN10K-B71W_PKPKQ6r1uiobUlzwnAJZgbIM71QYQZ3g1YVeOMtdE7ors8XrNFv0wmBotGI-mGkNg9rHCYykNZWTjSM42IrWNvB51wEkDFkBBmpVhMkNrHPcleturl33cBN2tzeosWkTEKmDKRT6M_WQ7fcfnWSWOTk7S5f8f9VDQPOv0gjEazdI0i559xEpRPpN_sf3M8gnFkeAlJoverFhPHuysnw5IaQB4Fj0aEMaUcCxdsguz87I_cOQ5d8ydsFNuWYVrdYVyOji1AY_ZfqkIjlr2k9tb1-clE9iCfIhNpGtZZKSaZfbAZXeGA0d0gAcRlNGXS-W1QY_2G4uutPDDg",
+		"opens": {
+			"roadmap": {
+				"version": "1.1",
+				"title": "Żółw & 進捗 🐦‍⬛",
+				"themeConfig": {
+					"a": 1
+				},
+				"statusConfig": [
+					{
+						"id": "todo",
+						"label": "Do zrobienia",
+						"category": "open"
+					},
+					{
+						"id": "done",
+						"label": "完了",
+						"color": "#00ff00",
+						"category": "done"
+					}
+				],
+				"typeConfig": [
+					{
+						"id": "task",
+						"label": "Задача"
+					}
+				],
+				"nodes": [
+					{
+						"id": "root",
+						"title": "Ship it 🚀",
+						"status": "todo",
+						"type": "task",
+						"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+						"createdAt": "2027-01-01T00:00:00Z",
+						"plugin": 0,
+						"children": [
+							{
+								"id": "11111111-2222-4333-8444-555555555555",
+								"title": "Prove it",
+								"status": "done",
+								"metadata": {
+									"agent": "x",
+									"deep": [
+										1,
+										{
+											"b": null
+										}
+									]
+								},
+								"check": {
+									"run": ["bun", "test"],
+									"files": {
+										"unchanged": ["tests/**"]
+									}
+								}
+							},
+							{
+								"id": "empty",
+								"title": "Empty",
+								"status": "todo",
+								"children": []
+							}
+						]
+					},
+					{
+						"id": "second",
+						"title": "Second tree",
+						"status": "done"
+					}
+				]
+			},
+			"proof": {
+				"11111111-2222-4333-8444-555555555555": {
+					"state": "passed",
+					"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+					"at": "2027-01-01T10:00:00.000Z"
+				}
+			},
+			"left": ["links"],
+			"elsewhere": 0,
+			"part": false
+		}
+	},
+	{
+		"name": "every box off",
+		"roadmap": {
+			"version": "1.1",
+			"title": "Żółw & 進捗 🐦‍⬛",
+			"statusConfig": [
+				{
+					"id": "todo",
+					"label": "Do zrobienia",
+					"category": "open"
+				},
+				{
+					"id": "done",
+					"label": "完了",
+					"category": "done",
+					"color": "#00ff00"
+				}
+			],
+			"typeConfig": [
+				{
+					"id": "task",
+					"label": "Задача"
+				}
+			],
+			"themeConfig": {
+				"a": 1
+			},
+			"nodes": [
+				{
+					"id": "root",
+					"title": "Ship it 🚀",
+					"status": "todo",
+					"type": "task",
+					"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+					"git": {
+						"repo": "a/b",
+						"branch": "feat/x",
+						"pr": 7,
+						"head": "abcdef1"
+					},
+					"createdAt": "2027-01-01T00:00:00Z",
+					"plugin": 0,
+					"children": [
+						{
+							"id": "11111111-2222-4333-8444-555555555555",
+							"title": "Prove it",
+							"status": "done",
+							"metadata": {
+								"agent": "x",
+								"deep": [
+									1,
+									{
+										"b": null
+									}
+								]
+							},
+							"check": {
+								"run": ["bun", "test"],
+								"files": {
+									"unchanged": ["tests/**"]
+								}
+							}
+						},
+						{
+							"id": "empty",
+							"title": "Empty",
+							"status": "todo",
+							"children": []
+						}
+					]
+				},
+				{
+					"id": "second",
+					"title": "Second tree",
+					"status": "done"
+				}
+			]
+		},
+		"states": {
+			"11111111-2222-4333-8444-555555555555": {
+				"nodeId": "11111111-2222-4333-8444-555555555555",
+				"state": "passed",
+				"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+				"at": "2027-01-01T10:00:00.000Z"
+			}
+		},
+		"choice": {
+			"notes": false,
+			"checks": false,
+			"links": false,
+			"data": false
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.K3oVMwEgLAvsYLNsiUPokzUOFAWNzb_ZWdM2I04lzX0GjQ0WsMTG2F3DqCS9eAs6uZ8u5GoChU2zEYRiZn_7YQMOzOIgUNkuELkWiYHZmiw6XS3yZtYX_vHWNJ9QlCiE6plis45Jik0UQrzaT2-YOF7WHLRDfnAwy_Lvd8ENxuD81ImX3V6gr06wFokPGLqFubgDeva7sEjaIgCdSYsdcW0CviOfR-CHnDjs8ZhUDM6gKgjLfvJjAapimRVZLmdNalrIUlqrLrISitAu01HVnrxrOcB8FBH_iiu4a90i8N21gILNecKtomJLAqwlOD8BsfVIOw",
+		"opens": {
+			"roadmap": {
+				"version": "1.1",
+				"title": "Żółw & 進捗 🐦‍⬛",
+				"statusConfig": [
+					{
+						"id": "todo",
+						"label": "Do zrobienia",
+						"category": "open"
+					},
+					{
+						"id": "done",
+						"label": "完了",
+						"color": "#00ff00",
+						"category": "done"
+					}
+				],
+				"typeConfig": [
+					{
+						"id": "task",
+						"label": "Задача"
+					}
+				],
+				"nodes": [
+					{
+						"id": "root",
+						"title": "Ship it 🚀",
+						"status": "todo",
+						"type": "task",
+						"children": [
+							{
+								"id": "n2",
+								"title": "Prove it",
+								"status": "done"
+							},
+							{
+								"id": "empty",
+								"title": "Empty",
+								"status": "todo",
+								"children": []
+							}
+						]
+					},
+					{
+						"id": "second",
+						"title": "Second tree",
+						"status": "done"
+					}
+				]
+			},
+			"proof": {},
+			"left": ["notes", "checks", "data", "links"],
+			"elsewhere": 0,
+			"part": false
+		}
+	},
+	{
+		"name": "one branch",
+		"roadmap": {
+			"version": "1.1",
+			"title": "Żółw & 進捗 🐦‍⬛",
+			"statusConfig": [
+				{
+					"id": "todo",
+					"label": "Do zrobienia",
+					"category": "open"
+				},
+				{
+					"id": "done",
+					"label": "完了",
+					"category": "done",
+					"color": "#00ff00"
+				}
+			],
+			"typeConfig": [
+				{
+					"id": "task",
+					"label": "Задача"
+				}
+			],
+			"themeConfig": {
+				"a": 1
+			},
+			"nodes": [
+				{
+					"id": "root",
+					"title": "Ship it 🚀",
+					"status": "todo",
+					"type": "task",
+					"notes": "## Goal\n\n- [x] **Zażółć** gęślą jaźń\n- [ ] 出荷する 🐦",
+					"git": {
+						"repo": "a/b",
+						"branch": "feat/x",
+						"pr": 7,
+						"head": "abcdef1"
+					},
+					"createdAt": "2027-01-01T00:00:00Z",
+					"plugin": 0,
+					"children": [
+						{
+							"id": "11111111-2222-4333-8444-555555555555",
+							"title": "Prove it",
+							"status": "done",
+							"metadata": {
+								"agent": "x",
+								"deep": [
+									1,
+									{
+										"b": null
+									}
+								]
+							},
+							"check": {
+								"run": ["bun", "test"],
+								"files": {
+									"unchanged": ["tests/**"]
+								}
+							}
+						},
+						{
+							"id": "empty",
+							"title": "Empty",
+							"status": "todo",
+							"children": []
+						}
+					]
+				},
+				{
+					"id": "second",
+					"title": "Second tree",
+					"status": "done"
+				}
+			]
+		},
+		"states": {
+			"11111111-2222-4333-8444-555555555555": {
+				"nodeId": "11111111-2222-4333-8444-555555555555",
+				"state": "passed",
+				"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+				"at": "2027-01-01T10:00:00.000Z"
+			}
+		},
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": false
+		},
+		"branch": "11111111-2222-4333-8444-555555555555",
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.x9gVOQEAHAe5OfTCoDxNkc6D_mVTZcnh9vsJCo1woMbqWEM417Yho6uuZtHp6rvepp0UlSD3__tQSSg2jSgUuUtN7XSbxxAfI4oKsaQdfW1vLsSTz4PlBdwIiwzkVFVc9pM9yPbO67S_snM5ADeTqdgpwvnnb3B3pdlMYkPhi9KkiEOIRo7vPvIKOIvhgNn5gBB6Md6crpNx1F24TM-Fk9DpjcpRNqrkY-fY82j-4UBVZQHJaGpjTVABe5RQ1tjClAqirDJi2ISkwj3ZFw",
+		"opens": {
+			"roadmap": {
+				"version": "1.1",
+				"title": "Prove it",
+				"statusConfig": [
+					{
+						"id": "todo",
+						"label": "Do zrobienia",
+						"category": "open"
+					},
+					{
+						"id": "done",
+						"label": "完了",
+						"color": "#00ff00",
+						"category": "done"
+					}
+				],
+				"typeConfig": [
+					{
+						"id": "task",
+						"label": "Задача"
+					}
+				],
+				"nodes": [
+					{
+						"id": "n1",
+						"title": "Prove it",
+						"status": "done",
+						"check": {
+							"run": ["bun", "test"],
+							"files": {
+								"unchanged": ["tests/**"]
+							}
+						}
+					}
+				]
+			},
+			"proof": {
+				"n1": {
+					"state": "passed",
+					"commit": "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c",
+					"at": "2027-01-01T10:00:00.000Z"
+				}
+			},
+			"left": ["data"],
+			"elsewhere": 0,
+			"part": true
+		}
+	},
+	{
+		"name": "a sample with checks",
+		"sample": "node-checks.json",
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": false
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.bv4V8wwArIrH-VcshBV3zKoUQm6wWbABRz7ukE3LRvt-qptWvcv2abWlKfGRKIBkLNGHbaNZdLrmEk2O9HdAtQyfsAThomsXlq6-8F-_9haZifORJsrNPd3z8oHeBFEhLPYCslq3xqf2MVpV_TlrgAKC9h2qSKnyIbn-44kr1VKLEZeDxNVi0NWV06uEkfhGJw6UznFRRSnfFenaC2ByGzSol_XlOlblZflbXbpwr5xtJAf6p1wWL437LPw2IMZISzfFR57-bExcKX48eEKVq-J3bpv8s7wfUWMuHadG6psmXthl6knw2dWJCa74py2wvDQ8qf5e2v_lFcROEiRJszbFhnqaFA0yV3AUlm0o2-tdVlpuswacDYAAaqVNL62d6ommNuuJZM6BRAMojBt9djpHSizT0hz5QQiotGLpWPt1dDSta622MPRdJ4XcdjZi1uwbXR6LXLvpmK5Fofgfcf4hoFROM-UrAJBdJ81fQ-48KH3K_xWZXbLHYrzj7T8u7bD36_r2UkhFUf2MAPK317VbXBLAEh38z1Gcp5ERUdAeiWtj5I3qWV_XU_CKxTrKZKBCr7k6kn99w4HkC6kiKXHsjUsSTcTW8-4Auhs9suD6eftS_XsxzBIWAMFwMaz0TwY5tOZbvFopgXCrLzvmxIT9Eib0We5k2hOxQ2xEaoZBkjnIPbJflZwv98zCYpoZNg-g2sVsOsGa5h_KhWGgS3zJipn3nEFo_UAqs2Ov3ZNo0yLXgQyfOtRAq81gnp_HRv-O9ijVIfGMbW4zbGddwunZOeDXYRyk_ZD1I9Sb4mV2xjFzsnQpcVPdpBwkr-FgkkG05Kwlu6oFSP8IEgW6ZZAZ3WYWqg_NVsp0EKontEa3RhqU1IV8yAnRrFabrO2fwHAAcVsDSYxfsgRfiTIs1tWzI-Dp10m2IguDht3vZwBqsW5JTxp0zxroSbv1vxs4egMJpoNvB9TX4Ud71jJXKpiSwxPpFOdhb15GSfKRYVJkXvbFagUVnU4tzUyxx6bZ8Bc8mRnsY8-RddBm1hxqFJ1OgNleSfbEz2g6YzSo_5ydHj1rQplJxEdGfZwIJpmAGImvXUUV9vU1XBS3ergIplTGROH05NkUY-svUk88BXr5aRoof-9ILvTzPqPEAfBkLAu29oxMCy8LtDXpULbNDivln034KWA3jWJKVtNXTEtEq9NyHLPXAhguxcYmCTfkAMb7NkqD0brJ-GgtIv0o53fVKyWImXkuSybWzSZJY3KQdg5gHFQg9xOAVOjKgywyP5ywVnyXASkVMJX_RvfDX4aW6yqiNYBMyXRrxSRGf4cLf0LIYemSJId16QXz7gRSvTtYptRSX_f-A49THKaWRkYxldmkxOOuWOj2IgfGRTDdX64gT9-FVjmgyc-3iyQywmOnJRlPTywlSfdaVLekFx0SJdGGuTZp4w2POgWZspFW9ZDVrrCb1PCBKBIlUqy1oZ6oayH4JySQRw5B3U_nqXTv6aO42xKjpw0KupX_YWmoMI4YYsx5sdMRppxMG6dSl47LSqwhgKmqHgwMREsUG4fcFgFnmxap4RL5Ip221de8t_5UH6p1Xy6R6FW5TIy8JzDUhWLktuj-qLT7r2OSDW2-D_JKgNzB9dq_Aw"
+	},
+	{
+		"name": "55 cards with notes",
+		"sample": "parenting-roadmap.json",
+		"choice": {
+			"notes": true,
+			"checks": true,
+			"links": true,
+			"data": false
+		},
+		"link": "https://shuffzord.github.io/RoadRaven/view/#v1.I3IVI0VEVLBaAOsB25gG_Qd32BwuUG_CNhsf7eDGU5_SRjJG4rmXTfP11eiaItfyk5HdwRqEU_ksoByagJYpvkt3spkq1YYwnJZsav49aSh5uwBT7dO9WbWbLxEjxMyV-f-KiubZrI_FNs-DRC66vkyqzlSsLdVl4iUFwRb-ofd3pJNRB_HIv0jXyzJTzaoW9oeo-_5dtJ-mjxRByQFccnZx0a83tbzwSLlUiqRQoaJAacLX_brrZjCDKgwGrAIIrgGXKoFnadbY_n_AEg5yaxxX1kRbilgKz7lIYWBtqDDUMpzO7cEiUMTuyzDLb_95zmYcLEDoeBLC2T71D23pCAfh_n1nm3i7CVTcybPJG1Fmweqs7O0rWoeYjr6SZIimxd4Ums45HGZn4PwhIszAuOlhOCw6K1_yEEeHX7A2W0NlHZ7EkfLzWJo5DmouQEnbcXsJItP10aBMmWiBdtAGSBfCd_mDtVXXouQQD6pwXKEzFzTjN9yVtXDUL3gYhQDOr3LlQNFGSPwh-QQkmebhEV0eQmzEJWs_vvxj-PrZwKo-L_s3h_O_-yFuVxra77-qgoYOYVICOgU24Nfuqvr_b76u1PqS4BcdwpKckYCRVo5zvzmeYf-132rOGeHXqn79WnIo16dEZb8OhNKbbgjzXH-fJ3D2X0DSjEvnNsK_rz93JV3ytrFBojonOnBCFd0LVDBwg2UFPo1ydgE_keAC_YcSbjHzoU4Cy5eCo4U2YLTdMiQWfiTbloqKa1PI8LArNVLSiCV9841ZaFbWvZk0L0fYUzys02qg7WYAjDnj4inCqFm0t7-MD54qpPy8LawO2APzttcjvU-UgGhF3znXYVDYT0MPOv2K0_XxZ-b_9MU0EKUOUMO0sBbOXE6Y65ZcpFP7Z4ejBQhJxSi_e69dlW4Jw_2xMLbXxvof44Z_GpKeJQ5RsWgHsIrk76b1PuQP3GOz8Rp_6E3JvFOcYPVCCnLFgof-B9ysTz62_NRpO5EkooWlzcS-1xosFdr2I_tIYDw_NktzW6Cojy1pQEVxvlyFc8GnbjC8UfJv1viVhWDHQdHa5JqziVP95d0fHqgEiO3WE__TsD0DpuUIiWJsdUpAugQAdptdoBY9mAdAVXPmBfgNe4Fplf-eJu2-KGuWvaN4ffrc8NDzoc7BIq9XHWBe1FQaKGkQY7EVS4LcA16xWFxYb-hGWMlSAeEjB_4LPXe6h5rtMcvZxHptui2E8jCsIDAWXRVzW_mc2f-GGgo6w3KSzrNAeqiQTAstMNl8MuMQKN8obLaN-LygDBmupdWSFkcYkDrK1mcrp5LqT8mAkvwOEE6ejoR9vnHBljcmBZvQxNwhyQBRBY1LJL4TxglTazPJYNLGJBdAnNxtaPuo8SORgY0zTXz9RqKMq-SqCpuysq1jYWkuk_eauvb8BqC1LCiK9aeP1kB7xKaw7UDiUI88zV1hXAKEIEcj9PFE8ok3UlWxi20rOXgghIuAKS-ikP1rqMK7ALYJ1_DkS5igS3RMVPWFYsobQNbi-5PAYKR3Ob8vFfGPxwmV7DqpDz5XU4r5anzwgnnK6TD1JwV2GwCC4R_wpyk6F9d8YWPqscb6B9ltagGpoaxMQvhceNiawsaqIqLiEPM1wHIgbazhtgeyYJaLxI0e_0oI1vt_u9hxvrJrSiKvdrSZzTi1PLePPpwlmiBUeajcdxATsOPKmw8PyYiC6oEfFh-m_Ktv-05PKhOGUQ6phtfORym-MagPIev9JOlKJ4pK5JaTPOpSfKkbXt0QZlnKkn2vYK1OK2jZ_zkkShqtYix7BBhr4bTjwY2bF_zPpkuxZRJ2X0pLpmP2NqQJm3uwo-8PAlhHzxeqZ1h0Kl4Ab7o-GQbo34XimqeC9qKYzselhEbRWnxasA08W0sAghu0Klb4wCGLg6FwH-7jm2iYoxx6eqagcuaZhSlqjroq4tWzHuGLeLn--Tgp7YLxmCv7rPX6IgtSwV8Vhv6CINeWeKDurV4FOww6FrY68uIqcvDRh3SBj22CEr7Um89KJoxVUawqI89bilysCETHMbgHpY3usbM2TYWWOoojdVyXqig-VpFJ8K72hXkt0_lP2JsfmXvGExYjGeLmkE9sdaJqwxAP6D2MGOhKozyDZ9yygh8TwEJvRVzk9fAsTsD8rEQuqpsvD1o38PODlHHlHh6F8SrdJDpasIEAOu95NOf5rigRpgoHIOXb2BSKbfL_-VitopXvlJbTrocHcoK5yNB8JFSdn5ECajs5P_lwmmwLYDu-GVP1HIgI75o8Dzw-wdwJ62fJCE_jP51i5J_63MUKgY87AYBFhJ8oPr5yO9iO7NhOFRfQoo7ZUxyW3Y1PDdXhQX0E87pEazhb44thXOY-kZ6RBZb2QwpDmjQiGSBwLx1oFER5sFvPP-ziPN0zhmyiG16Nay7MVRVHXjPLM9kD68wY3LQ3qX14QVC0CpJpzDj_lM-lUnwYDohOoes5VK9Anvgmsdc7t8NAyefQn9ihfI9F7p3hpjuas6I-yNYw17cMXOVN7kuppglHRhn18OOQPpmkTeh8TNIG0bLlntvdLqas16xx-KYs3aNCPQRzW_6C3gbhPjPTQUCZVp_D9wWVGPR9OjQg6L4-rgLkHTtjI2Q3doXdtf4mwqDr8hDxkHEDDHnRgcvV6A7LiXMNWGloJCHf53PnOWmpXPU6UrC0SFKyWOcw0NBYYQN76yrshKLp0Yow26QUMaAs9WdNG7xaeGUwIvMOKjU5rTUGrtPpq1vZ1OOH3afXlANiz5NPO285-_VYdOY2Wc5vhyt6EVfz2TXie7UYjn0u-YJMasw9OLFQQY0lLkboLMBbCbnh5dkXs9l40TP8TZ39wYALH_brxN6NZY7mMnjMq7e-NTSbAAGAvLJm-OZIwG33HkB-XgmjGF6KnnXo0DaxCHNRlV1YtkmwG1X-MSIM-iXsXxKfcQ94YvA2KoXjKIBHRuq7E1qcGEdiGdoRhd0mTIM2iZe-YF8TvGjv_JZ9cZqB3kOVGptoDw__Qs3uVvNaXrxL2XSRShCSsTQgE_hjNMdyHPo45JzuNUTwgeB39W6VyjdU7a2QLkXTzNHgHH-3LqxLXL-jsZ8G1OCZ5tso8tV1zwQ0Z7P1H3VzmYIQmSZA1xXx1eLmJpXgGkQ2cXgm0EV4C8iNPvdDgoQMuDNIbbZ-yuykA8RGNZ7N5PDS5yK83UhOQMU63CNGRU9UGB7FNG8PJXC6H3lVaplj2QaUJRUzK54fvPr7YrkFWUVnTW4RSM2EN4B5yIVBJyj9wvDFZRe9e-Ru0yuSe0wbSQjT86ZfRDbzBEtbCPie9B9-XLVXiSmeqtmS_Opc1iH1SdounSdKajCamFxS2FQsQqs87GkBdkngRexA81keZ9mofTm9wvEVl5KlQ8XKSPDE5NqCpWWPeoJW8JIfmkGRzJFz6csileIYI1OmR11cbXohj3LKCdTOmSOUSP2ToHX6wlWWqkV2ABu0vIHhuDjlfknRXqIvGtisrzk2OStX1P_fa5KaFsy9_rt6ZdEAq2mkIlk8cYTq9rFGIXWpEuZsKcii-n-jj_BcfVYmx_5KKqARh6m8VxQYzRkd-1MrnB8MVEq9jRSWdphOJ7PX7LltqTxKFkTohVUYoulbPiE1AB7AZQy6pc7X2IbNnJIq96w0gy0dRA8UNYnpA83McOOn7TGUZKdi85DjI1hX-HGakiDxiH1SN7KcF3dJiJFPrmD3SpCHoMfoKrZAT3iNFaruOz-j5WrSmGbVpHS3XQzMbg1Cq-KhMUAV3pXhDLBcsJvzHvrg61daoc87Mt_tLZa0p2-pPvsvbc1suCrL2zNrJG2H9ZDvgpdeduLrTc6S3UTfusElj3ldykSn-QoqZSXAejFFvtfxBty8ZdJVT7zk2iQwSf8IcEKTPo2CwBkBkTvO0eEjk7S8JoUpDNGP_RSrd1YfA-yD8uZMAeAr_z0QzJHhbVSzUjy0oipDqba_oQ8UNuHNgOPpNzH64HJnTkelqgA16g7X9HzJtGWluQvFrasgXMjHohWBNpLBOdXh8U1Di9yHYivQzJTxD6MA0ZVELAldb0od-5XJkMi75gT83_ka30c1IKe0aFo-6wkihTTgApIUXjGyAMEKJssv4sKGCpKM52mcv69eQhqzCpJF6m27GSzDY9jntnOvRiEk8s_ZlKu8DpYauoJwpEVXPhfGgR1BbRglgFS9aJxydDTfHLynjDGqd1G0LlbxmVQPGk_H7A_JAoM-IosWkgIygd_RFpMXCFIf48ZdhONfooJYQkXc6kL-wBxVam-sSPKRpyglu6iucBDwVy0rAcbrpglHCJQpgPx0HeQEWXhKZ7d9i57luBwBijyhaXyILTC0Qk5qoABp_yVFzmewmbtowG6o8P8tIowkfPFbGcbGvzmAtOAaEbMYBNo3BL0wUM5vJbWzDSQSzcCazZiNfVCuNiqr70SPF5FVa-JgGuwicybp0paJdN9_UILYRUtssGsXI47WiObK5dLhxVvFD_ntI2vTa2QHntvAjfnNd0_CF52KMDLCvNB8h88F9ri0xV_3-74lXTRsiiVSzdrVjvyGk5uhsZaU3UQNwo0daRqXUDZRU69keQ5aa2BX1-O0wlus0eS7jtwcl_Kk9q4-CneIYnfURlQFVwS4bPkTpe4ekw7b6lr88Ls_e47adAtIR-sIwGh0xnnU-OwQZduqoGB7LjWDyNImoIg3HcxhEEseYWuD6K14IehumXCcOd6eUXBTKXEjkmSSGt-BrANRA-k6nkADylRKYHhEP3t8j7M9PKvduMYmWZHMQ9IQOUq4tZuhWOa-Vil8vhGOzXK6GFyRlgEnj5O2H62lKa432EyVin9FjX6vevHY_P642R6sIHRVkxfT1kBmbhFlMEV8Dxo4NYwLeYh0BaZWOEL93C8VtnYIXqY73pmFwMwF-KiUuLCba7WyPVXGLAtqwcjmnakOXs_mzj2jdH_ibnWARz8oNetOF-iI8zfs116gE1dHO2Y_J3lXfGsto_E1Qwn63eYCKDlfUPSlx33iQm6hVqFA4N8ETUuwB8Gg8t6j-zRY1zxOel9QQgJPfHiwKrpncMYbWFLvdxQfVhN77D8zBOA6bkoR6v3QOJGCSkSqTMEqkIOuwv_zm_bID1OP_c27iC6EUOTAOPk5pEIvIpHws9klz-KB907k952-srFOlbzFOLvrxfiXRLPezoejpghZ_4fdfF_LCZPK6imwQvtsy-LsUrPDRiF_ykQh3U4IDAuo3xxie6adj84Z8hlnT0u2K2y2vOvaHVplA89SL4JjPJDp1UymA3B3ptzc4ByVFeNPC_0e5_xbbLYx4wJORxYyk6s62cx7zeWbhRihPkgACSZZKNbWtFZpbPadNq3ibGj0eOimKA3iLEKuKKUasFCbcSIhPO124Ja6fnqrrfXERczh7iFRWxKH0ZW4ynE6DCViiK3XczSO2XRMCqhWyzT2eHyhYTNwjdnfywpZlaqDIbgtnT2KW0LUAX97eogPeR8x5FY0aibEa9S6BkBpzHaFqV5LPy7c20StEqN0FKD7aDlFOfHLiw2pXqrX0x1vKRRs-jywUPoarX-_xyT6i6iyGsgfA1RocAAnvPDuGKt3txMgx4VpVXCflE_jtiTiWC7yYNVkeuhnew8eRolJWWRrosffbrAbwAnPadU5Vdu2M_BuRagTDBUA973OYYXFl___v4uylinEdoY7sj9jz8WiDYmYMBlyQHJQwbZqk6esQTzSKLldm3cWNKCrzvz7yYeTUzujicVlFNnWVuh9WjcRG0CLjLO1AbIPMLwDpvyeEyKONCfOglqFi0n2oclAybRh1EI0AahIVJ7cAGJl9ogENUv5CeXAYXLBcEOAlIEryPF7oW1-YYnwdCzFuqwbQOuH4GosGPdOs35EFp4wls0_D40dJRK4PTwTdp3HEm6hFx7_a9lf8451BgdmJjKHUp3aUjSdg0xuHVtBtq1rj5G1WowpFn8dlm1OkdPX9Y5goK40UyAXdFD5ilJPdhqBLI8B28vptw_5eDOWolYxg7Rj7p4DbSMIswHzKcZsPwqQ3JJWIbv6s2hiyztcMeIhJYqlzcUfkyS4OTK7cM04mtrXyRQ41U_N8500DgsVG7tP1DYuxPZtI53vuG4ROAwA9jqS9pwvad1fHTvfMXztggaC0lih79wKiMq-48Y1MTD7xeZkKJqasDHt5MTtmVez7NigHWywTPsU4ugBPch9YqePmcNOY7uOjVte7Mxrn0tXExC-tRtSAiLCzDtvzELZhb6oLnz5gdF3pTgUYhGkrAwn8txMBmiH3XbfCwasNF77SQcixB39khMJcdB-sBIqaTE6mBHa8eClvnLrW3HZCbmew8ZfZmTAYcyQl83UHql3lTWYyUsZICK3NMdJ5OOdlTgoouARdAnCH2gnVzomCSodwAsMWG4fWtmWW0JkCSjAOg1LKtUHyowhXhQr8ccf3cu56d6FTZZJz53TjgGQyU09HFyFV8hGe-bmfMh39GYH7G6NTTXsK9iAjGCxWMY3PdGSlc3JgWbfARW7_SeM23QzDKufZPAmRSW2SwIgFS2Ee71J7klr_WF9NTF15g3KrXeAscvAa1Vkry61PiOJD2gRc1_oR_0l2FTuOKSu2-R4eCK35josjwbfBHvkVEdunt51UWL585nKvuAZ45peZ4z7tph3Vjl2r0t-vKxkQeLvVsLtkdREZ_a3yY2e59C7Jr-aYspwBnsouCQ5NisdQtKLkf9EppGOMT1VgmR12wDm-HcNU8TWHA2zYHk8vGFuDMmQ_yRbhn1kE4xB_oEcm6mA2IskVqlJPFLuzr8mOc3ZJs1e1WdmI8Tgp86ZMkwYf4a8bcxkEINGTx0oYfbAA-5UYkx3PwBB6lc3qYegi_xAZtgcvdX7aVg0WLlTcXSVOtTbx_wtsYzQgc50Uz--PeKANEKZn-ntzuYWrTkCgT2KgtF-d1S9Ogs3i-OqAH1QlhiJYCf9tsrCXnKtp5qVU4c8sytKZDZvFzdZx8GVw4HuyiUYZFM2J057kBCOIMABXtlag7IQIW1zmbIbGHCd6peWdAXR_OVmOaeB8B7i0Q32uFqQRSZrCT9ISqDw-35MgTsAq-z49UUhObDHuegll8t1fDFNgReJz69y-0DlmRjZzURn8p3f94e_KeRHU6GhOT7xhXPzM3D0bzBxTTrD5jAI5377ztkaQW05tEEauB5nA8f_FEjnt7m9z3gTvBDVJjsRmHVQg8ndEjK0OSScIiVjHrgSxJxIsrIklf5KOgrWYchtaRkgH8MwTlQrH2NeainlKHRguPAiUpAh5XrxmM8HrHV1lxT8cViYUz0iXcVaSXnX4bhX-8Ji8qAWDBSig1ziPLGXyvDgShwin-Sd4N_sb3Y8pAK-OqP1YYn2CzoIjyyOcgskHPtIhEIYUSjz0uzhI9wuU26Al22E-EU9MqDtfG4JFULipkzOrLBaeYZkJW7Vi9DRPRewJYmYSuHcf_-MFtrngudU4ePpOYy4kI1CyH4yk0rTr9Jr20aTV2uRtdFz4TC0pk1-8BDVi29HXqRRrqzoHHAWjwHrzvk7iQ2dbX_fe8OEpWzvcru3pXUuH_4Cg7MmimIgOGJlmJyTQtKBpcWlzfdZ_PyXEmIZrPorVlij1OtoU5ippmL_DNqDIsqdNS1B5FEHADJO5TLt5C7JIAbTO6US52Z3moJ3TU3Y_txTvDWIiAkmmo0M6Rs_JKnYw-qED_l_-3LQ43BQtYjQJfnV9qVxJiFphdp0T2NCHmQX4JXvmU_U6CUb5JRLoCYj9X6LQQEusrZu9aqjH9WyAeftXl2zo0vDQUiFU25ezxlY1FzJj9YupOUo-4QbxzSvuSWltbK4sPVT4SoYlh9Y5hKYrNqB9mPZz09Sl4Zrt1mBMairkNVz86NFi085xAKrYiw9rsrQaTRAdxi5eZBXa80TXZ-OUM-i03FbJNgxMefI9s38YxwDPk--hgQrVxVHv34EafVE-pXH4AcMv1ZHrdMTEoRoad6C5VnhcI6oEmFTYc8VZmWTi-jtfX9z5HlnCgObd0e73SWhU5hAdWTzmw1gwxU_q4rwhJWI4ny2GHwf"
+	}
+]

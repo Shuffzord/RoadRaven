@@ -393,10 +393,11 @@ async function checks(ctx: Context): Promise<string> {
 		// CI=true would demand built installers (installer-artifacts.test.ts).
 		await run(ctx, ["bun", "run", "--cwd", "packages/desktop", "test:release"], { env: { CI: "" } });
 		await run(ctx, ["bun", "run", "demo:build"]);
+		await run(ctx, ["bun", "run", "view:build"]);
 	};
 	const failed = (await Promise.allSettled([verify, besideVerify()])).find((r) => r.status === "rejected");
 	if (failed) throw failed.reason;
-	return "verify, Claude Code pane tests, release tests, demo page";
+	return "verify, Claude Code pane tests, release tests, demo and viewer pages";
 }
 
 async function commitStaged(ctx: Context, message: string): Promise<string[]> {
@@ -406,9 +407,9 @@ async function commitStaged(ctx: Context, message: string): Promise<string[]> {
 }
 
 async function commit(ctx: Context): Promise<string> {
-	await git(ctx, "add", "--update", "--", ".", ":(exclude)docs/demo");
+	await git(ctx, "add", "--update", "--", ".", ":(exclude)docs/demo", ":(exclude)docs/view");
 	const bumped = await commitStaged(ctx, bumpSubject(ctx));
-	await git(ctx, "add", "--all", "--", "docs/demo");
+	await git(ctx, "add", "--all", "--", "docs/demo", "docs/view");
 	const demo = await commitStaged(ctx, "chore(demo): rebuild");
 	return [...bumped, ...demo].join("; ");
 }

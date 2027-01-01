@@ -162,7 +162,7 @@ Validation catches malformed JSON early (a file with any schema issue is refused
 
 **Window close guard.** Electrobun emits `will-close` synchronously and reads the response right after, so the Bun handler denies the close, asks the renderer over `confirmClose` (which runs the same `ensureSafeToDiscard` as New/Open/Close File), and closes the window programmatically on allow. If the renderer does not answer within 3 s the close proceeds.
 
-**File commands.** Every file verb (New, Open, Open Recent, Save, Save As, Close File, Reveal in Folder, Copy Path) is defined once in `lib/fileCommands.ts` — label, shortcut, enablement and `run`. The File menu, the document chip (which opens the same menu), the keyboard router and the sidebar all read that table. Each `run` calls a module-level action in `hooks/useFileActions.ts` (`save`, `saveAs`, `closeFile`, `revealInFolder`, `copyPath`, …), which in turn issues the RPC. The agent-side `openFile` / `saveFileAs` tools route through the same functions, so an MCP host and a human get identical behaviour.
+**File commands.** Every file verb (New, Open, Open Recent, Save, Save As, Close File, Reveal in Folder, Copy Path, Copy Share Link) is defined once in `lib/fileCommands.ts` — label, shortcut, enablement and `run`. The File menu, the document chip (which opens the same menu), the keyboard router and the sidebar all read that table. Each `run` calls a module-level action in `hooks/useFileActions.ts` (`save`, `saveAs`, `closeFile`, `revealInFolder`, `copyPath`, …), which in turn issues the RPC. The agent-side `openFile` / `saveFileAs` tools route through the same functions, so an MCP host and a human get identical behaviour.
 
 ## Editing & Autosave
 

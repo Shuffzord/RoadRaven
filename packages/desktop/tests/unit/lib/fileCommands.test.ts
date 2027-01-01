@@ -62,6 +62,7 @@ describe("fileCommands — enablement", () => {
 			"save",
 			"saveAs",
 			"closeFile",
+			"copyShareLink",
 		]);
 	});
 

@@ -373,9 +373,11 @@ function bitDrift(stage: HTMLElement): LogoFxHandle {
 		height: "100%",
 	});
 	stage.append(cv);
+	// Before the scale is set: a hit test scales the path, and not the point.
+	const points = spawnPoints(ctx);
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.fillStyle = token(stage, "--rv-text-primary");
-	const bits = spawnBits(spawnPoints(ctx), 70);
+	const bits = spawnBits(points, 70);
 	return handle([cv], [frameLoop(3400, (t) => drawBits(ctx, bits, t))]);
 }
 

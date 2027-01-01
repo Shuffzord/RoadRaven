@@ -26,6 +26,7 @@ import { indentTarget, outdentTarget } from "../lib/treeEdits";
 import { useFileViewStore } from "../store/fileViewStore";
 import { useHistoryStore } from "../store/historyStore";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 import {
 	HINT_CLASS,
 	ITEM_CLASS,
@@ -51,6 +52,7 @@ export function RoadRavenContextMenu({ children }: RoadRavenContextMenuProps) {
 	// Children arrive as the same element reference on a state change of this
 	// component, so React skips the canvas subtree entirely.
 	const [targetNodeId, setTargetNodeId] = useState<string | null>(null);
+	const readOnly = useUiStore((s) => s.readOnly);
 	return (
 		<ContextMenuPrimitive.Root
 			onOpenChange={(open) => {
@@ -86,7 +88,9 @@ export function RoadRavenContextMenu({ children }: RoadRavenContextMenuProps) {
 					// is acceptable.
 					onCloseAutoFocus={(event) => event.preventDefault()}
 				>
-					{targetNodeId ? (
+					{readOnly ? (
+						<ViewMenuItems />
+					) : targetNodeId ? (
 						<NodeMenuItems nodeId={targetNodeId} />
 					) : (
 						<CanvasMenuItems />
@@ -311,21 +315,14 @@ function NodeMenuItems({ nodeId }: { nodeId: string }) {
 }
 
 function CanvasMenuItems() {
-	const { pasteFromClipboard, setLayout, fitView, addChild } = useRoadmapStore(
+	const { pasteFromClipboard, addChild } = useRoadmapStore(
 		useShallow((s) => ({
 			pasteFromClipboard: s.pasteFromClipboard,
-			setLayout: s.setLayout,
-			fitView: s.fitView,
 			addChild: s.addChild,
 		})),
 	);
-	const layoutOrientation = useRoadmapStore((s) => s.layoutOrientation);
 	const canPaste = useRoadmapStore((s) => s.lastCopiedSubtree !== null);
 	const rootId = useRoadmapStore((s) => s.schema?.nodes?.[0]?.id ?? null);
-	// v0.8.4 Phase 4: tree-wide collapse. Nodes are read when the item fires,
-	// so the menu itself never re-renders on an edit.
-	const nodes = () => useRoadmapStore.getState().schema?.nodes ?? [];
-	const view = useFileViewStore.getState;
 	// v0.8.4 Phase 6: disabled exactly when Ctrl+Z / Ctrl+Y would no-op.
 	const canUndo = useHistoryStore((s) => s.past.length > 0);
 	const canRedo = useHistoryStore((s) => s.future.length > 0);
@@ -370,6 +367,25 @@ function CanvasMenuItems() {
 				<span className={HINT_CLASS}>Enter</span>
 			</ContextMenuPrimitive.Item>
 			<ContextMenuPrimitive.Separator className={SEP_CLASS} />
+			<ViewMenuItems />
+		</>
+	);
+}
+
+/** The commands that change the view and not the roadmap. */
+function ViewMenuItems() {
+	const { setLayout, fitView } = useRoadmapStore(
+		useShallow((s) => ({ setLayout: s.setLayout, fitView: s.fitView })),
+	);
+	const layoutOrientation = useRoadmapStore((s) => s.layoutOrientation);
+	const rootId = useRoadmapStore((s) => s.schema?.nodes?.[0]?.id ?? null);
+	// v0.8.4 Phase 4: tree-wide collapse. Nodes are read when the item fires,
+	// so the menu itself never re-renders on an edit.
+	const nodes = () => useRoadmapStore.getState().schema?.nodes ?? [];
+	const view = useFileViewStore.getState;
+
+	return (
+		<>
 			{/* v0.8.1 D3: the bounding-box fit over the mounted cards, the same
 			    command the TopBar's Fit button and MCP cameraFitView issue. */}
 			<ContextMenuPrimitive.Item

@@ -37,7 +37,7 @@ export function DocumentChip() {
 		<FileMenu>
 			<button
 				type="button"
-				className="flex items-center gap-1.5 max-w-[240px] h-[28px] px-2.5 rounded-[6px] text-[12px] text-rv-text-secondary hover:bg-rv-bg-hover hover:text-rv-text-primary transition-all duration-150"
+				className="flex items-center gap-1.5 min-w-[28px] max-w-[240px] h-[28px] px-2.5 rounded-[6px] text-[12px] text-rv-text-secondary hover:bg-rv-bg-hover hover:text-rv-text-primary transition-all duration-150"
 				title={lines.join("\n")}
 				aria-label={`Current file: ${name}`}
 			>

@@ -2,9 +2,15 @@ import { checkOf } from "../../../../../packages/core/src/check";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import { TEXT_NODE_TOKEN } from "../../../../../shared/themeContract";
 import { NODE_PROOF_ATTR } from "../lib/domContract";
-import { BARE_DONE, proofText, TESTS_CORRECTED } from "../lib/proofText";
+import {
+	BARE_DONE,
+	proofText,
+	recordedText,
+	TESTS_CORRECTED,
+} from "../lib/proofText";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 
 /**
  * The card's proof line: where the node's own check stands, or that nothing
@@ -21,8 +27,11 @@ export function NodeProofBadge({ nodeId }: { nodeId: string | undefined }) {
 	const corrected = useRoadmapStore((s) =>
 		nodeId ? checkOf(s.nodeIndex.get(nodeId))?.corrections?.at(-1) : undefined,
 	);
+	const readOnly = useUiStore((s) => s.readOnly);
 	const line = state
-		? proofText(state, done)
+		? readOnly
+			? recordedText(state)
+			: proofText(state, done)
 		: done && bare
 			? BARE_DONE[bare]
 			: null;

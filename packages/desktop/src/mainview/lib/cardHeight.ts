@@ -16,6 +16,7 @@
 import { checkOf } from "../../../../../packages/core/src/check";
 import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import type { RoadmapNode } from "../../../../../packages/core/src/schema";
+import { useUiStore } from "../store/uiStore";
 
 /** Padding, border, the title's margin and the status row. */
 const CHROME_HEIGHT = 48;
@@ -86,6 +87,15 @@ function cardHeight(node: RoadmapNode, usesChecks: boolean): number {
 	);
 }
 
+/**
+ * On a shared roadmap the proof line says who recorded the result: one line
+ * more, and a gap under it (view/view.css).
+ */
+function sharedExtra(nodes: Iterable<RoadmapNode>): number {
+	if (!useUiStore.getState().readOnly) return 0;
+	return [...nodes].some((node) => checkOf(node)) ? 21 : 0;
+}
+
 /** The tallest card among `nodes`; 0 for none. */
 export function tallestCardHeight(nodes: Iterable<RoadmapNode>): number {
 	const all = [...nodes];
@@ -122,7 +132,9 @@ export function selectTallestCardHeight(state: {
 			nodeIndex: state.nodeIndex,
 			dataKey: state.dataKey,
 			statusTick: state.statusTick,
-			height: tallestCardHeight(state.nodeIndex.values()),
+			height:
+				tallestCardHeight(state.nodeIndex.values()) +
+				sharedExtra(state.nodeIndex.values()),
 		};
 	}
 	return cached.height;

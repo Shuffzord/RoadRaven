@@ -11,6 +11,7 @@ import { PluginUpdateDialog } from "./components/PluginUpdateDialog";
 import { PreferencesDialog } from "./components/PreferencesDialog";
 import { SaveFailureModal } from "./components/SaveFailureModal";
 import { SetupWizard } from "./components/SetupWizard";
+import { ShareLinkDialog } from "./components/ShareLinkDialog";
 import { Sidebar } from "./components/Sidebar";
 import { SidePanel } from "./components/SidePanel";
 import { StatusBar } from "./components/StatusBar";
@@ -107,6 +108,7 @@ export default function App() {
 			<PluginUpdateDialog />
 			<PreferencesDialog />
 			<StatusListDialog />
+			<ShareLinkDialog />
 			<ThemeEditor />
 		</div>
 	);

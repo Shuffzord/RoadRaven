@@ -19,6 +19,8 @@ on:
       - .github/workflows/release-rehearsal.yml
       - scripts/release*.ts
       - scripts/install-trial.ts
+      # Packs share links on the runtime that only the built app has.
+      - packages/desktop/src/bun/rpc/shareRpc.ts
       - install.*
 
 permissions:

@@ -20,6 +20,11 @@ interface UiState {
 	/** v0.9.1: background-logo effects; persisted via AppSettings.logoEffects. */
 	logoEffectsEnabled: boolean;
 	setLogoEffectsEnabled: (enabled: boolean) => void;
+	/**
+	 * The page shows somebody's shared roadmap (src/mainview/view): nothing in
+	 * the canvas or the side panel changes it, and notes fetch no pictures.
+	 */
+	readOnly: boolean;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -37,4 +42,5 @@ export const useUiStore = create<UiState>((set) => ({
 	resetSidebarWidth: () => set({ sidebarWidth: SIDEBAR_DEFAULT_WIDTH }),
 	logoEffectsEnabled: true,
 	setLogoEffectsEnabled: (enabled) => set({ logoEffectsEnabled: enabled }),
+	readOnly: false,
 }));

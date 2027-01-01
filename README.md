@@ -11,6 +11,15 @@ work happens. The plan that watches itself.
 
 **[Watch it run in your browser](https://shuffzord.github.io/RoadRaven/demo/)**: a scripted agent run on the real canvas, nothing to install.
 
+**Share a roadmap as a link**: click **Share** in the top bar. Whoever opens it
+sees the tree in their browser, read-only, with nothing to install. The roadmap
+is inside the link; nothing is uploaded. See one now:
+[a sample project, 152 cards](https://shuffzord.github.io/RoadRaven/view/?url=https://github.com/Shuffzord/RoadRaven/blob/master/samples/gsd-roadmap.json) or
+[a reading plan](https://shuffzord.github.io/RoadRaven/view/?url=https://github.com/Shuffzord/RoadRaven/blob/master/samples/parenting-roadmap.json).
+[How it works](docs/share-links.md)
+
+![Share in the top bar, the dialog with what goes into the link, and the same roadmap open in a browser from that link](screenshots/share-link/flow.gif)
+
 [![A scripted run: an agent turns "Rewrite Windows in Rust" into a tree, sub-agents work it, and every card changes status live](screenshots/demo.gif)](https://shuffzord.github.io/RoadRaven/demo/)
 
 With five sub-agents running, you can't tell which phase is stuck, which

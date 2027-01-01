@@ -190,13 +190,31 @@ function findBareDone(states: CheckState[]): Record<string, BareDone> {
 	return lines;
 }
 
+/** What a result is about: the check, without what starting the work adds. */
+function checkNow(nodeId: string): string {
+	const node = useRoadmapStore.getState().nodeIndex.get(nodeId);
+	const check = { ...(node && checkOf(node)) };
+	delete check.locked;
+	delete check.base;
+	delete check.startedUnder;
+	return JSON.stringify(check);
+}
+
 /** Bring proofStore up to date; answers the states. */
 export async function refreshProof(): Promise<CheckState[]> {
+	const { filePath } = useRoadmapStore.getState();
 	const nodeIds = checkedNodeIds();
 	const known = Object.keys(useProofStore.getState().states).length;
 	if (nodeIds.length === 0 && known === 0) return [];
-	const states =
+	const asked = new Map(nodeIds.map((id) => [id, checkNow(id)]));
+	const answers =
 		nodeIds.length > 0 ? await checkStates(nodeIds, [], undefined, true) : [];
+	// Another roadmap was opened meanwhile: the answer is not about it.
+	if (useRoadmapStore.getState().filePath !== filePath) return [];
+	// A check that was replaced meanwhile did not earn the answer.
+	const states = answers.filter(
+		({ nodeId }) => checkNow(nodeId) === asked.get(nodeId),
+	);
 	useProofStore.setState({
 		states: Object.fromEntries(states.map((s) => [s.nodeId, s])),
 		// Without any check in the roadmap, done is what it always was.

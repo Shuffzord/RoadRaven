@@ -116,6 +116,7 @@ export type BrowserRequestRoute =
  */
 export const BROWSER_REQUEST_ROUTES = {
 	openFilePicker: "tab",
+	saveCopy: "tab",
 	setWindowTitle: "tab",
 	openExternal: "tab",
 
@@ -138,6 +139,7 @@ export const BROWSER_REQUEST_ROUTES = {
 	askApproval: "main",
 	allowChecks: "main",
 
+	packText: "main",
 	resolveRef: "main",
 	revealInFolder: "main",
 	logMessage: "main",

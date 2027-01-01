@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { focusCanvasTabStop } from "../lib/focusHandoff";
+import { useUiStore } from "../store/uiStore";
 
 /**
  * Edit mode's keyboard contract for the SidePanel (v0.8.1 Phase 5).
@@ -87,6 +88,7 @@ export function useEditModeFocus({
 	const beginEdit = useCallback(() => {
 		// Read at event time: the "Edit node" button unmounts as edit mode
 		// opens, so by the time the effect below runs it is already `<body>`.
+		if (useUiStore.getState().readOnly) return;
 		originRef.current = document.activeElement;
 		setIsEditing(true);
 	}, [setIsEditing]);

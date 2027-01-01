@@ -49,6 +49,7 @@ import {
 	type MainWindow,
 } from "./rpc/fileRpc";
 import { createSetupRpcHandlers, createThemeRpcHandlers } from "./rpc/setupRpc";
+import { createShareRpcHandlers } from "./rpc/shareRpc";
 import { createUpdateRpcHandlers } from "./rpc/updateRpc";
 import { createWindowRpcHandlers } from "./rpc/windowRpc";
 import { deleteSentinel, writeSentinel } from "./sentinel";
@@ -329,6 +330,7 @@ const rpc = defineMainRpc<RoadmapRPCType>({
 			}),
 
 			...createDialogRpcHandlers(),
+			...createShareRpcHandlers(),
 
 			...createCheckRpcHandlers(),
 

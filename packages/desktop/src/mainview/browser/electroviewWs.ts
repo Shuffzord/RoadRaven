@@ -14,6 +14,7 @@ import {
 } from "../../../../../shared/browserProtocol";
 import { isOpenableExternalUrl } from "../../../../../shared/externalUrl";
 import type { RoadmapRPCType } from "../../../../../shared/types";
+import { downloadJson } from "../share/download";
 import type { HandlerTable } from "./hostLink";
 import { hostLink } from "./hostLink";
 import { pickPath } from "./pathDialogStore";
@@ -56,6 +57,11 @@ const TAB_LOCAL: {
 			extensions: ["json"],
 		});
 		return picked.path ?? "";
+	},
+	// The browser asks where to, or puts it with the other downloads.
+	saveCopy: ({ json, defaultName }) => {
+		downloadJson(json, defaultName);
+		return { path: defaultName };
 	},
 	setWindowTitle: ({ title }) => {
 		document.title = title;

@@ -7,11 +7,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Share a roadmap as a link.** **Share** in the top bar makes a link that
+  holds the open roadmap. Whoever opens it sees the roadmap read-only in their
+  browser, with nothing installed: pan, zoom, fold, open a card and read its
+  notes. Nothing is uploaded, and anyone who has the link can read it. You
+  choose whether notes, checks, branch and pull request links and other tool
+  data go in, and see how much each adds. The links are short: a plan of 15 cards takes about 450 characters, and
+  152 cards with notes fit. With a card selected you can share only its branch.
+  For a roadmap that is too big for a link, the dialog saves a file to send: the
+  page that opens the links also opens a `roadmap.json` dropped on it, or one at
+  a public address. ([Share links](docs/share-links.md))
 - **A sample that leads you through checks.** **Node Checks** on the Welcome
   screen shows a refusal, the question before a command runs, a proof, a proof
   that is out of date and a protected file that changed. It needs only git.
 - **The live demo has a scene with a check**: a task is called done, refused,
-  fixed and proven.
+  fixed and proven. At its end, a button opens the finished roadmap as a share
+  link.
 - **The two skills for OpenCode.** The Setup Wizard now installs `orchestrate`
   and `work-node` for OpenCode too, and the app keeps them current. It leaves a
   skill alone that you edited, or your own skill of the same name. If OpenCode
@@ -27,6 +38,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Check results of one roadmap no longer show on the next one** for a moment
+  after you open it, nor the old result on a check that was just replaced.
+- **Code in notes has a fixed-width font.** Where the font it named is not
+  installed, it showed in a serif one.
+- **The raven's idle effect plays on sharp screens.** It failed there, unseen,
+  each time.
 - **The Setup Wizard connects OpenCode when there is an `opencode.jsonc`.**
   OpenCode creates that file on its first run, and the wizard then refused. It
   now writes `opencode.json` next to it; OpenCode reads both. A `roadraven`

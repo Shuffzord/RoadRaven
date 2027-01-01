@@ -35,8 +35,8 @@ The first step checks all of this. It lists every problem at once, each with its
 | preflight | Checks the tools, the version, the changelog, `master`, the tag, and that the latest GitHub release is complete (the delta patches build on it) |
 | release branch | `chore/release-X.Y.Z` |
 | version, pins, changelog | Runs `scripts/bump-version.ts`, moves the version pins in `README.md` and `docs/`, dates the changelog heading |
-| checks | `bun run verify`, the Claude Code pane tests, `tests/release`, `bun run demo:build` |
-| commit | `chore(release): bump version to X.Y.Z`, and `chore(demo): rebuild` if the demo page changed |
+| checks | `bun run verify`, the Claude Code pane tests, `tests/release`, `bun run demo:build`, `bun run view:build` |
+| commit | `chore(release): bump version to X.Y.Z`, and `chore(demo): rebuild` if the demo or the viewer page changed |
 | plugin install and upgrade | `bun run release:smoke`: a fresh install and an upgrade from the previous tag, in an isolated Claude config |
 | push, pull request | Opens the release PR |
 | CI | Waits for `ci.yml` on the PR |
@@ -106,4 +106,4 @@ Nobody on the project has a Mac: `macos.yml` installs and uses the app on GitHub
 - `raw.githubusercontent.com` caches up to 5 minutes. A marketplace FAIL right after the merge may just need a retry.
 - Until you approve the npm stage, `release:verify` reports npm FAIL.
 - The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. The release does not touch it. Raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.
-- GitHub Pages serves `docs/demo` from master. Only a release rebuilds it.
+- GitHub Pages serves `docs/demo` and `docs/view` (the page that opens share links) from master. Only a release rebuilds them. A change to what a share link holds (`src/mainview/share`) must keep older links working: `linkFormat.test.ts` holds some. `bun run screenshots:preview` makes the picture that chats show beside a share link.

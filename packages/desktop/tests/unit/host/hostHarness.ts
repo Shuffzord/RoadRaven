@@ -68,7 +68,14 @@ export function makeSandbox(): Sandbox {
 		base,
 		workspace,
 		webDir,
-		remove: () => rmSync(base, { recursive: true, force: true }),
+		// Windows holds the folder of a process for a moment after it has ended.
+		remove: () =>
+			rmSync(base, {
+				recursive: true,
+				force: true,
+				maxRetries: 10,
+				retryDelay: 100,
+			}),
 	};
 }
 

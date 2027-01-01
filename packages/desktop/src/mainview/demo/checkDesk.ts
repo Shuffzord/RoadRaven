@@ -1,7 +1,10 @@
 import type { CheckRpc, CheckState } from "../../../../../shared/checks";
 import { answerChecksWith } from "../lib/checks";
 
-const COMMITS = ["4be1c0d", "9f3a2c1"] as const;
+const COMMITS = [
+	"4be1c0d5b7a92e6f83d10c4a7b5e96f2d81c03ab",
+	"9f3a2c1e64d8b07a5c92f13e7d60b8a4c5f2e917",
+] as const;
 
 /**
  * Plays the app's main process for the one check in the script: nothing runs

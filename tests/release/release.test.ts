@@ -294,8 +294,10 @@ describe("on a fixture repo", () => {
 			mkdirSync(dirname(join(repo, file)), { recursive: true });
 			cpSync(join(ROOT, file), join(repo, file));
 		}
-		mkdirSync(join(repo, "docs/demo"));
-		writeFileSync(join(repo, "docs/demo/index.html"), "demo");
+		for (const page of ["demo", "view"]) {
+			mkdirSync(join(repo, "docs", page));
+			writeFileSync(join(repo, "docs", page, "index.html"), page);
+		}
 		writeFileSync(join(repo, "CHANGELOG.md"), CHANGELOG);
 		git(repo, "init", "--initial-branch=master");
 		for (const [key, value] of [["user.name", "t"], ["user.email", "t@localhost"], ["commit.gpgsign", "false"], ["tag.gpgsign", "false"]]) git(repo, "config", key, value);
@@ -333,6 +335,17 @@ describe("on a fixture repo", () => {
 		expect(git(origin, "show", "master:README.md")).toContain(`@roadraven/mcp@${NEXT}`);
 		expect(git(origin, "show", "master:CHANGELOG.md")).toMatch(/## \[999\.0\.0\] - \d{4}-\d\d-\d\d\n\n### Fixed/);
 		expect(world.notes).toContain("Another item.");
+	}, 60_000);
+
+	it("rebuilds the demo and the viewer page, and releases what changed", async () => {
+		const building: Exec = async (argv, options) => {
+			const page = /^bun run (demo|view):build$/.exec(argv.join(" "))?.[1];
+			if (page) writeFileSync(join(options.cwd, "docs", page, "new.js"), page);
+			return exec(argv, options);
+		};
+		await runSteps(context({ exec: building }));
+		expect(git(origin, "log", "-1", "--format=%s", "master")).toBe("chore(demo): rebuild");
+		for (const page of ["demo", "view"]) expect(git(origin, "show", `master:docs/${page}/new.js`)).toBe(page);
 	}, 60_000);
 
 	it("runs the Claude Code pane tests, which `verify` does not", async () => {

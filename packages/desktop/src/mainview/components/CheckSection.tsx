@@ -33,6 +33,7 @@ import {
 import { proofText, TESTS_CORRECTED } from "../lib/proofText";
 import { useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 import { MenuSelect } from "./MenuSelect";
 
 const FIELDS: ReadonlyArray<{
@@ -116,6 +117,7 @@ export function CheckSection({
 
 function CheckView({ node, check }: { node: RoadmapNode; check: NodeCheck }) {
 	const state = useProofStore((s) => s.states[node.id]);
+	const readOnly = useUiStore((s) => s.readOnly);
 	return (
 		<div className="flex flex-col gap-1.5 text-[12px] text-rv-text-secondary">
 			{conditions(check).map(([label, value]) => (
@@ -139,8 +141,43 @@ function CheckView({ node, check }: { node: RoadmapNode; check: NodeCheck }) {
 					</code>
 				</div>
 			))}
-			{state && <CheckResult node={node} state={state} />}
+			{state &&
+				(readOnly ? (
+					<RecordedResult state={state} />
+				) : (
+					<CheckResult node={node} state={state} />
+				))}
 		</div>
+	);
+}
+
+const RECORDED: Partial<
+	Record<CheckState["state"], (commit: string) => string>
+> = {
+	passed: (commit) => `Passed${commit}, as recorded by the sender`,
+	failed: (commit) => `Failed${commit}, as recorded by the sender`,
+	stale: (commit) =>
+		`Passed${commit}, as recorded by the sender. The project has changed since.`,
+	accepted: () => "Accepted by the sender without a passing check",
+};
+
+/** The sender's result on a shared roadmap: nothing runs there. */
+function RecordedResult({ state }: { state: CheckState }) {
+	const result = RECORDED[state.state];
+	if (!result)
+		return (
+			<span role="status">
+				The sender has no result for this check. Checks do not run in this view.
+			</span>
+		);
+	const commit = state.commit ? ` at commit ${state.commit.slice(0, 7)}` : "";
+	return (
+		<>
+			<span role="status" className="font-semibold text-rv-text-primary">
+				{result(commit)}
+			</span>
+			{state.at && <span>{new Date(state.at).toLocaleString()}</span>}
+		</>
 	);
 }
 

@@ -1459,6 +1459,7 @@ describe("tabs", () => {
 			// host's own document uses it), which a tab's request must not reach.
 			"openExternal",
 			"openFilePicker",
+			"saveCopy",
 			"setWindowTitle",
 			// No request at all, own or inherited key of a table.
 			"nope",

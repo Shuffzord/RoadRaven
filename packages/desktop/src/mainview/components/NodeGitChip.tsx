@@ -12,6 +12,7 @@ import {
 } from "../lib/domContract";
 import { electroview } from "../rpc";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { useUiStore } from "../store/uiStore";
 
 /** The card's link line: `#` and the number when there is one, else the branch. */
 export function gitChipText(link: GitLink | undefined): string | null {
@@ -48,6 +49,11 @@ function pullRequestLabel(link: GitLink | undefined): string | null {
 
 /** The app's one way out to the browser (bun side accepts https only). */
 export function openExternal(url: string): void {
+	// A shared roadmap is shown without an app behind the page.
+	if (useUiStore.getState().readOnly) {
+		window.open(url, "_blank", "noopener,noreferrer");
+		return;
+	}
 	electroview?.rpc?.request.openExternal({ url }).catch(() => {
 		// Nothing to fall back to outside Electrobun.
 	});
