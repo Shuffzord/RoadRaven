@@ -292,6 +292,41 @@ describe("spec-kit reader, on trees specify-cli 1.5.1 made", () => {
 	});
 });
 
+/**
+ * samples/fixtures/plans/spec-kit: `specify init` and `create-new-feature.sh`,
+ * `setup-plan.sh` of specify-cli 1.5.1 made the folders and the pointer; the
+ * spec, plan and task files are filled in by hand after its templates, as its
+ * agent commands would. Its `check-prerequisites.sh --require-tasks` and
+ * `setup-tasks.sh` accept all three features.
+ */
+describe("spec-kit reader, on the sample", () => {
+	const root = fileURLToPath(
+		new URL("../../../../samples/fixtures/plans/spec-kit", import.meta.url),
+	);
+	const nodes = built(readPlanFiles(root, findPlanFiles(root, readers)));
+
+	it("shows the three features, and nothing of their plan.md", () => {
+		expect(nodes.map((n) => n.title)).toEqual(["Spec Kit"]);
+		expect(
+			specKit(nodes)?.children?.map((f) => `${f.status} ${f.title}`),
+		).toEqual([
+			"completed Bike catalogue",
+			"in-progress Checkout",
+			"pending Customer accounts",
+		]);
+	});
+
+	it("starts the next task of the feature the pointer names", () => {
+		const tasks = shown(specKit(nodes));
+		expect(tasks).toHaveLength(19);
+		expect(
+			tasks.filter((line) => !/ (completed|pending) \|/.test(line)),
+		).toEqual([
+			"specs/002-checkout/tasks.md T005 in-progress | User Story 2 - Pay by card | Take card payments in src/services/payment.ts",
+		]);
+	});
+});
+
 describe("spec-kit reader, the current feature", () => {
 	// trees/edge-pointer-base of the verification: two features, each 1 of 3 ticked.
 	const tasks = (name: string) =>
