@@ -1,0 +1,20 @@
+project_name: "Trail Works"
+backlog_data_version: "v2.0.2"
+default_status: "Backlog"
+statuses: ["Backlog", "Doing", "In Review", "Done", "Verified"]
+labels: []
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+auto_open_browser: true
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: false
+zero_padded_ids: 3
+bypass_git_hooks: false
+auto_assign_document_ids: true
+check_active_branches: true
+active_branch_days: 0
+task_prefix: "back"
+backlog_directory: "planning/board"

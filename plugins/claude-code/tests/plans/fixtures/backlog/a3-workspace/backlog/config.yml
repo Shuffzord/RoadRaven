@@ -1,0 +1,5 @@
+project_name: "a3-workspace"
+projects:
+  - "./web"
+  - "./api"
+backlog_data_version: "v2.0.2"
