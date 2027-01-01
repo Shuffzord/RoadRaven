@@ -79,7 +79,12 @@ function whoIsIn(folder: string): string {
 					"-EncodedCommand",
 					Buffer.from(WHO_ON_WINDOWS, "utf16le").toString("base64"),
 				],
-				{ encoding: "utf-8", env: { ...process.env, RR_FOLDER: folder } },
+				{
+					encoding: "utf-8",
+					env: { ...process.env, RR_FOLDER: folder },
+					stdio: ["ignore", "pipe", "ignore"],
+					timeout: 4000,
+				},
 			).trim();
 		return readdirSync("/proc")
 			.filter((pid) => /^\d+$/.test(pid))

@@ -20,7 +20,7 @@ import type { CheckTarget } from "../../../../../../shared/checks";
 import { CheckEngine } from "../../../../src/bun/checks/engine";
 import { killRunningChecks } from "../../../../src/bun/checks/runCommand";
 import { getUserDataDir } from "../../../../src/bun/settings";
-import { canSymlink } from "../../host/hostHarness";
+import { canSymlink, removeFolder } from "../../host/hostHarness";
 
 let home: string;
 let repo: string;
@@ -98,9 +98,9 @@ beforeEach(() => {
 	});
 	engine = new CheckEngine(() => [roadmap]);
 });
-afterEach(() => {
+afterEach(async () => {
 	vi.unstubAllEnvs();
-	rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+	await removeFolder(home);
 });
 
 describe("approval", () => {
