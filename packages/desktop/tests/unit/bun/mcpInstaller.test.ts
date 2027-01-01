@@ -37,7 +37,6 @@ import {
 	getClaudeConfigPath,
 	getInstalledMcpServerPath,
 	getOpenCodeConfigPath,
-	getOpenCodeJsoncPath,
 	getSetupStatus,
 	installMcpIntegration,
 	isInstalledMcpServerCurrent,
@@ -389,15 +388,81 @@ describe("installMcpIntegration (sandboxed)", () => {
 		return registerStep;
 	}
 
-	it("refuses to write OpenCode config when opencode.jsonc exists", async () => {
-		const jsoncPath = getOpenCodeJsoncPath();
+	// OpenCode reads both files and merges them (checked with 1.19.6, which
+	// creates an opencode.jsonc on its first run).
+	it("registers in opencode.json next to an opencode.jsonc, which it does not touch", async () => {
+		const configPath = getOpenCodeConfigPath();
+		const jsoncPath = `${configPath}c`;
+		const jsonc = '{ /* mine */ "theme": "x", }';
 		mkdirSync(dirname(jsoncPath), { recursive: true });
-		writeFileSync(jsoncPath, "{ /* comment */ }", "utf-8");
+		writeFileSync(jsoncPath, jsonc, "utf-8");
 
-		const registerStep = await installOpenCodeExpectingError();
-		expect(registerStep?.detail).toContain("opencode.jsonc");
-		// No opencode.json should have been created.
-		expect(existsSync(getOpenCodeConfigPath())).toBe(false);
+		const result = await installMcpIntegration(["opencode"], noCli);
+		expect(result.steps.find((s) => s.id === "register-opencode")?.status).toBe(
+			"ok",
+		);
+		expect(readFileSync(jsoncPath, "utf-8")).toBe(jsonc);
+		expect(JSON.parse(readFileSync(configPath, "utf-8"))).toEqual({
+			mcp: {
+				[MCP_SERVER_NAME]: buildOpenCodeServerEntry(
+					getInstalledMcpServerPath(),
+				),
+			},
+		});
+		expect(getSetupStatus("0", {}).openCodeInstalled).toBe(true);
+	});
+
+	it.each([
+		["another roadraven entry", () => ["npx", "-y", "@roadraven/mcp"], true],
+		[
+			"our own, pasted by hand",
+			() => ["node", getInstalledMcpServerPath()],
+			false,
+		],
+	])("says that an entry in opencode.jsonc wins: %s", async (_, command, told) => {
+		const jsoncPath = `${getOpenCodeConfigPath()}c`;
+		mkdirSync(dirname(jsoncPath), { recursive: true });
+		const entry = { type: "local", command: command() };
+		writeFileSync(
+			jsoncPath,
+			`// mine\n${JSON.stringify({ mcp: { [MCP_SERVER_NAME]: entry } })}`,
+			"utf-8",
+		);
+		const result = await installMcpIntegration(["opencode"], noCli);
+		const note = result.steps.find((s) => s.id === "opencode-jsonc");
+		expect(note?.status).toBe(told ? "skipped" : undefined);
+		if (told) expect(note?.detail).toContain(jsoncPath);
+	});
+
+	it("installs the skills for OpenCode, also when a broken opencode.json keeps the server out", async () => {
+		const skill = join(
+			dirname(getOpenCodeConfigPath()),
+			"skills/orchestrate/SKILL.md",
+		);
+		process.env.ROADRAVEN_MCP_SERVER_PATH = join(
+			sandbox,
+			"plugin/dist/index.js",
+		);
+		for (const [rel, text] of [
+			["dist/index.js", "// server"],
+			["skills/orchestrate/SKILL.md", "o"],
+			["skills/work-node/SKILL.md", "w"],
+		]) {
+			const path = join(sandbox, "plugin", rel);
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, text, "utf-8");
+		}
+		expect((await installMcpIntegration(["claude"], noCli)).ok).toBe(true);
+		expect(existsSync(skill)).toBe(false);
+
+		expect((await installMcpIntegration(["opencode"], noCli)).ok).toBe(true);
+		expect(readFileSync(skill, "utf-8")).toBe("o");
+
+		rmSync(dirname(getOpenCodeConfigPath()), { recursive: true });
+		mkdirSync(dirname(getOpenCodeConfigPath()), { recursive: true });
+		writeFileSync(getOpenCodeConfigPath(), "{ broken", "utf-8");
+		await installOpenCodeExpectingError();
+		expect(readFileSync(skill, "utf-8")).toBe("o");
 	});
 
 	it("refuses to overwrite an unparseable OpenCode config", async () => {

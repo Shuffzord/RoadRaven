@@ -9,7 +9,8 @@
 //   3. for each targeted host, merges a `roadraven` server entry into that
 //      host's config (~/.claude.json `mcpServers`, or
 //      ~/.config/opencode/opencode.json `mcp`), preserving every other key
-//      and every other server.
+//      and every other server. OpenCode also gets the two skills, which
+//      Claude Code has from the plugin (openCodeSkills.ts).
 //
 // The config-merge functions are kept pure and side-effect-free so they can be
 // unit-tested without touching the real filesystem.
@@ -38,6 +39,7 @@ import type {
 } from "../../../../shared/types";
 import { APP_VERSION } from "./appVersion";
 import { runClaudeSteps } from "./claudeCli";
+import { installOpenCodeSkills, refreshOpenCodeSkills } from "./openCodeSkills";
 import * as renameModule from "./renameSync";
 import { getUserDataDir, loadSettings } from "./settings";
 
@@ -100,14 +102,12 @@ export function detectClaudeCode(): boolean {
 	return existsSync(getClaudeConfigPath()) || existsSync(claudeDir());
 }
 
-/** Path to the OpenCode config. OpenCode uses `~/.config` on Windows too. */
+/**
+ * Path to the OpenCode config. OpenCode uses `~/.config` on Windows too. It
+ * merges an opencode.jsonc next to this file, so RoadRaven leaves that alone.
+ */
 export function getOpenCodeConfigPath(): string {
 	return join(homeDir(), ".config", "opencode", "opencode.json");
-}
-
-/** JSONC variant of the OpenCode config — RoadRaven never writes to this one. */
-export function getOpenCodeJsoncPath(): string {
-	return join(homeDir(), ".config", "opencode", "opencode.jsonc");
 }
 
 /**
@@ -249,6 +249,25 @@ export function refreshInstalledMcpServer():
 	return existed ? "refreshed" : "installed";
 }
 
+/**
+ * Where the OpenCode skills come from, go to and are recorded. The bundled
+ * skills/ sits next to the server's folder, in the packaged app and in
+ * plugins/claude-code alike.
+ */
+function openCodeSkillPaths(source: string): [string, string, string] {
+	return [
+		join(dirname(source), "..", "skills"),
+		join(dirname(getOpenCodeConfigPath()), "skills"),
+		join(getUserDataDir(), "opencode-skills.json"),
+	];
+}
+
+/** Bring the OpenCode skills the wizard installed up to date at startup. */
+export function refreshInstalledOpenCodeSkills(): McpInstallStep[] {
+	const source = resolveBundledMcpServer();
+	return source ? refreshOpenCodeSkills(...openCodeSkillPaths(source)) : [];
+}
+
 /** Build the stdio server entry that points Claude Code at our server file. */
 export function buildMcpServerEntry(serverPath: string): McpServerEntry {
 	// `node` must be on the PATH of the shell Claude Code spawns MCP servers in.
@@ -325,17 +344,10 @@ export function readClaudeConfig(): Record<string, unknown> | null {
 
 /**
  * Read + parse the OpenCode config. Returns null when the file does not
- * exist. THROWS when a sibling opencode.jsonc exists (RoadRaven only writes
- * .json and must not risk clobbering a JSONC config with comments) or when
- * the JSON fails to parse — callers must not overwrite a config they could
- * not safely read.
+ * exist. THROWS when the JSON fails to parse — callers must not overwrite a
+ * config they could not safely read.
  */
 export function readOpenCodeConfig(): Record<string, unknown> | null {
-	if (existsSync(getOpenCodeJsoncPath())) {
-		throw new Error(
-			"opencode.jsonc exists — RoadRaven only writes opencode.json and will not overwrite a JSONC config",
-		);
-	}
 	const path = getOpenCodeConfigPath();
 	if (!existsSync(path)) return null;
 	const raw = readFileSync(path, "utf-8");
@@ -404,7 +416,7 @@ export function isOpenCodeMcpInstalled(): boolean {
 		const serverPath = entry?.command?.[1];
 		return typeof serverPath === "string" && existsSync(serverPath);
 	} catch {
-		// Corrupt / jsonc config → treat as not installed (install will fail loudly).
+		// Corrupt config → treat as not installed (install will fail loudly).
 		return false;
 	}
 }
@@ -498,6 +510,32 @@ function registerClaudeHost(dest: string): {
 }
 
 /**
+ * A note when the user's opencode.jsonc seems to hold another `roadraven`
+ * entry (say from `opencode mcp add`): OpenCode prefers it over ours. A text
+ * search, because the file may have comments; so the note says "may".
+ */
+function openCodeJsoncNote(dest: string): McpInstallStep[] {
+	const path = `${getOpenCodeConfigPath()}c`;
+	if (!existsSync(path)) return [];
+	const text = readFileSync(path, "utf-8");
+	if (
+		!text.includes(`"${MCP_SERVER_NAME}"`) ||
+		text.includes(JSON.stringify(dest))
+	) {
+		return [];
+	}
+	return [
+		{
+			id: "opencode-jsonc",
+			label: "Another 'roadraven' MCP server (OpenCode)",
+			status: "skipped",
+			detail: `${path} may have its own 'roadraven' entry, which OpenCode then uses instead of this one. RoadRaven left it. To use the app's server, remove that entry and restart OpenCode.`,
+			host: "opencode",
+		},
+	];
+}
+
+/**
  * Register the RoadRaven MCP server with OpenCode (~/.config/opencode/opencode.json).
  * Returns the "detect-opencode" + "register-opencode" steps and whether
  * registration succeeded, for installMcpIntegration to fold into the overall
@@ -521,7 +559,7 @@ function registerOpenCodeHost(dest: string): {
 	});
 
 	try {
-		const existing = readOpenCodeConfig(); // throws on jsonc/corrupt — do NOT overwrite
+		const existing = readOpenCodeConfig(); // throws on corrupt — do NOT overwrite
 		const merged = mergeOpenCodeConfig(existing, dest);
 		writeClaudeConfig(openCodeConfigPath, merged);
 		steps.push({
@@ -531,6 +569,7 @@ function registerOpenCodeHost(dest: string): {
 			detail: openCodeConfigPath,
 			host: "opencode",
 		});
+		steps.push(...openCodeJsoncNote(dest));
 		return { ok: true, steps };
 	} catch (e) {
 		const snippet = JSON.stringify({
@@ -706,8 +745,9 @@ export async function installMcpIntegration(
 
 	if (targetHosts.includes("opencode")) {
 		const openCode = registerOpenCodeHost(dest);
-		steps.push(...openCode.steps);
-		if (!openCode.ok) ok = false;
+		const skills = installOpenCodeSkills(...openCodeSkillPaths(source));
+		steps.push(...openCode.steps, ...skills);
+		if (!openCode.ok || skills.some((s) => s.status === "error")) ok = false;
 	}
 
 	return { ok, steps, serverPath: dest, configPath: getClaudeConfigPath() };

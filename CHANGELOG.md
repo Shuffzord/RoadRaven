@@ -12,6 +12,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that is out of date and a protected file that changed. It needs only git.
 - **The live demo has a scene with a check**: a task is called done, refused,
   fixed and proven.
+- **The two skills for OpenCode.** The Setup Wizard now installs `orchestrate`
+  and `work-node` for OpenCode too, and the app keeps them current. It leaves a
+  skill alone that you edited, or your own skill of the same name. If OpenCode
+  is connected already, open the wizard with ⚙ and install again.
 
 ### Changed
 
@@ -23,6 +27,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The Setup Wizard connects OpenCode when there is an `opencode.jsonc`.**
+  OpenCode creates that file on its first run, and the wizard then refused. It
+  now writes `opencode.json` next to it; OpenCode reads both. A `roadraven`
+  entry of your own in the `.jsonc` wins, and the wizard says so.
 - **The side panel writes a file name as it is** when the reason for a failed
   check starts with one. It showed `Basket.test.mjs` for `basket.test.mjs`.
 

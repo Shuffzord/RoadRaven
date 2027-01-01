@@ -25,6 +25,7 @@ import {
 	getInstalledMcpServerPath,
 	isInstalledMcpServerCurrent,
 	refreshInstalledMcpServer,
+	refreshInstalledOpenCodeSkills,
 } from "./mcpInstaller";
 import { onBeforeQuit } from "./platform/lifecycle";
 import { setMacMenu } from "./platform/menu";
@@ -128,6 +129,13 @@ if ((await getReleaseChannel()) === "dev") {
 		bunLogger.info`MCP server refresh: ${refresh} (${getInstalledMcpServerPath()})`;
 	} catch (e) {
 		bunLogger.warn`MCP server refresh failed: ${String(e)}`;
+	}
+	try {
+		for (const { id, status, detail } of refreshInstalledOpenCodeSkills()) {
+			bunLogger.info`OpenCode ${id} refresh: ${status} (${detail})`;
+		}
+	} catch (e) {
+		bunLogger.warn`OpenCode skills refresh failed: ${String(e)}`;
 	}
 }
 
