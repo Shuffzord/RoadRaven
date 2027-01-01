@@ -84,6 +84,9 @@ async function restart() {
 	await agent.call("openFile", { path: join(sandbox.workspace, "plan.json") });
 }
 
+// Many real git processes: 2 s alone, over the default 5 s on a busy machine.
+vi.setConfig({ testTimeout: 15_000 });
+
 beforeEach(async () => {
 	for (const key of Object.keys(process.env))
 		if (key.startsWith("GIT_")) delete process.env[key];
