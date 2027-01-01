@@ -1,5 +1,6 @@
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -87,6 +88,8 @@ describe("OpenCode skills", () => {
 		const steps = run();
 		expect(statuses(steps)).toEqual(["skipped", "ok"]);
 		expect(steps[0].detail).toContain(join(target, "orchestrate"));
+		// OpenCode also finds a renamed copy inside skills/, and may pick it.
+		expect(steps[0].detail).toContain(`out of ${target}`);
 		expect(read("orchestrate/SKILL.md")).toBe("orchestrate v1");
 		expect(read("orchestrate/references/checks.md")).toBe("my checks");
 		expect(read("work-node/SKILL.md")).toBe("work-node v2");
@@ -109,6 +112,42 @@ describe("OpenCode skills", () => {
 		refresh();
 		expect(readFileSync(join(checkout, "SKILL.md"), "utf-8")).toBe(
 			"work-node v1",
+		);
+	});
+
+	it.each([
+		["a file", "orchestrate/SKILL.md", "orchestrate v1"],
+		["a dangling file", "orchestrate/SKILL.md", null],
+		["a folder", "orchestrate/references", "checks v1"],
+	])("leaves a skill alone in which %s is a link", (_, rel, text) => {
+		install();
+		const elsewhere = join(sandbox, "dotfiles");
+		rmSync(join(target, rel), { recursive: true });
+		const isFolder = rel.endsWith("references");
+		if (text) write(elsewhere, isFolder ? "checks.md" : "SKILL.md", text);
+		const to = isFolder ? elsewhere : join(elsewhere, "SKILL.md");
+		symlinkSync(to, join(target, rel), isFolder ? "junction" : "file");
+		write(bundle, "orchestrate/SKILL.md", "orchestrate v2");
+		write(bundle, "orchestrate/references/checks.md", "checks v2");
+		for (const run of [refresh, install]) {
+			expect(statuses(run())).toEqual(["skipped", "ok"]);
+			expect(lstatSync(join(target, rel)).isSymbolicLink()).toBe(true);
+		}
+		if (text && isFolder) {
+			expect(readFileSync(join(elsewhere, "checks.md"), "utf-8")).toBe(text);
+		}
+	});
+
+	it("catches up after an update whose record could not be written", () => {
+		install();
+		rmSync(join(bundle, "orchestrate/references/checks.md"));
+		write(bundle, "orchestrate/SKILL.md", "orchestrate v2");
+		mkdirSync(`${record}.roadraven-tmp`);
+		expect(refresh()[0].status).toBe("error");
+		rmSync(`${record}.roadraven-tmp`, { recursive: true });
+		expect(statuses(refresh())).toEqual(["ok", "ok"]);
+		expect(existsSync(join(target, "orchestrate/references/checks.md"))).toBe(
+			false,
 		);
 	});
 

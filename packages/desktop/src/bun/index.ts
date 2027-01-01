@@ -130,8 +130,12 @@ if ((await getReleaseChannel()) === "dev") {
 	} catch (e) {
 		bunLogger.warn`MCP server refresh failed: ${String(e)}`;
 	}
-	for (const { id, status, detail } of refreshInstalledOpenCodeSkills()) {
-		bunLogger.info`OpenCode ${id} refresh: ${status} (${detail})`;
+	try {
+		for (const { id, status, detail } of refreshInstalledOpenCodeSkills()) {
+			bunLogger.info`OpenCode ${id} refresh: ${status} (${detail})`;
+		}
+	} catch (e) {
+		bunLogger.warn`OpenCode skills refresh failed: ${String(e)}`;
 	}
 }
 

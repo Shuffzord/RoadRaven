@@ -57,9 +57,15 @@ function readTree(dir: string, prefix = ""): Map<string, Buffer> {
 	return files;
 }
 
-/** True for a link, also one whose target is gone. */
-function isLink(path: string): boolean {
-	return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+/** True when `dir`, or anything on the way from it to `rel`, is a link. */
+function hasLink(dir: string, rel: string): boolean {
+	const parts = rel.split("/");
+	return [
+		dir,
+		...parts.map((_, i) => join(dir, ...parts.slice(0, i + 1))),
+	].some((path) =>
+		lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink(),
+	);
 }
 
 /** True when the skill in `dir` is not, or no longer, the one the app wrote. */
@@ -68,9 +74,9 @@ function isUsersOwn(
 	wanted: Map<string, Buffer>,
 	written: Record<string, string>,
 ): boolean {
-	if (isLink(dir)) return true;
 	return [...new Set([...wanted.keys(), ...Object.keys(written)])].some(
 		(rel) => {
+			if (hasLink(dir, rel)) return true;
 			const path = join(dir, rel);
 			if (!existsSync(path)) return false;
 			const current = readFileSync(path);
@@ -81,11 +87,16 @@ function isUsersOwn(
 	);
 }
 
-/** Write the files that differ and drop those a newer version no longer has. */
+/**
+ * Write the files that differ, then the record, then drop the files a newer
+ * version no longer has. In this order a cut-off update is finished at the
+ * next start; a file dropped before the record would look deleted by the user.
+ */
 function writeSkill(
 	dir: string,
 	wanted: Map<string, Buffer>,
 	written: Record<string, string>,
+	saveRecord: () => void,
 ): void {
 	for (const [rel, content] of wanted) {
 		const path = join(dir, rel);
@@ -93,6 +104,7 @@ function writeSkill(
 			writeAtomic(path, content);
 		}
 	}
+	saveRecord();
 	for (const rel of Object.keys(written)) {
 		if (!wanted.has(rel)) rmSync(join(dir, rel), { force: true });
 	}
@@ -112,7 +124,7 @@ function syncSkill(
 	if (isUsersOwn(dir, wanted, written)) {
 		return {
 			status: "skipped",
-			detail: `${dir} holds a version that is not RoadRaven's, so RoadRaven left it. To get RoadRaven's, move that folder away and install again.`,
+			detail: `${dir} was changed or is your own skill, so RoadRaven left it. To get RoadRaven's version, move that folder out of ${targetDir} and install again.`,
 		};
 	}
 	const removed = Object.keys(written).some(
@@ -121,11 +133,12 @@ function syncSkill(
 	if (isRefresh && removed) {
 		return { status: "skipped", detail: `Removed by the user: ${dir}` };
 	}
-	writeSkill(dir, wanted, written);
 	record[name] = Object.fromEntries(
 		[...wanted].map(([rel, content]) => [rel, hash(content)]),
 	);
-	writeAtomic(recordPath, `${JSON.stringify(record, null, 2)}\n`);
+	writeSkill(dir, wanted, written, () =>
+		writeAtomic(recordPath, `${JSON.stringify(record, null, 2)}\n`),
+	);
 	return { status: "ok", detail: dir };
 }
 
