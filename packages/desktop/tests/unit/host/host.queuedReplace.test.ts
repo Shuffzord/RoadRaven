@@ -184,7 +184,7 @@ afterEach(async () => {
 	resetSaveFile();
 	resetRefMap();
 	vi.unstubAllEnvs();
-	sandbox.remove();
+	await sandbox.remove();
 });
 
 describe("an untitled roadmap that changes after the tab's discard, while the request waits", () => {

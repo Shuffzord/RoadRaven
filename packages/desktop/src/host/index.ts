@@ -23,6 +23,7 @@ import type {
 } from "../../../../shared/hostContract.ts";
 import type { RoadmapRPCType } from "../../../../shared/types.ts";
 import { agentRequestHandler } from "../bun/agentRequestHandler";
+import { stopReading } from "../bun/checks/git";
 import { killRunningChecks } from "../bun/checks/runCommand";
 import type { AgentRequest } from "../bun/eventSchema";
 import {
@@ -81,6 +82,9 @@ type EventApiState =
 
 /** A second open request this soon after one is the same wish, not another. */
 const OPEN_BROWSER_DEBOUNCE_MS = 3000;
+
+/** How long stop() waits for a git that is still reading. */
+const GIT_GRACE_MS = 2000;
 
 export type { HostHandle, HostOptions };
 
@@ -344,6 +348,8 @@ async function shutdown(
 		() => started.tabs?.stop(),
 		() => started.eventServer?.stop(),
 		killRunningChecks,
+		// git works in the project's folder, which Windows then does not let go.
+		() => stopReading(GIT_GRACE_MS),
 		() => started.bound?.close(),
 		// Only what the document still has to save, through its own autosave
 		// (which also waits for a write in flight). The desktop app's

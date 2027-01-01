@@ -140,7 +140,7 @@ describe("a host asked to open the browser on the first tool call", () => {
 		resetSaveFile();
 		resetRefMap();
 		vi.unstubAllEnvs();
-		sandbox.remove();
+		await sandbox.remove();
 	});
 
 	it("opens it for the first call of a SECOND MCP server, which has no host of its own", async () => {

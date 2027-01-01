@@ -16,6 +16,7 @@ import {
 	saveProof,
 } from "./checkStore";
 import {
+	allowReading,
 	branchRef,
 	changedFiles,
 	findRepository,
@@ -254,6 +255,7 @@ export class CheckEngine {
 
 	constructor(private readonly ownFiles: OwnFiles) {
 		allowChecksToRun();
+		allowReading();
 	}
 
 	async states(request: CheckRequest): Promise<CheckState[]> {

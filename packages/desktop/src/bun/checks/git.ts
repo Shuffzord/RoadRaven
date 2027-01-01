@@ -27,6 +27,26 @@ const PLAIN_DIFF = [
 	"--ignore-submodules=none",
 ];
 
+/** The programs at work, each until it has ended. */
+const reading = new Set<Promise<unknown>>();
+let stopped = false;
+
+/** A browser-mode host stops: starts no more, and waits for those at work. */
+export async function stopReading(waitMs: number): Promise<void> {
+	stopped = true;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise((resolve) => {
+		timer = setTimeout(resolve, waitMs);
+	});
+	await Promise.race([Promise.all(reading), late]);
+	clearTimeout(timer);
+}
+
+/** An app or a browser-mode host has started. */
+export function allowReading(): void {
+	stopped = false;
+}
+
 /** Output of a finished program; code -1 when it could not run or timed out. */
 export function capture(
 	bin: string,
@@ -35,8 +55,8 @@ export function capture(
 	extraEnv: Record<string, string> = {},
 ): Promise<{ code: number; out: string }> {
 	const program = findProgram(bin);
-	if (!program) return Promise.resolve({ code: -1, out: "" });
-	return new Promise((resolve) => {
+	if (!program || stopped) return Promise.resolve({ code: -1, out: "" });
+	const answer = new Promise<{ code: number; out: string }>((resolve) => {
 		const child = spawn(program, args, {
 			cwd,
 			env: {
@@ -57,6 +77,9 @@ export function capture(
 			resolve({ code: code ?? -1, out: Buffer.concat(chunks).toString() }),
 		);
 	});
+	reading.add(answer);
+	void answer.then(() => reading.delete(answer));
+	return answer;
 }
 
 const git = (cwd: string, ...args: string[]) =>
