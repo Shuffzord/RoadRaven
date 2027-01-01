@@ -697,7 +697,11 @@ describe("checkNode", () => {
 
 	it("says so when nothing guards the node, or there is no node", async () => {
 		expect(await call("checkNode", { nodeId: "free" })).toMatchObject({
-			data: { checks: [], next: expect.stringContaining("without proof") },
+			data: {
+				mayBeDone: true,
+				checks: [],
+				next: "No check guards this node, so done is accepted on your word. If the work should be proven, add one with updateNodes({ updates: [{ nodeId, check }] }).",
+			},
 		});
 		expect(await call("checkNode", { nodeId: "nope" })).toMatchObject({
 			code: "node_not_found",

@@ -18,6 +18,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `orchestrate` skill lets the agent that plans the work decide which
   phases get a check, and what you say about checks goes first. It said that
   every phase of a git project gets one.
+- `checkNode` on a node without a check says that done is accepted on the
+  agent's word and how to add a check. It told the agent to add one.
 
 ### Fixed
 
