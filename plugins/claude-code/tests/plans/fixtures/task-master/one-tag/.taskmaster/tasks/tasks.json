@@ -1,0 +1,256 @@
+{
+	"master": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Product catalogue",
+				"description": "Bikes, sizes, listing page",
+				"details": "Model first",
+				"testStrategy": "",
+				"status": "done",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Model bikes and sizes",
+						"description": "Schema",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"parentId": "undefined"
+					},
+					{
+						"id": 2,
+						"title": "Listing page",
+						"description": "Grid",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"parentId": "undefined"
+					},
+					{
+						"id": 3,
+						"title": "Size filter",
+						"description": "Filter",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:48:43.033Z"
+			},
+			{
+				"id": 2,
+				"title": "Basket",
+				"description": "Add to basket, keep between visits",
+				"details": "",
+				"testStrategy": "",
+				"status": "done",
+				"dependencies": ["1"],
+				"priority": "medium",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Add a bike to the basket",
+						"description": "Button",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 2,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:48:44.960Z"
+					},
+					{
+						"id": 2,
+						"title": "Keep the basket between visits",
+						"description": "Cookie",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 2,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:48:46.886Z"
+					}
+				],
+				"updatedAt": "2027-01-01T16:48:46.886Z"
+			},
+			{
+				"id": 3,
+				"title": "Card payments",
+				"description": "Take cards",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": ["1", "2"],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Connect the card provider",
+						"description": "SDK",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 3,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:48:48.861Z"
+					},
+					{
+						"id": 2,
+						"title": "Handle a declined card",
+						"description": "Errors",
+						"details": "",
+						"status": "in-progress",
+						"dependencies": ["3.1"],
+						"parentTaskId": 3,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:48:50.779Z"
+					},
+					{
+						"id": 3,
+						"title": "Email the receipt",
+						"description": "Mail",
+						"details": "",
+						"status": "pending",
+						"dependencies": [2],
+						"parentTaskId": 3,
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:48:50.779Z"
+			},
+			{
+				"id": 4,
+				"title": "Customer accounts",
+				"description": "Sign in, past orders",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": [],
+				"priority": "low",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Sign in by email link",
+						"description": "Magic link",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 4,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:48:52.691Z"
+					},
+					{
+						"id": 2,
+						"title": "Show past orders",
+						"description": "List",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 4,
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:48:52.691Z"
+			},
+			{
+				"id": 5,
+				"title": "Spring launch checklist",
+				"description": "Launch list",
+				"details": "",
+				"testStrategy": "",
+				"status": "review",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [],
+				"updatedAt": "2027-01-01T16:48:54.626Z"
+			},
+			{
+				"id": 6,
+				"title": "Gift vouchers",
+				"description": "Sell vouchers",
+				"details": "",
+				"testStrategy": "",
+				"status": "deferred",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [],
+				"updatedAt": "2027-01-01T16:48:56.588Z"
+			},
+			{
+				"id": 7,
+				"title": "Loyalty points",
+				"description": "Points per order",
+				"details": "",
+				"testStrategy": "",
+				"status": "blocked",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [],
+				"updatedAt": "2027-01-01T16:48:58.482Z"
+			},
+			{
+				"id": 8,
+				"title": "Wholesale portal",
+				"description": "Dropped idea",
+				"details": "",
+				"testStrategy": "",
+				"status": "cancelled",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [],
+				"updatedAt": "2027-01-01T16:49:00.406Z"
+			},
+			{
+				"id": 9,
+				"title": "Stock sync",
+				"description": "Sync with warehouse",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Read the warehouse feed",
+						"description": "CSV",
+						"details": "",
+						"status": "review",
+						"dependencies": [],
+						"parentTaskId": 9,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:49:02.308Z"
+					},
+					{
+						"id": 2,
+						"title": "Write stock levels",
+						"description": "DB",
+						"details": "",
+						"status": "deferred",
+						"dependencies": [],
+						"parentTaskId": 9,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:49:04.239Z"
+					}
+				],
+				"updatedAt": "2027-01-01T16:49:04.239Z"
+			}
+		],
+		"metadata": {
+			"version": "1.0.0",
+			"lastModified": "2027-01-01T16:49:04.239Z",
+			"taskCount": 9,
+			"completedCount": 2,
+			"tags": ["master"],
+			"created": "2027-01-01T16:53:41.985Z",
+			"description": "Tasks for master context",
+			"updated": "2027-01-01T16:53:41.985Z"
+		}
+	}
+}

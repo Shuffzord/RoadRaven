@@ -1,0 +1,25 @@
+# Task ID: 1
+# Title: Product catalogue
+# Status: done
+# Dependencies: None
+# Priority: high
+# Description: Bikes
+# Details:
+
+
+# Test Strategy:
+
+
+# Subtasks:
+## 1. Model bikes [done]
+### Dependencies: None
+### Description: Schema
+### Details:
+
+
+## 2. Listing page [done]
+### Dependencies: None
+### Description: Grid
+### Details:
+
+

@@ -1,0 +1,19 @@
+# Task ID: 4
+# Title: Customer accounts
+# Status: pending
+# Dependencies: None
+# Priority: low
+# Description: Accounts
+# Details:
+
+
+# Test Strategy:
+
+
+# Subtasks:
+## 1. Email link sign-in [done]
+### Dependencies: None
+### Description: Magic link
+### Details:
+
+

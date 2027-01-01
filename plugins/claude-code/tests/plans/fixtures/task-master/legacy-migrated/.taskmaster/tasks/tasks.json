@@ -1,0 +1,114 @@
+{
+	"master": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Product catalogue",
+				"description": "Bikes",
+				"details": "",
+				"testStrategy": "",
+				"status": "done",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Model bikes",
+						"description": "Schema",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1
+					},
+					{
+						"id": 2,
+						"title": "Listing page",
+						"description": "Grid",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1
+					}
+				]
+			},
+			{
+				"id": 2,
+				"title": "Basket",
+				"description": "Basket",
+				"details": "",
+				"testStrategy": "",
+				"status": "review",
+				"dependencies": [1],
+				"priority": "medium",
+				"subtasks": []
+			},
+			{
+				"id": 3,
+				"title": "Card payments",
+				"description": "Cards",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Connect provider",
+						"description": "SDK",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 3
+					},
+					{
+						"id": 2,
+						"title": "Declined card",
+						"description": "Errors",
+						"details": "",
+						"status": "in-progress",
+						"dependencies": [],
+						"parentTaskId": 3
+					}
+				]
+			},
+			{
+				"id": 4,
+				"title": "Customer accounts",
+				"description": "Accounts",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "low",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Email link sign-in",
+						"description": "Magic link",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 4
+					}
+				]
+			},
+			{
+				"id": 5,
+				"title": "Spring launch",
+				"description": "Launch",
+				"details": "",
+				"testStrategy": "",
+				"status": "deferred",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": []
+			}
+		],
+		"metadata": {
+			"created": "2027-01-01T16:57:09.084Z",
+			"updated": "2027-01-01T16:57:09.084Z",
+			"description": "Tasks for master context"
+		}
+	}
+}

@@ -76,11 +76,31 @@ line; if they differ, the further-along one wins.
 
 ### Task Master
 
-**Read:** `.taskmaster/tasks/tasks.json` or `tasks/tasks.json`.
+Checked against Task Master 0.43.1 (March 2026).
+
+**Read:** `.taskmaster/tasks/tasks.json`, with `.taskmaster/state.json` for the
+current tag and `.taskmaster/config.json` for where the tasks are kept.
+`tasks/tasks.json` is read too: Task Master kept the file there before 0.16.0
+(June 2025), and its current command line ignores it until
+`task-master migrate` moves it.
 
 Tasks and their subtasks, grouped by tag when there are several. The status is
 the word in the file; a pending task with a started or finished subtask shows
-as in progress.
+as in progress, where Task Master itself lists it as pending.
+
+Task Master reuses and renumbers task ids: a new task gets the highest id plus
+one, so the id of a removed last task goes to the next new task, and `move`
+gives a task another id. A card goes with the id, so after such a change a
+card can stand for another task than before.
+
+**Hosted storage:** when `config.json` says the tasks are kept in Task
+Master's hosted service (`"storage": { "type": "api" }`), they are not in the
+project and cannot be shown. The command says so; a `tasks.json` still in the
+folder is shown, and may be an old copy. With the default setting Task Master
+also uses the hosted service once you are logged in to it and have chosen a
+brief. Nothing in the project says so, and the local file is shown as usual.
+This part follows Task Master's source: it was not checked against a hosted
+project.
 
 ![Left: Task Master plan files for a bike shop. Right: the same plan as a tree in RoadRaven's browser tab, its cards coloured done, in progress and not started](../screenshots/plan-readers/task-master.png)
 
