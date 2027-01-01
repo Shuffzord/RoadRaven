@@ -1,0 +1,25 @@
+# Task ID: 3
+# Title: Card payments
+# Status: pending
+# Dependencies: None
+# Priority: high
+# Description: Cards
+# Details:
+
+
+# Test Strategy:
+
+
+# Subtasks:
+## 1. Connect provider [done]
+### Dependencies: None
+### Description: SDK
+### Details:
+
+
+## 2. Declined card [in-progress]
+### Dependencies: None
+### Description: Errors
+### Details:
+
+
