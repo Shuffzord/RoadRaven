@@ -21,44 +21,111 @@ import {
 const OUT = join(ROOT, "screenshots/plan-readers");
 const PORT = 48_700;
 
+/** The tickets of one epic in the BMAD sample. */
+const CHECKOUT =
+	"_bmad-output/initiative-bike-shop/tickets/epic-checkout/tickets";
+
 // The files shown on the left: the ones that carry structure and status.
+// `windows` are the lines of a file that carry them, where the top does not.
 const TOOLS = [
 	{
 		id: "spec-kit",
 		name: "spec-kit",
-		show: ["specs/002-checkout/tasks.md", "specs/003-accounts/tasks.md"],
+		show: [".specify/feature.json", "specs/002-checkout/tasks.md"],
+		// The task list; the file starts with the template's own explanations.
+		windows: {
+			"specs/002-checkout/tasks.md": [
+				["# Tasks: Checkout", 0, 1],
+				["## Phase 1: Setup", 0, 1],
+				["T001", 0, 1],
+				["## Phase 2: Foundational", 0, 1],
+				["T002", 0, 1],
+				["## Phase 3: User Story 1", 0, 1],
+				["T003", 0, 2],
+				["## Phase 4: User Story 2", 0, 1],
+				["T005", 0, 2],
+				["## Phase 5: Polish", 0, 1],
+				["T007", 0, 1],
+			],
+		},
 	},
 	{
 		id: "gsd",
 		name: "GSD",
-		show: [".planning/ROADMAP.md", ".planning/STATE.md"],
+		show: [
+			".planning/ROADMAP.md",
+			".planning/STATE.md",
+			".planning/phases/02-checkout/02-02-PLAN.md",
+		],
+		// The phases, the phase being executed with its plans, and one plan's tasks.
+		windows: {
+			".planning/ROADMAP.md": [
+				["**Phase 1: Catalogue**", 0, 3],
+				["### Phase 2: Checkout", 0, 1],
+				["02-01-PLAN.md", 1, 3],
+			],
+			".planning/STATE.md": [["## Current Position", 0, 5]],
+			".planning/phases/02-checkout/02-02-PLAN.md": [
+				["<objective>", 0, 2],
+				["<name>Task 1", 0, 1],
+				["<name>Task 2", 0, 1],
+			],
+		},
 	},
 	{
 		id: "bmad",
 		name: "BMAD",
 		show: [
-			"_bmad-output/implementation-artifacts/sprint-status.yaml",
-			"_bmad-output/implementation-artifacts/2-2-card-payments.md",
+			`${CHECKOUT}/tickets.toml`,
+			`${CHECKOUT}/story-card-payments-result.md`,
+			`${CHECKOUT}/story-receipt-email-result.md`,
 		],
+		// An epic's tickets, and the result files that hold two of their statuses.
+		windows: {
+			[`${CHECKOUT}/tickets.toml`]: [
+				['title = "Basket"', 3, 4],
+				['title = "Card payments"', 3, 4],
+				['title = "Receipt email"', 3, 4],
+			],
+			[`${CHECKOUT}/story-card-payments-result.md`]: [[null, 0, 4]],
+			[`${CHECKOUT}/story-receipt-email-result.md`]: [
+				[null, 0, 4],
+				["blocked_at", 0, 2],
+			],
+		},
 	},
 	{
 		id: "task-master",
 		name: "Task Master",
 		show: [".taskmaster/tasks/tasks.json"],
 		// The task in progress, with its subtasks; the file is long for a picture.
-		windows: [
-			[null, 0, 9],
-			['"title": "Card payments"', 2, 27],
-		],
+		windows: {
+			".taskmaster/tasks/tasks.json": [
+				[null, 0, 3],
+				['"title": "Card payments"', 2, 7],
+				['"title": "Connect the card provider"', 2, 6],
+				['"title": "Handle a declined card"', 2, 6],
+				['"title": "Email the receipt"', 2, 6],
+			],
+		},
 	},
 	{
 		id: "backlog",
 		name: "Backlog.md",
 		show: [
 			"backlog/config.yml",
+			"backlog/milestones/m-0 - spring-launch.md",
 			"backlog/tasks/task-3 - Card-payments.md",
-			"backlog/milestones/m-1 - Spring launch.md",
 		],
+		windows: {
+			"backlog/config.yml": [[null, 0, 4]],
+			"backlog/milestones/m-0 - spring-launch.md": [[null, 0, 3]],
+			"backlog/tasks/task-3 - Card-payments.md": [
+				[null, 0, 4],
+				["milestone: m-0", 0, 1],
+				["## Acceptance Criteria", 0, 5],
+			],
+		},
 	},
 	{ id: "checklist", name: "Markdown checklists", show: ["TODO.md"] },
 ];
@@ -70,7 +137,7 @@ function filesColumn(tool, dir, total) {
 	const each = Math.floor(LINES_PER_PICTURE / tool.show.length);
 	const blocks = tool.show.map((path) => {
 		const text = readFileSync(join(dir, path), "utf-8");
-		const lines = excerpt(text, tool.windows ?? [[null, 0, each]]);
+		const lines = excerpt(text, tool.windows?.[path] ?? [[null, 0, each]]);
 		return `<h2>${asHtml(path)}</h2><pre>${asHtml(lines.join("\n"))}</pre>`;
 	});
 	const more = total - tool.show.length;
