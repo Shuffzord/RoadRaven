@@ -539,7 +539,7 @@ async function stageId(ctx: Context): Promise<string> {
 	const { id, html_url } = await waitForRun(ctx, "release.yml", await mergeCommit(ctx), "push");
 	const { jobs } = await gh(ctx, `actions/runs/${id}/jobs?per_page=100`);
 	const job = jobs.find((j: { name: string }) => j.name.includes("@roadraven/mcp"));
-	const log = job ? await run(ctx, ["gh", "api", `${API}/actions/jobs/${job.id}/logs`]) : "";
+	const log = job ? await run(ctx, ["gh", "api", `${API}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]) : "";
 	const found = parseStageId(log, ctx.version);
 	if (!found) throw new Error(`no npm stage id in the log of ${html_url}\nLook with \`npm stage list @roadraven/mcp\`, then \`npm stage approve <id>\`, then run the same command again.`);
 	return found;
