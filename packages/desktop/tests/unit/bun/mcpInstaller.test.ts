@@ -412,6 +412,28 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(getSetupStatus("0", {}).openCodeInstalled).toBe(true);
 	});
 
+	it.each([
+		["another roadraven entry", () => ["npx", "-y", "@roadraven/mcp"], true],
+		[
+			"our own, pasted by hand",
+			() => ["node", getInstalledMcpServerPath()],
+			false,
+		],
+	])("says that an entry in opencode.jsonc wins: %s", async (_, command, told) => {
+		const jsoncPath = `${getOpenCodeConfigPath()}c`;
+		mkdirSync(dirname(jsoncPath), { recursive: true });
+		const entry = { type: "local", command: command() };
+		writeFileSync(
+			jsoncPath,
+			`// mine\n${JSON.stringify({ mcp: { [MCP_SERVER_NAME]: entry } })}`,
+			"utf-8",
+		);
+		const result = await installMcpIntegration(["opencode"], noCli);
+		const note = result.steps.find((s) => s.id === "opencode-jsonc");
+		expect(note?.status).toBe(told ? "skipped" : undefined);
+		if (told) expect(note?.detail).toContain(jsoncPath);
+	});
+
 	it("installs the skills for OpenCode, also when a broken opencode.json keeps the server out", async () => {
 		const skill = join(
 			dirname(getOpenCodeConfigPath()),

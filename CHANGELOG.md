@@ -29,7 +29,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The Setup Wizard connects OpenCode when there is an `opencode.jsonc`.**
   OpenCode creates that file on its first run, and the wizard then refused. It
-  now writes `opencode.json` next to it; OpenCode reads both.
+  now writes `opencode.json` next to it; OpenCode reads both. A `roadraven`
+  entry of your own in the `.jsonc` wins, and the wizard says so.
 - **The side panel writes a file name as it is** when the reason for a failed
   check starts with one. It showed `Basket.test.mjs` for `basket.test.mjs`.
 

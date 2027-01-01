@@ -510,6 +510,32 @@ function registerClaudeHost(dest: string): {
 }
 
 /**
+ * A note when the user's opencode.jsonc seems to hold another `roadraven`
+ * entry (say from `opencode mcp add`): OpenCode prefers it over ours. A text
+ * search, because the file may have comments; so the note says "may".
+ */
+function openCodeJsoncNote(dest: string): McpInstallStep[] {
+	const path = `${getOpenCodeConfigPath()}c`;
+	if (!existsSync(path)) return [];
+	const text = readFileSync(path, "utf-8");
+	if (
+		!text.includes(`"${MCP_SERVER_NAME}"`) ||
+		text.includes(JSON.stringify(dest))
+	) {
+		return [];
+	}
+	return [
+		{
+			id: "opencode-jsonc",
+			label: "Another 'roadraven' MCP server (OpenCode)",
+			status: "skipped",
+			detail: `${path} may have its own 'roadraven' entry, which OpenCode then uses instead of this one. RoadRaven left it. To use the app's server, remove that entry and restart OpenCode.`,
+			host: "opencode",
+		},
+	];
+}
+
+/**
  * Register the RoadRaven MCP server with OpenCode (~/.config/opencode/opencode.json).
  * Returns the "detect-opencode" + "register-opencode" steps and whether
  * registration succeeded, for installMcpIntegration to fold into the overall
@@ -543,6 +569,7 @@ function registerOpenCodeHost(dest: string): {
 			detail: openCodeConfigPath,
 			host: "opencode",
 		});
+		steps.push(...openCodeJsoncNote(dest));
 		return { ok: true, steps };
 	} catch (e) {
 		const snippet = JSON.stringify({

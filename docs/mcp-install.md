@@ -22,9 +22,10 @@ layout: default
 Pick the section for your MCP host below. If you'd rather skip all of this,
 use the built-in Setup Wizard instead — see the main
 [README](https://github.com/Shuffzord/RoadRaven#connect-an-mcp-host): launch
-RoadRaven, and with one click it installs the Claude Code plugin below and
-registers the server and installs the two skills for OpenCode. If the plugin cannot be installed, the
-wizard registers the server only and shows the commands to run yourself.
+RoadRaven, and with one click it installs the Claude Code plugin below, and
+registers the server and installs the two skills for OpenCode. If the plugin
+cannot be installed, the wizard registers the server only and shows the commands
+to run yourself.
 
 ## Claude Code
 
@@ -94,7 +95,9 @@ afterwards.
   OpenCode reads, such as `~/.claude/skills/`, OpenCode uses RoadRaven's. Your
   files stay as they are.
 - If you have an `opencode.jsonc`, the wizard leaves it as it is and writes
-  `opencode.json` next to it. OpenCode reads both.
+  `opencode.json` next to it. OpenCode reads both. A `roadraven` entry in your
+  `.jsonc`, for example from `opencode mcp add`, wins over the wizard's. The
+  wizard tells you; remove that entry to use the app's server.
 - To remove the skills, delete those two folders. The app does not put them
   back unless you install again.
 
