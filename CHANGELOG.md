@@ -12,6 +12,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that is out of date and a protected file that changed. It needs only git.
 - **The live demo has a scene with a check**: a task is called done, refused,
   fixed and proven.
+- **The two skills for OpenCode.** The Setup Wizard now installs `orchestrate`
+  and `work-node` for OpenCode too, and the app keeps them current. It leaves a
+  skill alone that you edited, or your own skill of the same name. If OpenCode
+  is connected already, open the wizard with ⚙ and install again.
 
 ### Changed
 

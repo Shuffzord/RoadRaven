@@ -23,7 +23,7 @@ Pick the section for your MCP host below. If you'd rather skip all of this,
 use the built-in Setup Wizard instead — see the main
 [README](https://github.com/Shuffzord/RoadRaven#connect-an-mcp-host): launch
 RoadRaven, and with one click it installs the Claude Code plugin below and
-registers the server with OpenCode. If the plugin cannot be installed, the
+registers the server and installs the two skills for OpenCode. If the plugin cannot be installed, the
 wizard registers the server only and shows the commands to run yourself.
 
 ## Claude Code
@@ -78,6 +78,21 @@ claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.6
 ```
 
 ## OpenCode
+
+**Setup Wizard.** In the desktop app. It registers the server and installs the
+`orchestrate` and `work-node` skills in `~/.config/opencode/skills/` (on
+Windows `%USERPROFILE%\.config\opencode\skills\`). Restart OpenCode
+afterwards.
+
+- If you connected OpenCode with RoadRaven 0.9.6 or older, open the wizard with
+  ⚙ and install again to get the skills.
+- The app keeps the skills current when it updates. It leaves a skill alone
+  once you have edited it, and never replaces your own skill of the same name.
+  To go back to RoadRaven's version, move the folder away and install again.
+- To remove the skills, delete those two folders. The app does not put them
+  back unless you install again.
+
+The two ways below give you the tools without the skills.
 
 **CLI (interactive).**
 

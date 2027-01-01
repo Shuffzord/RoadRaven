@@ -86,8 +86,8 @@
   // Only read by --production runs. `bunx fallow dead-code --production
   // --no-baseline` shows what nothing but tests keeps alive (the baseline was
   // saved without --production, so that run has to skip it). The operator
-  // tooling never ships: electrobun.config.ts copies only dist/ and assets/mcp
-  // into the app.
+  // tooling never ships: electrobun.config.ts copies only dist/, assets/mcp
+  // and the plugin's skills/ into the app.
   "production": {
     "ignore": ["scripts/**", "packages/desktop/scripts/**"]
   },

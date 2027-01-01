@@ -249,9 +249,9 @@ function McpStep({
 				that let Claude create, edit, and push live status to your roadmap, the
 				RoadRaven skills, and the terminal pane. If that can't be done, it sets
 				up the tools only and shows the commands to run yourself. For OpenCode,
-				it registers the <code style={codeStyle}>roadraven</code> MCP server.
-				Close the agent app before installing, then restart it afterwards.
-				RoadRaven must be running for the tools to work.
+				it registers the <code style={codeStyle}>roadraven</code> MCP server and
+				installs the same skills. Close the agent app before installing, then
+				restart it afterwards. RoadRaven must be running for the tools to work.
 			</Body>
 			<HostList
 				status={status}

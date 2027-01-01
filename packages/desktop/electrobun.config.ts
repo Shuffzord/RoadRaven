@@ -46,6 +46,9 @@ export default {
 			// assets/mcp/index.js, shipped so the Setup Wizard can install the
 			// Claude Code integration. Resolved at runtime by mcpInstaller.ts.
 			"assets/mcp/index.js": "mcp/index.js",
+			// The skills the Setup Wizard installs for OpenCode, next to mcp/ as
+			// in plugins/claude-code. Installed by openCodeSkills.ts.
+			"../../plugins/claude-code/skills": "skills",
 		},
 		watchIgnore: ["dist/**"],
 		mac: {

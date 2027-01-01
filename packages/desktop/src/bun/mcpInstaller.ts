@@ -9,7 +9,8 @@
 //   3. for each targeted host, merges a `roadraven` server entry into that
 //      host's config (~/.claude.json `mcpServers`, or
 //      ~/.config/opencode/opencode.json `mcp`), preserving every other key
-//      and every other server.
+//      and every other server. OpenCode also gets the two skills, which
+//      Claude Code has from the plugin (openCodeSkills.ts).
 //
 // The config-merge functions are kept pure and side-effect-free so they can be
 // unit-tested without touching the real filesystem.
@@ -38,6 +39,7 @@ import type {
 } from "../../../../shared/types";
 import { APP_VERSION } from "./appVersion";
 import { runClaudeSteps } from "./claudeCli";
+import { installOpenCodeSkills, refreshOpenCodeSkills } from "./openCodeSkills";
 import * as renameModule from "./renameSync";
 import { getUserDataDir, loadSettings } from "./settings";
 
@@ -247,6 +249,25 @@ export function refreshInstalledMcpServer():
 	writeFileSync(tmp, wanted);
 	renameModule.renameWithRetry(tmp, dest);
 	return existed ? "refreshed" : "installed";
+}
+
+/**
+ * Where the OpenCode skills come from, go to and are recorded. The bundled
+ * skills/ sits next to the server's folder, in the packaged app and in
+ * plugins/claude-code alike.
+ */
+function openCodeSkillPaths(source: string): [string, string, string] {
+	return [
+		join(dirname(source), "..", "skills"),
+		join(dirname(getOpenCodeConfigPath()), "skills"),
+		join(getUserDataDir(), "opencode-skills.json"),
+	];
+}
+
+/** Bring the OpenCode skills the wizard installed up to date at startup. */
+export function refreshInstalledOpenCodeSkills(): McpInstallStep[] {
+	const source = resolveBundledMcpServer();
+	return source ? refreshOpenCodeSkills(...openCodeSkillPaths(source)) : [];
 }
 
 /** Build the stdio server entry that points Claude Code at our server file. */
@@ -706,8 +727,9 @@ export async function installMcpIntegration(
 
 	if (targetHosts.includes("opencode")) {
 		const openCode = registerOpenCodeHost(dest);
-		steps.push(...openCode.steps);
-		if (!openCode.ok) ok = false;
+		const skills = installOpenCodeSkills(...openCodeSkillPaths(source));
+		steps.push(...openCode.steps, ...skills);
+		if (!openCode.ok || skills.some((s) => s.status === "error")) ok = false;
 	}
 
 	return { ok, steps, serverPath: dest, configPath: getClaudeConfigPath() };

@@ -27,8 +27,8 @@ https://github.com/user-attachments/assets/404a1f7d-094d-42a4-b930-6e8f31a17b6a
 
 ## What a run looks like
 
-With the [Claude Code plugin](#skills-for-claude-code) installed, you give
-Claude Code a feature and it runs like this:
+With the [Claude Code plugin](#skills) installed, you give Claude Code a
+feature and it runs like this:
 
 1. **Plan.** The `orchestrate` skill breaks the request into a tree of goal,
    phases and tasks.
@@ -204,18 +204,18 @@ six: [Plan readers](docs/plan-readers.md).
 
 Pick one:
 
-| | Tools | [Skills](#skills-for-claude-code) | [Pane](#claude-code-hud) | Without the app |
+| | Tools | [Skills](#skills) | [Pane](#claude-code-hud) | Without the app |
 |---|:---:|:---:|:---:|---|
 | **Setup Wizard**, Claude Code (recommended) | ✅ | ✅ | ✅ | `app_not_running` |
-| **Setup Wizard**, OpenCode | ✅ | – | – | `app_not_running` |
+| **Setup Wizard**, OpenCode | ✅ | ✅ | – | `app_not_running` |
 | **Claude Code plugin** by hand | ✅ | ✅ | ✅ | `app_not_running` |
 | **`npx`**, any MCP host | ✅ | – | – | runs [in the browser](docs/mcp-install.md#browser-mode-no-desktop-app) |
 
 **Setup Wizard.** Opens on first launch, and any time from the ⚙ button in the
 top bar. For Claude Code it installs the plugin, so you can skip the commands
 below. If that fails, it sets up the tools only and shows the commands to run
-yourself. For OpenCode it registers the MCP server. Other servers you have
-configured are left alone.
+yourself. For OpenCode it registers the MCP server and installs the same two
+skills. Other servers you have configured are left alone.
 
 **Claude Code plugin by hand.** Only if you skipped the wizard or it could not
 install the plugin. Requires **Node.js >= 24** and the RoadRaven app (0.9.3 or
@@ -257,12 +257,13 @@ Writing your own producer (a CI job, a script, a bot)? The Event API contract
 is in the [plugin authoring guide](docs/plugin-authoring.md).
 `@roadraven/core` (Zod schemas and types) is not on npm yet; build it from source.
 
-## Skills for Claude Code
+## Skills
 
-The Claude Code plugin brings two skills. `roadraven:orchestrate` plans a piece of
-work as a roadmap tree and runs it phase by phase with sub-agents;
-`roadraven:work-node` is how each task claims a node, checkpoints into it and
-reports. Details in the [plugin README](plugins/claude-code/README.md). Try:
+The Claude Code plugin brings two skills. The Setup Wizard installs them for
+OpenCode too, where their names have no `roadraven:` in front.
+`roadraven:orchestrate` plans a piece of work as a roadmap tree and runs it
+phase by phase with sub-agents; `roadraven:work-node` is how each task claims a
+node, checkpoints into it and reports. Details in the [plugin README](plugins/claude-code/README.md). Try:
 
 ```
 Plan the CSV export feature as a roadmap in RoadRaven and run it phase by phase.

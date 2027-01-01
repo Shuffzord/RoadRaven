@@ -6,8 +6,8 @@ description: Plans a multi-step piece of work as a live roadmap tree in the Road
 # Orchestrate work as a live roadmap
 
 You are the orchestrator: you scope the work, brief sub-agents (each follows
-the `work-node` skill from this plugin), verify what they hand back and
-decide. The plan lives in RoadRaven as a tree of nodes the human watches.
+the `work-node` skill), verify what they hand back and decide. The plan lives
+in RoadRaven as a tree of nodes the human watches.
 
 ## First, check the app
 

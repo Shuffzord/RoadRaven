@@ -82,7 +82,8 @@ project.
 Three ways, easiest first.
 
 **Setup Wizard.** Launch RoadRaven. The first-run Setup Wizard installs the
-Claude Code plugin below and registers this server with OpenCode in one click.
+Claude Code plugin below, and registers this server and installs the skills for
+OpenCode, in one click.
 Re-open it from the ⚙ button in the top bar.
 
 **Claude Code plugin by hand.** Requires Node.js >= 24 and RoadRaven 0.9.3 or
@@ -107,6 +108,7 @@ the current project or `~/.claude/CLAUDE.md`), run
 ## Skills
 
 The skills ship with the Claude Code plugin, which the Setup Wizard installs.
+For OpenCode the wizard installs them without the `roadraven:` in front.
 The `npx` path gives you the tools without them.
 
 **`roadraven:orchestrate`** turns a request into a roadmap tree (goal,

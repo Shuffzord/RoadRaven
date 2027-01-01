@@ -400,6 +400,37 @@ describe("installMcpIntegration (sandboxed)", () => {
 		expect(existsSync(getOpenCodeConfigPath())).toBe(false);
 	});
 
+	it("installs the skills for OpenCode, also when opencode.jsonc keeps the server out", async () => {
+		const skill = join(
+			dirname(getOpenCodeConfigPath()),
+			"skills/orchestrate/SKILL.md",
+		);
+		process.env.ROADRAVEN_MCP_SERVER_PATH = join(
+			sandbox,
+			"plugin/dist/index.js",
+		);
+		for (const [rel, text] of [
+			["dist/index.js", "// server"],
+			["skills/orchestrate/SKILL.md", "o"],
+			["skills/work-node/SKILL.md", "w"],
+		]) {
+			const path = join(sandbox, "plugin", rel);
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, text, "utf-8");
+		}
+		expect((await installMcpIntegration(["claude"], noCli)).ok).toBe(true);
+		expect(existsSync(skill)).toBe(false);
+
+		expect((await installMcpIntegration(["opencode"], noCli)).ok).toBe(true);
+		expect(readFileSync(skill, "utf-8")).toBe("o");
+
+		rmSync(dirname(getOpenCodeConfigPath()), { recursive: true });
+		mkdirSync(dirname(getOpenCodeJsoncPath()), { recursive: true });
+		writeFileSync(getOpenCodeJsoncPath(), "{}", "utf-8");
+		await installOpenCodeExpectingError();
+		expect(readFileSync(skill, "utf-8")).toBe("o");
+	});
+
 	it("refuses to overwrite an unparseable OpenCode config", async () => {
 		const corrupt = "{ this is not json";
 		const configPath = getOpenCodeConfigPath();
