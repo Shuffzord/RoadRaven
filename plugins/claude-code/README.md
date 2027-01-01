@@ -98,12 +98,12 @@ later, launched once. From inside Claude Code:
 your installed app (the app warns on a major.minor mismatch):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.6
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.7
 ```
 
 To add a short RoadRaven section to a `CLAUDE.md` (it asks whether to use
 the current project or `~/.claude/CLAUDE.md`), run
-`npx -y @roadraven/mcp@0.9.6 init`.
+`npx -y @roadraven/mcp@0.9.7 init`.
 
 ## Skills
 

@@ -15,7 +15,7 @@ layout: default
 > that the app installs (Setup Wizard, Claude Code plugin) still answers
 > `app_not_running` when the app is closed.
 >
-> Every command below pins the exact version, `0.9.6`. Pin the version
+> Every command below pins the exact version, `0.9.7`. Pin the version
 > that matches your installed app: the app warns when the server's major.minor
 > differs from its own (see [Version mismatch](#version-mismatch)).
 
@@ -62,7 +62,7 @@ the plugin included. Clear the field and restart to go back.
 Wizard and the plugin do (`claude mcp add` defaults to the current project only):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.6
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.7
 ```
 
 **Raw config.** Add this to `~/.claude.json` (or a project's `.mcp.json`) by hand:
@@ -72,7 +72,7 @@ claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.6
   "mcpServers": {
     "roadraven": {
       "command": "npx",
-      "args": ["-y", "@roadraven/mcp@0.9.6"]
+      "args": ["-y", "@roadraven/mcp@0.9.7"]
     }
   }
 }
@@ -109,7 +109,7 @@ The two ways below give you the tools without the skills.
 opencode mcp add roadraven
 ```
 
-Follow the prompts and give it the command `npx -y @roadraven/mcp@0.9.6`.
+Follow the prompts and give it the command `npx -y @roadraven/mcp@0.9.7`.
 
 **Raw config.** OpenCode uses the `mcp` key (not `mcpServers`) and a `command`
 array (not a `command` / `args` split). Add this to
@@ -120,7 +120,7 @@ array (not a `command` / `args` split). Add this to
   "mcp": {
     "roadraven": {
       "type": "local",
-      "command": ["npx", "-y", "@roadraven/mcp@0.9.6"],
+      "command": ["npx", "-y", "@roadraven/mcp@0.9.7"],
       "enabled": true
     }
   }
@@ -135,7 +135,7 @@ command:
 ```json
 {
   "command": "npx",
-  "args": ["-y", "@roadraven/mcp@0.9.6"]
+  "args": ["-y", "@roadraven/mcp@0.9.7"]
 }
 ```
 
@@ -296,8 +296,8 @@ the older four), and to check active and waiting nodes at session start.
 Re-run it after an update to get the block in categories.
 
 ```bash
-npx -y @roadraven/mcp@0.9.6 init
-npx -y @roadraven/mcp@0.9.6 init --level project --yes   # non-interactive
+npx -y @roadraven/mcp@0.9.7 init
+npx -y @roadraven/mcp@0.9.7 init --level project --yes   # non-interactive
 ```
 
 ## Full tool catalog
