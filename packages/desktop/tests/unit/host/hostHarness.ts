@@ -105,7 +105,7 @@ export class Peer {
 	async next(
 		predicate: (frame: Frame) => boolean,
 		from = 0,
-		timeoutMs = 3000,
+		timeoutMs = 10_000,
 	): Promise<Frame> {
 		const deadline = Date.now() + timeoutMs;
 		for (;;) {

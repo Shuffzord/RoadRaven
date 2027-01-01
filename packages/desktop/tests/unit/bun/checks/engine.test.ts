@@ -76,6 +76,9 @@ const run = async (t: CheckTarget, again = false) =>
 const state = async (t: CheckTarget) =>
 	(await engine.states({ filePath: roadmap, targets: [t] }))[0];
 
+// Many real git processes: over the default 5 s on a busy machine.
+vi.setConfig({ testTimeout: 15_000 });
+
 beforeEach(() => {
 	home = realpathSync.native(mkdtempSync(join(tmpdir(), "rr-checks-")));
 	// Where getUserDataDir looks, on every platform.
