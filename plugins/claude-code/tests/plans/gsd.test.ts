@@ -31,6 +31,8 @@ interface Tool {
 	todos?: string[];
 	seeds?: string[];
 	workstreams: Record<string, Tool>;
+	/** `verification status` of a phase folder, by the folder's name. */
+	reports: Record<string, keyof typeof STANDS>;
 }
 
 function tree(name: string, but = ""): { nodes: PlanNode[]; tool: Tool } {
@@ -76,6 +78,12 @@ const OURS = {
 	Planned: "planned",
 	Pending: "not-started",
 };
+
+/** The tool's word on a report, and the phase whose plans are all done. */
+const STANDS = { passed: "complete", stale: "executed" };
+
+const every = (nodes: PlanNode[]): PlanNode[] =>
+	nodes.flatMap((n) => [n, ...every(n.children ?? [])]);
 
 const called = (nodes: PlanNode[], title: string) =>
 	nodes.find((n) => n.title === title)?.children ?? [];
@@ -190,13 +198,29 @@ describe("gsd reader, against trees gsd-core 1.26.0 made", () => {
 		const { nodes, tool } = tree("a4-core-workstreams");
 		expect(nodes.map((n) => n.title)).toEqual(Object.keys(tool.workstreams));
 		for (const [workstream, said] of Object.entries(tool.workstreams)) {
-			const want = theirs(said);
-			// The tool hashes again the files a passed report covered and finds
-			// them changed once the first workstream moved the plan. The plan
-			// files alone do not show that, so the report's own word stands.
-			if (workstream === "default") want[0].status = "complete";
-			expect(ours(called(nodes, workstream), said)).toEqual(want);
+			// Creating the first workstream moved the plan into `default`, away
+			// from where its passed report says the files it covered are: the
+			// tool calls that report stale and the phase Executed.
+			expect(ours(called(nodes, workstream), said)).toEqual(theirs(said));
 		}
+	});
+
+	// `milestone complete` and `workstream complete` move a phase folder and
+	// leave its report naming the old one; the tool looks for the files where
+	// they lie now. a2r is read without its roadmaps, which tick these phases.
+	it.each([
+		["a2r-core-milestones-renumbered", "ROADMAP.md"],
+		["a10-core-workstream-archived", ""],
+	])("goes by a report the tool archived with its phase: %s", (name, but) => {
+		const { nodes, tool } = tree(name, but);
+		const shown = every(nodes).filter((n) => n.type === "phase");
+		const status = (folder: string) =>
+			shown.find(
+				(n) => n.title.toLowerCase() === folder.slice(3).replaceAll("-", " "),
+			)?.status;
+		expect(Object.keys(tool.reports).map(status)).toEqual(
+			Object.values(tool.reports).map((said) => STANDS[said]),
+		);
 	});
 
 	it.each([
@@ -208,8 +232,6 @@ describe("gsd reader, against trees gsd-core 1.26.0 made", () => {
 		// The tool's `progress` goes by the files only and says Planned.
 		expect(want[1].status).toBe("planned");
 		want[1].status = "in-progress";
-		// a5's passed report went stale when its folders were renamed (see above).
-		if (name.startsWith("a5")) want[0].status = "complete";
 		const got = ours(nodes, tool);
 		// The plan STATE.md points at is in progress, so the index's "not done" holds.
 		expect(got).toEqual(want);

@@ -10,19 +10,23 @@ beside it: what `@opengsd/gsd-core` 1.26.0 (`gsd-tools.cjs`, Node
 the status word of `progress json` (the ladder's word where `progress` does
 not list the phase), and the plans of `phase-plan-index`; and the titles of
 `list-todos` and `list-seeds`. For a4 the commands ran once per workstream
-(`--ws`).
+(`--ws`). `reports` (a2r, a10) is the status of `verification status <phase
+folder>` for each archived phase folder; for a2r it was asked with both
+roadmap files taken away, as the test reads the tree. The tool lists no phase
+of a10's archived workstream, so a10 has `reports` only.
 
 | Tree | Made with | What it holds |
 |---|---|---|
 | a1-core-sequential | gsd-core 1.26.0 | plain numbered phases, an inserted phase, backlog, quick tasks, a todo, a seed |
 | a2r-core-milestones-renumbered | gsd-core 1.26.0 | a shipped milestone archived by `milestone complete`, phase numbers starting again at 1 |
 | a3-core-states | gsd-core 1.26.0 | one phase per state of the tool's ladder; superseded, blocked and halted plans; nested `plans/` |
-| a4-core-workstreams | gsd-core 1.26.0 | `workstream create`: the plan moved under `default`, a second workstream beside it |
+| a4-core-workstreams | gsd-core 1.26.0 | `workstream create`: the plan moved under `default`, away from where its passed report says its files are; a second workstream beside it |
 | a5-core-bracket | gsd-core 1.26.0 | `roadmap upgrade --convention bracket --apply`, then `phase add` |
 | a6b-core-project-code-long | gsd-core 1.26.0 | `config-set project_code TRAILLOG_2` |
 | a7-core-custom-ids | gsd-core 1.26.0 | `phase_naming: custom`, `phase add --id` |
 | a8-core-milestone-prefixed | gsd-core 1.26.0 | `phase_id_convention: milestone-prefixed` |
 | a9-core-more | gsd-core 1.26.0 | a verified phase before `phase complete`; a superseded plan before the one in progress; plan files under other names |
+| a10-core-workstream-archived | gsd-core 1.26.0 | two verified phases, `workstream create`, phase 1 verified again in `workstreams/default`, then `workstream complete default`: archived as `milestones/ws-default-2027-01-01` |
 | l1-cc-sequential | get-shit-done-cc 1.42.3 | the previous release's tree, which ticks a phase without a verification report |
 
 In each tree the tool wrote `config.json`, the phase folders, every phase it

@@ -7,6 +7,7 @@
  * phase being worked on. With workstreams, every
  * .planning/workstreams/<name>/ holds such a plan of its own.
  */
+import { posix } from "node:path";
 import { inner, stripSpans } from "../text";
 import type {
 	Category,
@@ -126,6 +127,8 @@ interface Phase {
 	verdict?: string;
 	/** The files that report lists as covered, where it lists any. */
 	covered?: string[];
+	/** The folder that report lies in, from the project's root. */
+	folder?: string;
 	archived?: boolean;
 	goal?: string;
 	source?: string;
@@ -150,6 +153,8 @@ interface Leaf {
 interface Project {
 	/** The `.planning/` folder, as a path prefix. */
 	planning: string;
+	/** Every file handed to the reader, whichever plan it belongs to. */
+	given: Set<string>;
 	workstream?: string;
 	/** config.json says `phase_naming: custom`. */
 	custom: boolean;
@@ -553,9 +558,19 @@ function coveredFiles(text: string): string[] | undefined {
 	return list?.split(/[\s"'[\],]+/).filter(Boolean);
 }
 
-function readReport(phase: Phase, text: string, status: string): void {
+/** The folder of the file being read, from the project's root. */
+const folderOf = (p: Project, file: string) =>
+	(p.file ?? "").slice(p.planning.length - PLANNING.length, -file.length - 1);
+
+function readReport(
+	phase: Phase,
+	text: string,
+	status: string,
+	folder: string,
+) {
 	phase.verdict ??= status;
 	phase.covered ??= coveredFiles(text);
+	phase.folder ??= folder;
 }
 
 function readPhaseFile(p: Project, m: RegExpExecArray, text: string): void {
@@ -564,7 +579,8 @@ function readPhaseFile(p: Project, m: RegExpExecArray, text: string): void {
 	if (!kind) return;
 	const phase = dirPhase(p, dir, milestone);
 	const status = frontmatter(text, "status")?.toLowerCase() ?? "";
-	if (kind === "VERIFICATION") readReport(phase, text, status);
+	if (kind === "VERIFICATION")
+		readReport(phase, text, status, folderOf(p, file));
 	else if (kind === "SUMMARY") phase.summaries.set(file, status);
 	// A superseded plan is no plan of the phase any more (src/plan-scan.cts:58-78).
 	else if (status !== "superseded") {
@@ -649,19 +665,88 @@ function planStatus(summary: string | undefined, running: boolean): Status {
 	return running ? "active" : "planned";
 }
 
+const ARCHIVED_PHASE = /^(.+)\/milestones\/[^/]+-phases\/([^/]+)$/;
+const LIVE_PHASE = /^(.+)\/phases\/([^/]+)$/;
+const ARCHIVED_WORKSTREAM =
+	/^(.+)\/milestones\/ws-(.+)-\d{4}-\d{2}-\d{2}(?:-\d+)?$/;
+/** A report, which is never among what a report covers (src/verification.cts:463-466). */
+const REPORT = /(?:^|[/-])VERIFICATION\.md$/;
+/** Folders as they were, and what each is now. */
+type Moves = [was: string, now: string][];
+
+/**
+ * Where a phase folder may have lain before the tool moved it, which is every
+ * move a report outlives (src/verification.cts:972-1010): `milestone complete`
+ * and `phases clear` put phases/<dir> in milestones/<v>-phases/<dir>, with
+ * ".N" after a name already taken, and `workstream complete` puts
+ * workstreams/<name> in milestones/ws-<name>-<date>.
+ */
+function movedFrom(folder: string): Moves[] {
+	const archived = ARCHIVED_PHASE.exec(folder);
+	const [, scope, name] = archived ?? LIVE_PHASE.exec(folder) ?? [];
+	if (!scope) return [];
+	const plain = archived ? /^(.+)\.\d+$/.exec(name)?.[1] : undefined;
+	const workstream = ARCHIVED_WORKSTREAM.exec(scope);
+	const scopes = [scope];
+	if (workstream) scopes.push(`${workstream[1]}/workstreams/${workstream[2]}`);
+	const within = folder.slice(scope.length);
+	return scopes.flatMap((from) =>
+		[`${from}/phases/${name}`, `${from}/phases/${plain ?? name}`, from + within]
+			.filter((was, i, all) => was !== folder && all.indexOf(was) === i)
+			.map(
+				(was): Moves => [
+					[was, folder],
+					[from, scope],
+				],
+			),
+	);
+}
+
+/** A covered path, where `moves` put it. */
+function movedTo(path: string, moves: Moves): string {
+	const move = moves.find(([was]) => path.startsWith(`${was}/`));
+	return move ? move[1] + path.slice(move[0].length) : path;
+}
+
+/**
+ * A file the report covered that is not there: the tool cannot hash it and
+ * calls the report stale (src/verification.cts:1096-1101). Only a file this
+ * reader would have been handed can be missed.
+ */
+function gone(p: Project, path: string): boolean {
+	const full = p.planning.slice(0, -PLANNING.length) + path;
+	return gsdReader.matches(full) && !p.given.has(full);
+}
+
+/**
+ * The files a report covered are where it says, or where the tool's own move
+ * of the phase folder put them (src/verification.cts:1317-1336), each path
+ * spelled as the tool spells it (src/verification.cts:428-430).
+ */
+function inPlace(p: Project, phase: Phase, covered: string[]): boolean {
+	const files = covered
+		.map((path) => posix.normalize(path.replaceAll("\\", "/")))
+		.filter((path) => !REPORT.test(path));
+	const there = (moves: Moves) =>
+		!files.some((path) => gone(p, movedTo(path, moves)));
+	return there([]) || movedFrom(phase.folder ?? "").some(there);
+}
+
 /**
  * What the phase's report says, while it still stands: one that lists what it
  * covered is stale once the phase holds a plan or summary it does not list
- * (src/verification.cts:1362-1371). Whether a covered file has changed since,
- * which makes a report stale too, the plan files do not show.
+ * (src/verification.cts:1362-1371), or once a plan file it lists is not where
+ * it was. Whether a covered file has changed since, which makes a report stale
+ * too, the plan files do not show.
  */
-function verdictOf(phase: Phase): string | undefined {
+function verdictOf(p: Project, phase: Phase): string | undefined {
 	const { covered } = phase;
 	if (!covered) return phase.verdict;
 	const files = [...phase.plans.values()].map((plan) => plan.file);
 	const listed = (file?: string) =>
 		covered.some((path) => path === file || path.endsWith(`/${file}`));
-	return [...files, ...phase.summaries.keys()].every(listed)
+	return [...files, ...phase.summaries.keys()].every(listed) &&
+		inPlace(p, phase, covered)
 		? phase.verdict
 		: undefined;
 }
@@ -671,7 +756,7 @@ function verdictOf(phase: Phase): string | undefined {
  * a phase, whatever the roadmap ticks (src/verification.cts:2499-2537).
  */
 function phaseStatus(p: Project, phase: Phase, current: boolean): Status {
-	const verdict = verdictOf(phase);
+	const verdict = verdictOf(p, phase);
 	if (verdict === "passed") return "done";
 	// A shipped milestone's phases are out of the tool's lists: its record stands.
 	if (phase.recorded && shipped(p, phase)) return "done";
@@ -770,7 +855,7 @@ function phaseNode(p: Project, phase: Phase): PlanNode {
 	const title = phase.name || `Phase ${phase.num}`;
 	// What the report found is said, where the status alone does not say it.
 	const found =
-		verdictOf(phase) === "gaps_found" ? "Verification: gaps_found" : "";
+		verdictOf(p, phase) === "gaps_found" ? "Verification: gaps_found" : "";
 	return node(title, phaseStatus(p, phase, current), "phase", {
 		key: phase.num,
 		notes: [phase.goal, found].filter(Boolean).join("\n\n") || undefined,
@@ -924,6 +1009,7 @@ function rank(at: string): number {
 
 function projects(files: PlanFile[]): Project[] {
 	const found = new Map<string, Project>();
+	const given = new Set(files.map((file) => file.path));
 	const placed = files.flatMap((file) => {
 		const where = place(file.path);
 		return where ? [{ file, ...where }] : [];
@@ -942,6 +1028,7 @@ function projects(files: PlanFile[]): Project[] {
 		if (!p) {
 			p = {
 				planning,
+				given,
 				workstream,
 				custom: custom.has(planning),
 				phases: [],

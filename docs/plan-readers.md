@@ -103,6 +103,16 @@ started. The statuses are the tool's own:
   review** when the report says `human_needed`. A `gaps_found` report leaves it
   Executed, with the verdict in the card's notes. Before that it is In
   progress, Planned, or Not started when it has no plans.
+- A passed report that lists the files it covered stops counting when the
+  plan files show it is stale, and the phase is again what its plans make it
+  (Executed when all are finished). That is so when the phase holds a plan or
+  summary the list does not name (the tool's own list names them all, so that
+  one was written after the report), and when a roadmap, state file, plan or
+  summary the report covered is no longer where the report says: after
+  `workstream create` moved the plan under `workstreams/default`, or after a
+  phase folder was renamed. A phase the tool itself archived (`milestone
+  complete`, `phases clear`, `workstream complete`) keeps its report, as it
+  does in the tool: the files are looked for where that move put them.
 - A tick in the roadmap completes nothing: the tool goes by the files. The one
   exception is a shipped milestone, whose phases the tool no longer lists:
   there a ticked phase shows complete.
@@ -118,11 +128,12 @@ todos, seeds (with the seed's own status, such as dormant) and quick tasks
 each have a card of their own; a quick task is named as the table in
 `STATE.md` names it.
 
-**Not read:** whether a file that a passed report covers has changed since. The
-tool hashes those files again and calls the report stale, and the phase
-Executed; here the phase stays complete. Only a report that lists what it
-covered and misses a plan or summary written later is taken as stale. Also not
-read: completed todos, the `.phase-id` file of a phase folder, `state.json`,
+**Not read:** whether a file that a passed report covers has changed since,
+and whether a covered file outside the plan files (source code,
+`REQUIREMENTS.md`, research notes) is still there. The tool hashes every
+covered file again and calls the report stale, and the phase Executed, when
+one has changed or is gone; here the phase stays complete. Also not read:
+completed todos, the `.phase-id` file of a phase folder, `state.json`,
 requirements and research.
 
 ![Left: a GSD roadmap, state file and plan file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](../screenshots/plan-readers/gsd.png)

@@ -1,0 +1,7 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"reports": {
+		"01-trail-records": "passed",
+		"02-photo-attachments": "stale"
+	}
+}

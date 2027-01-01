@@ -49,5 +49,10 @@
 			"plan_count": 0,
 			"plans": []
 		}
-	]
+	],
+	"reports": {
+		"01-trail-records": "passed",
+		"02-photo-attachments": "passed",
+		"03-share-summary": "passed"
+	}
 }
