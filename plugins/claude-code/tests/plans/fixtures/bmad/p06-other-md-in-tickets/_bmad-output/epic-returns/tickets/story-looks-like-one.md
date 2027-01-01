@@ -1,0 +1,3 @@
+---
+title: "No type here"
+---

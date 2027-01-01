@@ -1,0 +1,25 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Browse bikes"
+description = "A shopper opens the catalogue and sees every bike on sale with its name, frame size and price in euros."
+verify = "Run `python3 -m shop catalogue`: every bike of the bike list shows with name, frame size and price in euros."
+covers = ["E01-REQ-01", "E01-REQ-02"]
+invariants = ["INV-1"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Filter by size"
+description = "A shopper picks a frame size and sees only the bikes of that size."
+verify = "Run `python3 -m shop catalogue --size M`: only bikes with frame size M show."
+covers = ["E01-REQ-03", "E01-REQ-04"]
+invariants = ["INV-1"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true

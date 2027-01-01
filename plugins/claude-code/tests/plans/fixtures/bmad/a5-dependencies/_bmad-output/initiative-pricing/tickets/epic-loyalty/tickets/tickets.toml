@@ -1,0 +1,40 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Points ledger"
+description = "Each order earns points."
+verify = "A paid order adds points."
+after = ["1.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Points redemption"
+description = "Points pay part of an order."
+verify = "100 points take 1 euro off."
+after = [1, "1.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Tier badges"
+description = "A shopper sees their tier."
+verify = "Gold shows after 1000 points."
+after = ["epic-pricing-rules"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "spike"
+title = "Which loyalty provider"
+description = "Pick build or buy."
+verify = "A decision is recorded."
+after = []
+hitl = true
+risk = "low"
+unknown = "Is there budget for a provider?"

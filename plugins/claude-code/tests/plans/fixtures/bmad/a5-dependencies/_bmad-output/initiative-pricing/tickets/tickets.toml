@@ -1,0 +1,19 @@
+[[epic]]
+id = 1
+slug = "epic-pricing-rules"
+title = "Pricing rules"
+description = "Pricing rules."
+
+[[epic]]
+id = 2
+slug = "epic-cart-rules"
+title = "Cart rules"
+description = "Cart rules."
+after = [{ epic = 1, needs = "the one-function pricing contract" }]
+
+[[epic]]
+id = 3
+slug = "epic-loyalty"
+title = "Loyalty points"
+description = "Loyalty points."
+after = [{ epic = 1, needs = "the price of an order" }]

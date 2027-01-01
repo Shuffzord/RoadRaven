@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Browse bikes"
+description = "A shopper sees the bikes on sale."
+verify = "The list shows every bike in stock."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Filter by size"
+description = "A shopper narrows the list to a frame size."
+verify = "Picking M shows only M frames."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Compare two bikes"
+description = "A shopper sees two bikes side by side."
+verify = "Two picked bikes show in two columns."
+after = [1]
+hitl = false
+risk = "low"

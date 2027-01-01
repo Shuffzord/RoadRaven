@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "bug"
+title = "Basket total wrong after removing a bike"
+description = "The total keeps the removed bike's price."
+verify = "Removing a bike lowers the total."
+after = []
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 2
+type = "spike"
+title = "Can we sell gift cards in the EU"
+description = "Find the rules for gift cards."
+verify = "A note lists the rules."
+after = []
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Show delivery dates on the bike page"
+description = "The bike page shows when it arrives."
+verify = "A date shows for an in-stock bike."
+after = []
+hitl = false
+risk = "low"

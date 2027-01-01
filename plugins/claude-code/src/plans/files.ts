@@ -15,7 +15,8 @@ const SKIPPED_DIRS = new Set([
 	"venv",
 	"__pycache__",
 ]);
-const MAX_DEPTH = 8;
+// A BMad program keeps its tickets seven folders under the project's own.
+const MAX_DEPTH = 12;
 // The largest real plan file seen is 1.4 MB.
 const MAX_BYTES = 2_500_000;
 

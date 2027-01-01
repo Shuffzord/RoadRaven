@@ -33,8 +33,10 @@
 	"devDependencies": {
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@types/node": "^24",
+		"smol-toml": "^1.9.1",
 		"typescript": "^5",
 		"vitest": "^4.1.4",
+		"yaml": "^2.9.0",
 		"zod": "^4.3.6"
 	},
 	"publishConfig": {

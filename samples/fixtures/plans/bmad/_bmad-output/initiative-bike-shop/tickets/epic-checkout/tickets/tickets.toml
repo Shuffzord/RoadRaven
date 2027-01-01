@@ -1,0 +1,38 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Basket"
+description = "A shopper adds bikes of the catalogue to a basket, removes them again, and sees the total in euros."
+verify = "Run `python3 -m shop basket add \"City Glide\" M`, then `python3 -m shop basket`: the bike and the total show."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03"]
+invariants = ["INV-1"]
+after = ["1.1"]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Card payments"
+description = "A shopper pays the basket by card through the card provider in its sandbox, and the paid order lands in the order log the shop owner counts."
+verify = "Run `python3 -m shop pay --card-token tok_ok` with a bike in the basket: the order shows as paid with the basket total."
+covers = ["E02-REQ-04", "E02-REQ-05", "E02-REQ-06"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Receipt email"
+description = "A shopper who paid gets a receipt by email with the bikes and the total. The shop owner opens the email account first and hands over its key."
+verify = "Pay a test order with your own email address: the receipt arrives with the bikes and the total."
+covers = ["E02-REQ-07"]
+invariants = ["INV-1"]
+after = [2]
+hitl = true
+risk = "low"
