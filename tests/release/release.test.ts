@@ -252,6 +252,8 @@ describe("on a fixture repo", () => {
 		calls.push(line);
 		answers.push({ cmd: line, cwd: options.cwd, env: options.env });
 		if (failing.some((f) => line.startsWith(f))) return { code: 1, stdout: "", stderr: "it failed" };
+		// As the real gh does: a job's log has colour codes.
+		if (/\/logs/.test(line) && !argv.includes("--allow-escape-sequences")) return { code: 1, stdout: "", stderr: "the response contains terminal escape sequences" };
 		if (argv[0] === "git" || line.startsWith("bun scripts/bump-version.ts")) return spawnCommand(argv, options);
 		changeWorld(line, argv);
 		return ok(answer(line));
