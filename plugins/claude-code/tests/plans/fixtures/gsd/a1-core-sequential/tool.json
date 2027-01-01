@@ -1,0 +1,82 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "1",
+			"name": "Trail records",
+			"status": "Complete",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "01-01",
+					"objective": "Hike data model and storage",
+					"tasks": 2,
+					"has_summary": true
+				},
+				{
+					"id": "01-02",
+					"objective": "Create, edit and list screens",
+					"tasks": 3,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "2",
+			"name": "Photo attachments",
+			"status": "In Progress",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "02-01",
+					"objective": "Photo upload",
+					"tasks": 2,
+					"has_summary": true
+				},
+				{
+					"id": "02-02",
+					"objective": "Photo gallery on a hike",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "02.1",
+			"name": "Fix date parsing",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "02.1-01",
+					"objective": "Fix date parsing of imported hikes",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "3",
+			"name": "Share summary",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "03-01",
+					"objective": null,
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "4",
+			"name": "Offline maps",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		}
+	],
+	"todos": ["Rate limit the upload endpoint"],
+	"seeds": ["SEED-270101-a1b: Elevation profile chart"]
+}

@@ -1,0 +1,28 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Catalogue",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Checkout",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Accounts",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 3 · 50% · executing"
+  },
+  "updated_at": "2027-01-01T19:13:25.788Z"
+}
