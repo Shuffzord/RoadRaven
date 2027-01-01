@@ -1,0 +1,10 @@
+[[entry]]
+id = 1
+type = "story"
+title = "S"
+
+[[entry]]
+id = 2
+type = "story"
+title = "T"
+after = [1.10]

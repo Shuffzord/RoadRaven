@@ -883,6 +883,120 @@
 			"error": "no active initiative: set core.active_initiative in _bmad/custom/config.user.toml, or pass a folder"
 		}
 	],
+	"ar01-dup-slug": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: two epics with slug epic-a"
+		}
+	],
+	"ar02-next-id-text": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: `next_id` must be a whole number"
+		}
+	],
+	"ar03-after-not-list": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: `after` must be a list"
+		}
+	],
+	"ar04-float-id": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: every entry needs an `id`: a number, or letters and digits"
+		}
+	],
+	"ar05-after-float": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: entry 2 `after` 1.1 is not an id; write a sibling's id as a number and a dotted or named id in quotes, like \"1.10\""
+		}
+	],
+	"ar09-covers-not-list": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: `covers` must be a list"
+		}
+	],
+	"ar11-leaf-after-text": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/story-s.md: after must be a list"
+		}
+	],
+	"ax06c-dotdot-inside": [
+		{
+			"kind": "container",
+			"type": "epic",
+			"slug": "epic-o",
+			"title": "Output epic",
+			"status": "",
+			"path": [],
+			"folder": true
+		},
+		{
+			"kind": "ticket",
+			"type": "story",
+			"id": 1,
+			"ref": "1",
+			"title": "Story in ax06c-dotdot-inside",
+			"status": "in-progress",
+			"tracker_status": "",
+			"state": "in-progress",
+			"next": "in_progress",
+			"waiting_on": [],
+			"after": [],
+			"file": null,
+			"path": ["epic-o"],
+			"order": 1,
+			"blocked": false,
+			"epic": "epic-o"
+		}
+	],
+	"ax06f-absent": [
+		{
+			"kind": "container",
+			"type": "epic",
+			"slug": "epic-o",
+			"title": "Output epic",
+			"status": "",
+			"path": [],
+			"folder": true
+		},
+		{
+			"kind": "ticket",
+			"type": "story",
+			"id": 1,
+			"ref": "1",
+			"title": "Story in ax06f-absent",
+			"status": "in-progress",
+			"tracker_status": "",
+			"state": "in-progress",
+			"next": "in_progress",
+			"waiting_on": [],
+			"after": [],
+			"file": null,
+			"path": ["epic-o"],
+			"order": 1,
+			"blocked": false,
+			"epic": "epic-o"
+		}
+	],
 	"c8-migrated-from-v6": [
 		{
 			"kind": "container",
@@ -1617,6 +1731,22 @@
 			"command": "tk status",
 			"exit": 1,
 			"error": "epic-returns/tickets/tickets.toml entry 2: after 1 names no entry in epic-returns"
+		}
+	],
+	"s7-epic-after-not-table": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: an epic's `after` takes tables: [{ epic = <id or slug>, needs = \"...\" }]"
+		}
+	],
+	"s8-slug-before-id": [
+		{
+			"kind": "error",
+			"command": "tk status",
+			"exit": 1,
+			"error": "initiative-r/tickets/tickets.toml: two epics with slug epic-a"
 		}
 	],
 	"sample": [

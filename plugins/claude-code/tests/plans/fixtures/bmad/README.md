@@ -4,8 +4,8 @@ Trees made with BMad Method 7.3.0 installed (`bmad-method` from npm, December
 2026; the tool's commit `2047f07`, which is the tag `v7.3.0` plus one test-only
 commit). Each folder holds the plan files only, under `_bmad-output/`. The
 tool itself (`_bmad/`, some megabytes of scripts and skills) is left out; only
-`s4-custom-output-folder` keeps the two config files that say where its plan
-is.
+`s4-custom-output-folder`, `ax06c-dotdot-inside` and `ax06f-absent` keep the
+config files that say where their plan is.
 
 `tool.json` holds what the tool says of each tree: the rows of
 `python3 _bmad/method/scripts/tickets.py --project-root <tree> status`, run on
@@ -36,6 +36,10 @@ after BMad's templates, and the tool accepts them (`status` exits 0).
 | `s3-long-description` | an entry whose description is one line of over 1,300 characters | `add` |
 | `s4-custom-output-folder` | the plan in `docs/plan/` | `output_folder` in `_bmad/custom/config.toml` by hand, the tickets with `add` |
 | `s5-after-names-no-entry` | a ticket that waits for a row that is gone | two `add`s, then the first entry deleted by hand |
+| `ar01-…` to `ar11-…` (7 folders) | trees the tool refuses as it loads them: two epics with one slug, `next_id` as text, `after` or `covers` that is not a list, an id or an `after` item written with a decimal point, a ticket file's `after` that is not a list | by hand, two to four small files each, by an independent tester of this reader; the tool's answers in `tool.json` are from a run on a copy of each |
+| `ax06c-dotdot-inside`, `ax06f-absent` | `output_folder = "docs/../plans"`, and a config file with no `output_folder`, where the tool reads the plan from the project's own folder | by the same tester: the installer's `_bmad/config.toml` with that one line changed or removed, the plan files by hand |
+| `s7-epic-after-not-table` | a listed epic whose `after` is a bare number | `ar01`'s files, the `[[epic]]` tables changed by hand |
+| `s8-slug-before-id` | three listed epics: the second repeats a slug, the third an id | the same |
 
 The BMad repository's own test files are not copied here.
 
