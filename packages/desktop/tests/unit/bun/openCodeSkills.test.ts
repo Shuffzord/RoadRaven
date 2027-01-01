@@ -21,6 +21,21 @@ const REPO_SKILLS = join(
 	"../../../../../plugins/claude-code/skills",
 );
 
+/** Windows refuses file links (EPERM) without Developer Mode or admin rights. */
+function canLinkFiles(): boolean {
+	const dir = mkdtempSync(join(tmpdir(), "rr-can-link-"));
+	try {
+		symlinkSync(join(dir, "file"), join(dir, "link"), "file");
+		return true;
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw e;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+const fileLinksWork = canLinkFiles();
+
 describe("OpenCode skills", () => {
 	let sandbox: string;
 	let bundle: string;
@@ -115,15 +130,18 @@ describe("OpenCode skills", () => {
 		);
 	});
 
-	it.each([
+	it.for([
 		["a file", "orchestrate/SKILL.md", "orchestrate v1"],
 		["a dangling file", "orchestrate/SKILL.md", null],
 		["a folder", "orchestrate/references", "checks v1"],
-	])("leaves a skill alone in which %s is a link", (_, rel, text) => {
+	] as const)("leaves a skill alone in which %s is a link", ([, rel, text], {
+		skip,
+	}) => {
+		const isFolder = rel.endsWith("references");
+		skip(!isFolder && !fileLinksWork, "this account cannot create file links");
 		install();
 		const elsewhere = join(sandbox, "dotfiles");
 		rmSync(join(target, rel), { recursive: true });
-		const isFolder = rel.endsWith("references");
 		if (text) write(elsewhere, isFolder ? "checks.md" : "SKILL.md", text);
 		const to = isFolder ? elsewhere : join(elsewhere, "SKILL.md");
 		symlinkSync(to, join(target, rel), isFolder ? "junction" : "file");
