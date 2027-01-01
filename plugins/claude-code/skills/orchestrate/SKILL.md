@@ -65,8 +65,8 @@ ask the human once, and if that does not help keep the plan in markdown as
   brackets; a roadmap with the older four has `in-progress` as its active status.
 - Create nodes with `createNode({ parentId, title, type, status, notes })`
   and keep every returned id; the phase ids go into the briefs.
-- **Decide for each phase whether it gets a `check`:** worth it where being
-  finished matters and a command can judge; see [references/checks.md](references/checks.md).
+- **Decide for each phase whether it gets a `check`:** see
+  [what to weigh](references/choosing-checks.md) and [how to write one](references/checks.md).
 - **A `uat` child only when a human must look, click, confirm or decide:**
   `type: "uat"` under the phase, open, with **Steps** and **Expected** lists
   in the notes. What a check can judge gets none.

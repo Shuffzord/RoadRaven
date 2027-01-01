@@ -5,19 +5,6 @@ a done status is refused with `proof_required`, for every agent. A check on a
 phase also guards the tasks under it: finish those first, or in the same call. A
 parent waits for every check below it.
 
-## Which phases get one
-
-You decide, phase by phase. What the human said in the request goes first: "no
-checks", or "check the payment phase". Otherwise weigh what a check gives
-against what it costs: the human one approval per command, an agent the time to
-write the tests.
-
-- **Worth it** where being finished matters and a command can tell: code that
-  has tests or can have them, a merge that must have happened, files that must
-  stay as they are.
-- **Not worth it** where no command can judge: exploring, writing, a decision.
-  What a human has to judge is a `uat` child.
-
 ## Write the acceptance tests first
 
 A check is only as good as its command. The project's own test suite is
@@ -49,8 +36,7 @@ check: {
 
 **Set all checks while you plan,** then tell the human once: "RoadRaven asks
 you to allow N commands (bottom right, *checks need your OK*)". Nothing runs
-before that. If the checks you chose cannot run, tell the human; do not drop
-them silently.
+before that. If a check you chose cannot run, tell the human; do not drop it.
 Once a phase has started you cannot change its check.
 
 ## Run it
