@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import ravenLogo from "../assets/raven-logo.svg?inline";
+import { getFileCommand } from "../lib/fileCommands";
 import { electroview } from "../rpc";
 import { useEventLogStore } from "../store/eventLogStore";
 import { usePreferencesStore } from "../store/preferencesStore";
@@ -81,6 +82,7 @@ export function TopBar() {
 			{/* Document identity (D3) + search */}
 			<div className="flex items-center gap-2 min-w-0">
 				<DocumentChip />
+				<ShareButton />
 				<SearchBox />
 			</div>
 
@@ -215,6 +217,44 @@ export function TopBar() {
 
 /* ---- Sub-components ---- */
 
+/**
+ * The File menu's Copy Share Link…, in sight; gone while no roadmap is open.
+ * Below 1024px it is only its icon and the search box is narrower; the name
+ * beside it gives way first (DocumentChip).
+ */
+function ShareButton() {
+	const hasRoadmap = useRoadmapStore((s) => s.schema !== null);
+	if (!hasRoadmap) return null;
+	return (
+		<button
+			type="button"
+			aria-label="Share this roadmap"
+			title="Share this roadmap as a link"
+			onClick={() => void getFileCommand("copyShareLink").run()}
+			className="flex items-center gap-1.5 shrink-0 h-[28px] px-2.5 rounded-[6px] text-[12px] font-semibold bg-rv-accent-muted text-rv-accent hover:bg-rv-bg-hover transition-all duration-150"
+		>
+			<svg
+				aria-hidden="true"
+				width="14"
+				height="14"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="2"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			>
+				<circle cx="18" cy="5" r="3" />
+				<circle cx="6" cy="12" r="3" />
+				<circle cx="18" cy="19" r="3" />
+				<line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+				<line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+			</svg>
+			<span className="max-lg:hidden">Share</span>
+		</button>
+	);
+}
+
 // Enter → next match (Shift+Enter → previous, wraps); Escape → clear + blur.
 // Extracted from SearchBox so the component body stays flat (low complexity).
 function handleSearchKeyDown(
@@ -280,7 +320,7 @@ function SearchBox() {
 		<search className="relative flex items-center">
 			<input
 				ref={inputRef}
-				className="w-[220px] h-[30px] bg-rv-bg-input border border-rv-border rounded-lg px-3 pr-[80px] text-[12px] text-rv-text-primary placeholder:text-rv-text-tertiary outline-none focus:border-rv-border-focus"
+				className="w-[220px] max-lg:w-[178px] h-[30px] bg-rv-bg-input border border-rv-border rounded-lg px-3 pr-[80px] text-[12px] text-rv-text-primary placeholder:text-rv-text-tertiary outline-none focus:border-rv-border-focus"
 				type="text"
 				placeholder={
 					searchInNotes ? "Search titles and notes..." : "Search titles..."

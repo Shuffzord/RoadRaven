@@ -25,6 +25,7 @@ import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
 import { usePreferencesStore } from "../../../src/mainview/store/preferencesStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 import { useSetupStore } from "../../../src/mainview/store/setupStore";
+import { useShareStore } from "../../../src/mainview/store/shareStore";
 
 // v0.8.1 Phase 5 — TopBar's first tests (.planning/v0.8.1-canvas-focus-PLAN.md
 // T3). The file had NO dependency path from any test, which is exactly how the
@@ -330,5 +331,33 @@ describe("TopBar — search notes toggle", () => {
 		expect(saveSettingsMock()).toHaveBeenCalledWith({
 			settings: { searchInNotes: false },
 		});
+	});
+});
+
+describe("TopBar — Share", () => {
+	const share = () =>
+		screen.queryByRole("button", { name: "Share this roadmap" });
+	afterEach(() => useShareStore.setState({ open: false }));
+
+	it("is absent while no roadmap is open", () => {
+		render(<TopBar />);
+		expect(share()).toBeNull();
+	});
+
+	it("stands beside the roadmap's name and says Share", () => {
+		seed();
+		render(<TopBar />);
+		expect(share()?.textContent).toBe("Share");
+		expect(share()?.title).toBe("Share this roadmap as a link");
+		expect(share()?.previousElementSibling?.getAttribute("aria-label")).toBe(
+			"Current file: topbar.json",
+		);
+	});
+
+	it("opens the share dialog, for an unsaved roadmap too", () => {
+		seed(null);
+		render(<TopBar />);
+		fireEvent.click(share() as HTMLElement);
+		expect(useShareStore.getState().open).toBe(true);
 	});
 });

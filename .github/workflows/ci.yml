@@ -123,7 +123,7 @@ jobs:
         run: bunx playwright install --with-deps chromium
         working-directory: packages/desktop
       - name: E2E functional specs (ui project)
-        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts tests/ui/canvas-comfort.spec.ts tests/ui/git-link.spec.ts tests/ui/status-categories.spec.ts tests/ui/raven-rendering.spec.ts tests/ui/share-link.spec.ts
+        run: bunx playwright test --project=ui tests/ui/canvas-focus.spec.ts tests/ui/keyboard-routing.spec.ts tests/ui/canvas-comfort.spec.ts tests/ui/git-link.spec.ts tests/ui/status-categories.spec.ts tests/ui/raven-rendering.spec.ts tests/ui/share-link.spec.ts tests/ui/share-button.spec.ts
         working-directory: packages/desktop
       # The built page that opens share links, under its GitHub Pages subpath.
       - name: Viewer page for share links

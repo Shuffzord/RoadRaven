@@ -11,7 +11,7 @@ work happens. The plan that watches itself.
 
 **[Watch it run in your browser](https://shuffzord.github.io/RoadRaven/demo/)**: a scripted agent run on the real canvas, nothing to install.
 
-**Share a roadmap as a link**: File > Copy Share Link… Whoever opens it sees the tree in their browser, read-only, with nothing to install. The roadmap is inside the link; nothing is uploaded. [How it works](docs/share-links.md)
+**Share a roadmap as a link**: click **Share** in the top bar. Whoever opens it sees the tree in their browser, read-only, with nothing to install. The roadmap is inside the link; nothing is uploaded. [How it works](docs/share-links.md)
 
 [![A scripted run: an agent turns "Rewrite Windows in Rust" into a tree, sub-agents work it, and every card changes status live](screenshots/demo.gif)](https://shuffzord.github.io/RoadRaven/demo/)
 

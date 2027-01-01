@@ -7,7 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Share a roadmap as a link.** File > Copy Share Link… makes a link that
+- **Share a roadmap as a link.** **Share** in the top bar makes a link that
   holds the open roadmap. Whoever opens it sees the roadmap read-only in their
   browser, with nothing installed: pan, zoom, fold, open a card and read its
   notes. Nothing is uploaded, and anyone who has the link can read it. You

@@ -6,9 +6,10 @@ layout: default
 
 # Share a roadmap as a link
 
-**File > Copy Share Link…**, in the desktop app and in the browser tab, makes a
-link that holds the open roadmap. Whoever opens it sees the roadmap in their
-browser, read-only, with nothing installed. They can pan, zoom, fold, open a
+**Share** in the top bar, or **File > Copy Share Link…**, makes a link that holds
+the open roadmap. Both are in the desktop app and in the browser tab. Whoever
+opens the link sees the roadmap in their browser, read-only, with nothing
+installed. They can pan, zoom, fold, open a
 card and read its notes, and download the roadmap as a file.
 
 **Anyone who has the link can read it, and you cannot take it back.** The
