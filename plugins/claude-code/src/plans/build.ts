@@ -132,15 +132,17 @@ function readGroups(
 	problems: PlanProblem[],
 	root?: string,
 ): Group[] {
+	// One-line JSON has to arrive whole, and so has a TOML value, which is one
+	// line however long; every other format is read by lines.
+	const whole = (path: string) => /\.(json|toml)$/.test(path);
 	const byPath = new Map(
-		// One-line JSON has to arrive whole; every other format is read by lines.
 		files.map((f) => [
 			f.path,
-			f.path.endsWith(".json") ? f : { ...f, text: boundLines(f.text) },
+			whole(f.path) ? f : { ...f, text: boundLines(f.text) },
 		]),
 	);
 	for (const f of files)
-		if (!f.path.endsWith(".json") && hasLongLine(f.text))
+		if (!whole(f.path) && hasLongLine(f.text))
 			problems.push({
 				path: f.path,
 				message: "lines over 1,000 characters are cut",

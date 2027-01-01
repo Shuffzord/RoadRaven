@@ -1,0 +1,23 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Email sign in"
+description = "A shopper asks for a sign-in link, gets it by email, and is signed in after opening it; a link older than 15 minutes is refused."
+verify = "Ask for a link with your own email address and open it: the shop greets you by that address."
+covers = ["E03-REQ-01", "E03-REQ-02"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Order history"
+description = "A signed-in shopper opens the account and sees the orders paid before, each with its bikes and total."
+verify = "Sign in after a paid test order: the order shows with its bikes and total."
+covers = ["E03-REQ-03"]
+after = [1, "2.2"]
+hitl = false
+risk = "low"
+refine = true

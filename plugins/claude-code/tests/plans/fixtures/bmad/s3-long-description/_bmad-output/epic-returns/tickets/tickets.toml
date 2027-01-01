@@ -1,0 +1,9 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Print a return label"
+description = "A shopper sends a bike back. The return label names order line 1 and its weight. The return label names order line 2 and its weight. The return label names order line 3 and its weight. The return label names order line 4 and its weight. The return label names order line 5 and its weight. The return label names order line 6 and its weight. The return label names order line 7 and its weight. The return label names order line 8 and its weight. The return label names order line 9 and its weight. The return label names order line 10 and its weight. The return label names order line 11 and its weight. The return label names order line 12 and its weight. The return label names order line 13 and its weight. The return label names order line 14 and its weight. The return label names order line 15 and its weight. The return label names order line 16 and its weight. The return label names order line 17 and its weight. The return label names order line 18 and its weight. The return label names order line 19 and its weight. The return label names order line 20 and its weight. The return label names order line 21 and its weight. The return label names order line 22 and its weight. The return label names order line 23 and its weight. The return label names order line 24 and its weight. The return label names order line 25 and its weight."
+verify = "Print a label for a test order."
+after = []
+hitl = false
+risk = "low"

@@ -1,0 +1,23 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Basket"
+description = "Basket works."
+verify = "Basket checked."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-1-basket"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Card payments"
+description = "Card payments works."
+verify = "Card payments checked."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-2-card-payments"

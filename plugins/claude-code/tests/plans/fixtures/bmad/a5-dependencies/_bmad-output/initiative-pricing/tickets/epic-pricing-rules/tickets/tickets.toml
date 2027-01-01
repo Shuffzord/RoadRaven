@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "story"
+title = "One pricing function"
+description = "Every price comes from one function."
+verify = "Two pages show the same price."
+after = []
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Tax tables per country"
+description = "Tax follows the shopper's country."
+verify = "A German address shows 19% tax."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Currency rounding"
+description = "Totals round the same way everywhere."
+verify = "0.005 rounds up on every page."
+after = [1]
+hitl = false
+risk = "low"

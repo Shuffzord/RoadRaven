@@ -1,0 +1,9 @@
+[[entry]]
+id = 1
+type = "bug"
+title = "Label shows the wrong address"
+description = "The label shows the shop address twice."
+verify = "Print a label: the shopper address shows."
+after = []
+hitl = false
+risk = "low"

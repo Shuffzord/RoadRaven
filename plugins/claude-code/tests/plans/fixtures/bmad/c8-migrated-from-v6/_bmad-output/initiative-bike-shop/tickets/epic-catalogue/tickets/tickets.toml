@@ -1,0 +1,23 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Browse bikes"
+description = "Browse bikes works."
+verify = "Browse bikes checked."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "1-1-browse-bikes"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Filter by size"
+description = "Filter by size works."
+verify = "Filter by size checked."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "1-2-filter-by-size"

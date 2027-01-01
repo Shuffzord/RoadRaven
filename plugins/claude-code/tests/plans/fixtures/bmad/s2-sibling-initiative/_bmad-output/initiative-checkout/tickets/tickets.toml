@@ -1,0 +1,9 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Cart total"
+description = "The cart shows its total."
+verify = "Add two bikes: the total is their sum."
+after = []
+hitl = false
+risk = "low"

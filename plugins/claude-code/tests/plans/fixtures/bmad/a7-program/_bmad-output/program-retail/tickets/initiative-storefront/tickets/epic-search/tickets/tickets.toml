@@ -1,0 +1,19 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Search by model name"
+description = "A shopper finds a bike by name."
+verify = "Typing a model shows it first."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Search suggestions"
+description = "The box suggests models while typing."
+verify = "Three letters show suggestions."
+after = [1]
+hitl = false
+risk = "low"
