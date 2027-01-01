@@ -86,11 +86,48 @@ show as not started.
 
 ### BMAD
 
-**Read:** story files, `sprint-status.yaml` and epic files.
+Checked against BMad Method 7.3.0 (December 2026).
 
-Epics hold stories, and a story file's task checkboxes are cards under its
-story. The status comes from `sprint-status.yaml` and the story's `Status`
-line; if they differ, the further-along one wins.
+**Read:** BMad 7's ticket tree, in `_bmad-output/` or the folder that
+`output_folder` names in `_bmad/config.toml` (or in `config.toml` and
+`config.user.toml` under `_bmad/custom/`, which override it). Each `program-*`,
+`initiative-*` and `epic-*` folder with its own file
+(`epic-checkout/epic-checkout.md`), the `tickets/tickets.toml` in it, the
+story, bug and spike files and their `-result.md` files beside that, and
+`backlog/`.
+
+A program holds initiatives, an initiative holds epics, and an epic holds
+tickets: stories, bugs and spikes. They show in the order `tickets.toml` lists
+them, which is the order of BMad's own `tickets.py status`. A ticket that is so
+far only a row in `tickets.toml` is a card too, and so is an epic or initiative
+that is listed before it has a folder. The backlog is a group of its own. A
+card's notes give the ticket's short name (`Story 2.2`), its description, what
+it depends on and, for a blocked ticket, since when and why.
+
+The status is BMad's word. For a ticket it is the tracker's state
+(`tracker_status`) when there is one, else the status in its result file (the
+`-plan.md` that BMad 7.0 to 7.2 wrote is read the same way), else the ticket
+file's own. A ticket with a file and no status is `backlog`, and a row with no
+file is `planned`. A program, initiative or epic shows the status its own file
+names. When the file names none, BMad shows none; RoadRaven then shows done
+when every card under it is closed, in progress when any has started, and
+planned otherwise.
+
+Where `tickets.py` refuses a folder, for example two rows with one id or a
+ticket that waits for a number no row has, no cards are shown for it and the
+command gives BMad's reason.
+
+**BMad 6:** a project whose plan is still in `sprint-status.yaml`, `epics.md`
+and story files shows no BMAD cards. The command says once that RoadRaven reads
+the ticket tree of BMad 7 and that `bmad migrate` converts the plan. After the
+migration, its `archive-v6/` and `.v6-v7-migration-backup-*` folders are not
+read.
+
+**Not read:** an output folder outside the project. Every top-level program,
+initiative and epic is shown, not only the active initiative. Apart from a
+plain number, which names a ticket of the same folder, what a ticket depends on
+is shown as written and not checked, so a tree that BMad refuses for such a
+reference still shows.
 
 ![Left: a BMAD sprint status file and a story for a bike shop. Right: the same plan in RoadRaven's browser tab, epics, stories and tasks coloured done, in progress and backlog](../screenshots/plan-readers/bmad.png)
 
