@@ -3,7 +3,7 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.9.6] - 2027-01-01
 
 ### Security
 
@@ -53,6 +53,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   It opened a Chromium browser window with a search page.
 - **Save As says when the file could not be written**, for example in a folder
   without write permission. It closed without a word.
+- **Windows: RoadRaven pinned to the taskbar starts again.** A pin made from
+  the running window could point to a program that closed without opening the
+  app. Replace such a pin once: unpin it, open RoadRaven from the Start menu
+  and pin the running window.
+- **The raven in the background no longer disappears.**
 
 ### Changed
 

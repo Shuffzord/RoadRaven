@@ -238,7 +238,7 @@ the app.
 matches your installed app (the app warns when the versions differ):
 
 ```bash
-claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.5
+claude mcp add -s user roadraven -- npx -y @roadraven/mcp@0.9.6
 ```
 
 **Tell Claude to use it.** Tools alone give Claude no reason to plan in the
@@ -247,7 +247,7 @@ whether to put it in the current project or in `~/.claude/CLAUDE.md` for every
 project. Safe to re-run; it updates its own block and touches nothing else:
 
 ```bash
-npx -y @roadraven/mcp@0.9.5 init
+npx -y @roadraven/mcp@0.9.6 init
 ```
 
 Cursor, Codex, Copilot, Gemini, OpenCode, version-mismatch handling, and a
@@ -296,7 +296,7 @@ Every release since v0.8.0 ships a `SHA256SUMS` file.
 
 RoadRaven renders through the system WebView2 runtime on Windows, so the
 download carries no bundled browser engine. Pin a version with
-`$env:ROADRAVEN_VERSION = 'v0.9.5'` before the one-liner.
+`$env:ROADRAVEN_VERSION = 'v0.9.6'` before the one-liner.
 
 <a id="macos"></a>**macOS 14 or newer.** The one-liner above puts `RoadRaven.app` in
 Applications and starts it, without a warning. By hand:
@@ -323,18 +323,18 @@ chmod +x ./installer
 
 The installer puts the app under `~/.local/share/` and creates a desktop
 shortcut. Chromium (CEF) ships bundled, so no system browser dependency. Pin
-a version with `ROADRAVEN_VERSION=v0.9.5` in front of `sh`.
+a version with `ROADRAVEN_VERSION=v0.9.6` in front of `sh`.
 
 Once installed, RoadRaven checks GitHub Releases for updates and asks before
 downloading one.
 
 ## Status
 
-> **Alpha (v0.9.5).** Core editing and the live Event API work today. The data
+> **Alpha (v0.9.6).** Core editing and the live Event API work today. The data
 > format, APIs, and packaging may still change before v1.0. Bug reports and
 > feature requests are very welcome via [Issues](https://github.com/Shuffzord/RoadRaven/issues).
 
-| Shipped as of v0.9.5 | Next |
+| Shipped as of v0.9.6 | Next |
 |---|---|
 | Browser mode: `npx @roadraven/mcp` runs RoadRaven in a browser tab with no desktop app (measured on Linux; macOS and Windows not yet) | Code signing |
 | Tree canvas, keyboard editor, side-panel markdown notes and metadata | Drag-and-drop reparenting |
