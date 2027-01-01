@@ -7,18 +7,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Node checks, shown and ready to try.** The README has an animation of a
-  done that is refused and then proven, with three example checks. The Welcome
-  screen has a new sample, **Node Checks**, that leads you through them with
-  nothing but git. The live demo has a scene with a check, and
-  [docs/node-checks.md](docs/node-checks.md) tells of a protected test that
-  was wrong.
+- **A sample that leads you through checks.** **Node Checks** on the Welcome
+  screen shows a refusal, the question before a command runs, a proof, a proof
+  that is out of date and a protected file that changed. It needs only git.
+- **The live demo has a scene with a check**: a task is called done, refused,
+  fixed and proven.
 
 ### Changed
 
-- The `orchestrate` skill no longer gives every phase a check: the agent that
-  plans the work decides where one is worth it, and what you say about checks
-  goes first.
+- The `orchestrate` skill lets the agent that plans the work decide which
+  phases get a check, and what you say about checks goes first. It said that
+  every phase of a git project gets one.
+
+### Fixed
+
+- **The side panel writes a file name as it is** when the reason for a failed
+  check starts with one. It showed `Basket.test.mjs` for `basket.test.mjs`.
 
 ## [0.9.6] - 2027-01-01
 
