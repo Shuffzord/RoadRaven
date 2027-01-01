@@ -324,6 +324,37 @@ describe("Backlog.md reader", () => {
 		]);
 	});
 
+	it("follows a chain of 2,000 parents, and a ring of them", () => {
+		// Hand-made: each task names the next as its parent. The work per task
+		// must not grow with the chain above it.
+		const count = 2000;
+		const chain = (last: string) => [
+			file("backlog/config.yml", ['project_name: "Deep"']),
+			...Array.from({ length: count }, (_, i) =>
+				task(`backlog/tasks/task-${i + 1} - T.md`, [
+					`id: TASK-${i + 1}`,
+					`title: T${i + 1}`,
+					"status: To Do",
+					i + 1 < count ? `parent_task_id: task-${i + 2}` : last,
+				]),
+			),
+		];
+		// The last task names a milestone: the whole chain hangs in it.
+		const deep = backlogReader.read(chain("milestone: Big"));
+		expect(deep.nodes.map((n) => n.title)).toEqual(["Big"]);
+		const titles: string[] = [];
+		for (let at = deep.nodes[0].children?.[0]; at; at = at.children?.[0])
+			titles.push(at.title);
+		expect(titles).toEqual(
+			Array.from({ length: count }, (_, i) => `T${count - i}`),
+		);
+		// The last task names the first: no task is lost or shown twice. That a
+		// ring stays at the top is this reader's own rule.
+		const ring = backlogReader.read(chain("parent_task_id: task-1"));
+		expect(new Set(ring.nodes.map((n) => n.title)).size).toBe(count);
+		expect(ring.nodes).toHaveLength(count);
+	});
+
 	it("keeps a task's node when it moves to completed/", () => {
 		const front = ["id: TASK-4", "title: Move me", "status: Done"];
 		const before = buildRoadmap(
