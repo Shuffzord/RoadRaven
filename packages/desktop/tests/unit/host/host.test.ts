@@ -151,7 +151,7 @@ afterEach(async () => {
 	resetSaveFile();
 	resetRefMap();
 	vi.unstubAllEnvs();
-	sandbox.remove();
+	await sandbox.remove();
 });
 
 describe("startHost", () => {

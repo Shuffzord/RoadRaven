@@ -1,14 +1,20 @@
 // Shared by the host tests: a throwaway user-data directory and workspace,
 // and a WebSocket peer that plays either role a host talks to — an MCP
 // producer on the Event API, or a browser tab on /rpc.
+
+import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -31,11 +37,100 @@ export const canSymlink: boolean = (() => {
 	}
 })();
 
+// Windows PowerShell: who has its working directory in a folder. Win32_Process
+// does not say, so it is read from the process (64-bit offsets).
+const WHO_ON_WINDOWS = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Cwd {
+  [DllImport("kernel32")] static extern IntPtr OpenProcess(int a, bool b, int id);
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32")] static extern bool ReadProcessMemory(IntPtr h, IntPtr at, byte[] to, IntPtr n, out IntPtr got);
+  [DllImport("ntdll")] static extern int NtQueryInformationProcess(IntPtr h, int c, IntPtr[] to, int n, out int got);
+  static byte[] Read(IntPtr h, long at, int n) { var b = new byte[n]; IntPtr g; return ReadProcessMemory(h, (IntPtr)at, b, (IntPtr)n, out g) ? b : null; }
+  public static string Of(int id) {
+    var h = OpenProcess(0x410, false, id); if (h == IntPtr.Zero) return null;
+    try {
+      var info = new IntPtr[6]; int got;
+      if (NtQueryInformationProcess(h, 0, info, 48, out got) != 0) return null;
+      var at = Read(h, (long)info[1] + 0x20, 8); if (at == null) return null;
+      var dir = Read(h, BitConverter.ToInt64(at, 0) + 0x38, 16); if (dir == null) return null;
+      var text = Read(h, BitConverter.ToInt64(dir, 8), BitConverter.ToUInt16(dir, 0));
+      return text == null ? null : Encoding.Unicode.GetString(text);
+    } finally { CloseHandle(h); }
+  }
+}
+'@
+Get-CimInstance Win32_Process | ForEach-Object {
+  $cwd = [Cwd]::Of($_.ProcessId)
+  if ($cwd -like "$env:RR_FOLDER*") { "$($_.ProcessId) (parent $($_.ParentProcessId), since $($_.CreationDate)) $($_.CommandLine) [in $cwd]" }
+}`;
+
+/** The processes whose working directory is in `folder`, for a message. */
+function whoIsIn(folder: string): string {
+	try {
+		if (process.platform === "win32")
+			return execFileSync(
+				"powershell.exe",
+				[
+					"-NoProfile",
+					"-NonInteractive",
+					"-EncodedCommand",
+					Buffer.from(WHO_ON_WINDOWS, "utf16le").toString("base64"),
+				],
+				{
+					encoding: "utf-8",
+					env: { ...process.env, RR_FOLDER: folder },
+					stdio: ["ignore", "pipe", "ignore"],
+					timeout: 4000,
+				},
+			).trim();
+		return readdirSync("/proc")
+			.filter((pid) => /^\d+$/.test(pid))
+			.flatMap((pid) => {
+				try {
+					if (!readlinkSync(`/proc/${pid}/cwd`).startsWith(folder)) return [];
+					const line = readFileSync(`/proc/${pid}/cmdline`, "utf-8");
+					return `${pid} ${line.replaceAll("\0", " ")}`;
+				} catch {
+					return [];
+				}
+			})
+			.join("\n");
+	} catch (err) {
+		return `could not ask: ${String(err)}`;
+	}
+}
+
+/** Under the 10 s a hook may take, with time left to ask who is in there. */
+const REMOVE_WITHIN_MS = 4000;
+
+/**
+ * Tries again while Windows holds the folder of a process. Not rmSync with
+ * maxRetries: up to Node 23 that gives up at once when the first rmdir says
+ * EBUSY, and the asynchronous one multiplies its waits per folder level.
+ */
+export async function removeFolder(folder: string): Promise<void> {
+	const deadline = Date.now() + REMOVE_WITHIN_MS;
+	for (;;) {
+		try {
+			return await rm(folder, { recursive: true, force: true });
+		} catch (err) {
+			if (Date.now() > deadline)
+				throw new Error(
+					`${String(err)}\nProcesses in the folder:\n${whoIsIn(folder) || "none"}`,
+				);
+			await settle(100);
+		}
+	}
+}
+
 export interface Sandbox {
 	base: string;
 	workspace: string;
 	webDir: string;
-	remove(): void;
+	remove(): Promise<void>;
 }
 
 /**
@@ -68,14 +163,7 @@ export function makeSandbox(): Sandbox {
 		base,
 		workspace,
 		webDir,
-		// Windows holds the folder of a process for a moment after it has ended.
-		remove: () =>
-			rmSync(base, {
-				recursive: true,
-				force: true,
-				maxRetries: 10,
-				retryDelay: 100,
-			}),
+		remove: () => removeFolder(base),
 	};
 }
 

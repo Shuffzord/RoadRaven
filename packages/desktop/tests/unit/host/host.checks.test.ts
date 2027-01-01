@@ -20,6 +20,7 @@ vi.mock(
 	() => import("../../../src/host/platform/shell"),
 );
 
+import { findProgram } from "../../../src/bun/checks/programs";
 import { resetRefMap } from "../../../src/bun/refMap";
 import { __resetSaveFileModuleForTests as resetSaveFile } from "../../../src/bun/saveFile";
 import { getSentinelPath } from "../../../src/bun/sentinel";
@@ -112,7 +113,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	await stopAll();
 	vi.unstubAllEnvs();
-	sandbox.remove();
+	await sandbox.remove();
 });
 
 it("refuses done until the tab allowed the command and it passed", async () => {
@@ -261,6 +262,25 @@ it("asks the orchestrator about a changed test, and proves it after the answer",
 	});
 	expect((await done()).error?.code).toBe("proof_required");
 });
+
+// The slow git is a shell script.
+it.skipIf(process.platform === "win32")(
+	"has no git running any more when it has stopped",
+	async () => {
+		await pass();
+		const log = join(sandbox.base, "git.log");
+		const slow = `#!/bin/sh\necho start >> "${log}"\nsleep 0.2\n"${findProgram("git")}" "$@"\ncode=$?\necho end >> "${log}"\nexit $code\n`;
+		writeFileSync(join(sandbox.base, "git"), slow, { mode: 0o755 });
+		vi.stubEnv("PATH", `${sandbox.base}:${process.env.PATH}`);
+		// Its answer does not wait for the cards, which ask git once more.
+		await agent.call("checkNode", { nodeId });
+		await host.stop();
+		const lines = readFileSync(log, "utf-8").trim().split("\n");
+		const count = (word: string) => lines.filter((l) => l === word).length;
+		expect(count("start")).toBeGreaterThan(0);
+		expect(count("end")).toBe(count("start"));
+	},
+);
 
 it("opens a roadmap with a foreign check key, and saves it as it was", async () => {
 	const path = join(sandbox.workspace, "foreign.json");

@@ -38,6 +38,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Browser mode leaves no git behind when it stops.** To show whether a check
+  still holds, RoadRaven asks git. It could stop while git was at work in your
+  project folder, and for that moment Windows would not let you delete the
+  folder. It now waits for git, two seconds at most.
 - **Check results of one roadmap no longer show on the next one** for a moment
   after you open it, nor the old result on a check that was just replaced.
 - **Code in notes has a fixed-width font.** Where the font it named is not
