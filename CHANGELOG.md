@@ -3,6 +3,23 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Node checks, shown and ready to try.** The README has an animation of a
+  done that is refused and then proven, with three example checks. The Welcome
+  screen has a new sample, **Node Checks**, that leads you through them with
+  nothing but git. The live demo has a scene with a check, and
+  [docs/node-checks.md](docs/node-checks.md) tells of a protected test that
+  was wrong.
+
+### Changed
+
+- The `orchestrate` skill no longer gives every phase a check: the agent that
+  plans the work decides where one is worth it, and what you say about checks
+  goes first.
+
 ## [0.9.6] - 2027-01-01
 
 ### Security
