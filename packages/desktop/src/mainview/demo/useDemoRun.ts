@@ -15,6 +15,7 @@ import { handleAgentRequest } from "../rpc/agentRpcHandler";
 import { useFileViewStore } from "../store/fileViewStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 import { type Camera, shotCamera, WIDE } from "./camera";
+import { openCheckDesk } from "./checkDesk";
 import { type DemoRun, playDemo } from "./player";
 import {
 	DEMO_STEPS,
@@ -59,6 +60,7 @@ const foldView = (fold: DemoFold): void => {
  */
 export const loadDemo = (): void => {
 	const store = useRoadmapStore.getState();
+	openCheckDesk();
 	store.loadSchema(demoRoadmap(), null);
 	useFileViewStore.getState().expandAll();
 	store.setViewport({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, 1);
@@ -110,6 +112,12 @@ export function useDemoRun(lens: RefObject<HTMLElement | null>) {
 		play();
 		return () => run.current?.stop();
 	}, [play]);
+
+	// The app pans to a card that is opened, and measures wrong in a close-up.
+	const opened = useRoadmapStore((s) => s.selectedNodeId);
+	useEffect(() => {
+		if (opened) setCamera({ at: WIDE, cut: true });
+	}, [opened]);
 
 	const togglePause = useCallback(() => setIsPaused((p) => !p), []);
 

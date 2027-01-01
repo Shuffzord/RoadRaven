@@ -65,8 +65,8 @@ ask the human once, and if that does not help keep the plan in markdown as
   brackets; a roadmap with the older four has `in-progress` as its active status.
 - Create nodes with `createNode({ parentId, title, type, status, notes })`
   and keep every returned id; the phase ids go into the briefs.
-- **Every phase of a git project gets a `check`:** acceptance tests you write
-  from the request before the brief, as [references/checks.md](references/checks.md) says.
+- **Decide for each phase whether it gets a `check`:** see
+  [what to weigh](references/choosing-checks.md) and [how to write one](references/checks.md).
 - **A `uat` child only when a human must look, click, confirm or decide:**
   `type: "uat"` under the phase, open, with **Steps** and **Expected** lists
   in the notes. What a check can judge gets none.
@@ -82,10 +82,10 @@ ask the human once, and if that does not help keep the plan in markdown as
 | When | Phase status | What you do |
 |---|---|---|
 | Brief sent | active (`building`) | Fill [references/brief-template.md](references/brief-template.md), one sub-agent per phase. Write `git: { branch }` on the phase, in its `updateNodes()` item or already in `createNode()`; if the project is not a git repository, leave `git` out. |
-| Agent reports | active (`review` if the roadmap has it) | Read the diff against the request, point by point; confirm only the briefed files changed. Commit the phase, then `checkNode({ nodeId })`. |
+| Agent reports | active (`review` if the roadmap has it) | Read the diff against the request, point by point; confirm only the briefed files changed. Commit the phase, then `checkNode({ nodeId })` where a check guards it. |
 | Sent back (fix round) | stays active | Brief the same phase node again, saying `Fix round <n>`, with a precise ask; the agent reopens its task node. Patching it yourself hides the defect from the agent and from the record. |
 | Pull request open | stays active | Write `git: { pr, head }`. |
-| Verified and, where the project uses pull requests, merged | done (`completed`) | Only you or the human set a done status. The app refuses it (`proof_required`) until the check passed. Set the phase and its task nodes done; set the `uat` child, if any, active, which notifies the human. |
+| Verified and, where the project uses pull requests, merged | done (`completed`) | Only you or the human set a done status. Where a check guards the phase, the app refuses it (`proof_required`) until that has passed. Set the phase and its task nodes done; set the `uat` child, if any, active, which notifies the human. |
 | Needs a decision | waiting (`blocked`) | The question, as the last note. |
 
 - **Done means done.** Active means someone works on it now; waiting for a

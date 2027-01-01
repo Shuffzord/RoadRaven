@@ -83,7 +83,7 @@ const GitLinkPatchInput = z
 	);
 
 const CheckInput = NewNodeCheckSchema.describe(
-	'What must hold before the node may be done; all given conditions must. run: the command as an argv array, no shell, e.g. ["bun","run","test"], with cwd (a folder inside the project) and timeoutSec. files.changed / files.unchanged: glob patterns of files that must have changed / must not have changed since the node was started. landedOn: a branch the commit must be on. pr: "merged" or "checks-passed" for the linked pull request. The human allows each command once. An agent cannot change or remove it once work on the node has started.',
+	'What must hold before the node may be done; all given conditions must. Worth giving when it matters that the work is really finished and a command can tell. run: the command as an argv array, no shell, e.g. ["bun","run","test"], with cwd (a folder inside the project) and timeoutSec. files.changed / files.unchanged: glob patterns of files that must have changed / must not have changed since the node was started. landedOn: a branch the commit must be on. pr: "merged" or "checks-passed" for the linked pull request. The human allows each command once. An agent cannot change or remove it once work on the node has started.',
 );
 
 // A status input: the app resolves it against the open roadmap and refuses

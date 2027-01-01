@@ -105,11 +105,16 @@ export async function serveSample(id, port) {
 }
 
 /** The tab showing the tree, left to right, sidebar away, fitted. */
-export async function openTree(browser, url, options) {
+export async function openTree(
+	browser,
+	url,
+	options,
+	root = "bike-shop plans",
+) {
 	const tab = await browser.newPage({ colorScheme: "dark", ...options });
 	await tab.goto(url);
 	// The tab draws only the cards in view, so wait for the tree, not for one.
-	await tab.getByText("bike-shop plans").first().waitFor();
+	await tab.getByText(root).first().waitFor();
 	await tab.getByRole("button", { name: "LR", exact: true }).click();
 	await tab.getByRole("button", { name: "Collapse sidebar" }).click();
 	await tab.waitForTimeout(600);

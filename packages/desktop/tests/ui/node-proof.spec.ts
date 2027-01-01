@@ -44,6 +44,15 @@ test("the card and the side panel show the check", async ({ page }) => {
 	const section = page.getByRole("region", { name: CHECK_SECTION_LABEL });
 	await expect(section).toContainText("bun run test");
 	await expect(section.getByRole("status")).toHaveText("⚠ Check cannot run");
+
+	// A reason can start with a file name, so it is drawn as it is written.
+	const drawn = await section
+		.getByText("checks run in the RoadRaven app only")
+		.evaluate((el) => [
+			getComputedStyle(el).textTransform,
+			getComputedStyle(el, "::first-letter").textTransform,
+		]);
+	expect(drawn).toEqual(["none", "none"]);
 });
 
 test("done from the context menu asks first; Cancel keeps the status, Mark done anyway sets it", async ({

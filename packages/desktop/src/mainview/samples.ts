@@ -24,7 +24,7 @@ const SAMPLE_ACRONYMS = new Set([
 ]);
 
 // Intro samples shown first; everything else follows alphabetically.
-const SAMPLE_ORDER = ["hello-world", "getting-started"];
+const SAMPLE_ORDER = ["hello-world", "getting-started", "node-checks"];
 
 export interface SampleEntry {
 	/** File stem (e.g. "hello-world"); passed to `openSample`. */

@@ -165,9 +165,7 @@ function CheckResult({
 				{state.at ? ` · ${new Date(state.at).toLocaleString()}` : ""}
 			</span>
 			{state.reason && (
-				<span className="break-words first-letter:uppercase inline-block">
-					{state.reason}
-				</span>
+				<span className="break-words inline-block">{state.reason}</span>
 			)}
 			{state.state === "failed" && state.output && (
 				<pre className="max-h-[160px] overflow-auto rounded-[6px] bg-rv-bg-input p-2 text-[11px] whitespace-pre-wrap break-all">

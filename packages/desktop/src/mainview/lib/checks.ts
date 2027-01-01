@@ -18,6 +18,19 @@ import type {
 import { type BareDone, useProofStore } from "../store/proofStore";
 import { useRoadmapStore } from "../store/roadmapStore";
 
+type CheckDesk = {
+	[M in keyof CheckRpc]?: (
+		params: CheckRpc[M]["params"],
+	) => Promise<CheckRpc[M]["response"]>;
+};
+
+let standIn: CheckDesk = {};
+
+/** Answers for the demo page, which has no main process to ask. */
+export function answerChecksWith(desk: CheckDesk): void {
+	standIn = desk;
+}
+
 /** Ask the main process; null outside the app or when it does not answer. */
 async function ask<K extends keyof CheckRpc>(
 	method: K,
@@ -25,14 +38,11 @@ async function ask<K extends keyof CheckRpc>(
 ): Promise<CheckRpc[K]["response"] | null> {
 	try {
 		const { electroview } = await import("../rpc");
-		const request = electroview?.rpc?.request as unknown as
-			| {
-					[M in K]: (
-						p: CheckRpc[M]["params"],
-					) => Promise<CheckRpc[M]["response"]>;
-			  }
+		// The stand-in has a say only where there is no app to ask.
+		const request = (electroview ? electroview.rpc?.request : standIn) as
+			| CheckDesk
 			| undefined;
-		return (await request?.[method](params)) ?? null;
+		return (await request?.[method]?.(params)) ?? null;
 	} catch {
 		return null;
 	}

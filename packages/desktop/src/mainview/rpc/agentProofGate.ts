@@ -631,7 +631,7 @@ export async function checkNodeTool(
 				nodeId,
 				mayBeDone: true,
 				checks: [],
-				next: "No check guards this node, so done would be a claim without proof. Give it one with updateNodes({ updates: [{ nodeId, check }] }).",
+				next: "No check guards this node, so done is accepted on your word. If the work should be proven, add one with updateNodes({ updates: [{ nodeId, check }] }).",
 			},
 		};
 	// Before anything runs: an answer is about the files that were asked about.

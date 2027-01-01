@@ -3,6 +3,29 @@
 All notable changes to RoadRaven are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **A sample that leads you through checks.** **Node Checks** on the Welcome
+  screen shows a refusal, the question before a command runs, a proof, a proof
+  that is out of date and a protected file that changed. It needs only git.
+- **The live demo has a scene with a check**: a task is called done, refused,
+  fixed and proven.
+
+### Changed
+
+- The `orchestrate` skill lets the agent that plans the work decide which
+  phases get a check, and what you say about checks goes first. It said that
+  every phase of a git project gets one.
+- `checkNode` on a node without a check says that done is accepted on the
+  agent's word and how to add a check. It told the agent to add one.
+
+### Fixed
+
+- **The side panel writes a file name as it is** when the reason for a failed
+  check starts with one. It showed `Basket.test.mjs` for `basket.test.mjs`.
+
 ## [0.9.6] - 2027-01-01
 
 ### Security

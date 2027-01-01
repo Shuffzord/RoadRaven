@@ -238,3 +238,9 @@ byte-identical after capture.
 samples in `samples/fixtures/plans`: `bun run screenshots:plans` and
 `bun run screenshots:plans:gif` (see
 [docs/plan-readers.md](../docs/plan-readers.md)).
+
+`node-checks/*.png` and `live.gif` are made by `bun run screenshots:checks`, in
+small git projects it sets up for the purpose. `node-checks/corrected-test.png`
+is the exception: it is from the trial run that
+[docs/node-checks.md](../docs/node-checks.md) tells about, and no script redraws
+it.

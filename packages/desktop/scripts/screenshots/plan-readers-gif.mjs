@@ -3,16 +3,9 @@
 // Each frame is the tab and then the file as it was just after, so the
 // picture cannot show a card changing before its file did. Needs ffmpeg.
 // Run with `bun run screenshots:plans:gif`.
-import { execFileSync } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeGif } from "./gif.mjs";
 import {
 	around,
 	asHtml,
@@ -154,56 +147,12 @@ async function film(browser, scene, port) {
 	}
 }
 
-const frames = mkdtempSync(join(tmpdir(), "plan-gif-"));
 const browser = await launch();
 try {
 	const moments = [];
 	for (const [i, scene] of SCENES.entries())
 		moments.push(...(await film(browser, scene, PORT + i)));
-	const page = await browser.newPage({
-		viewport: { width: WIDTH, height: HEIGHT },
-	});
-	// Frames that look the same become one, shown for as long as all of them.
-	const list = [];
-	let last = "";
-	for (const { html, ms } of moments) {
-		if (html === last) {
-			list.at(-1).ms += ms;
-			continue;
-		}
-		last = html;
-		await page.setContent(html);
-		const file = join(frames, `${list.length}.png`);
-		await page.screenshot({ path: file });
-		list.push({ file, ms });
-	}
-	const concat = list
-		.map((f) => `file '${f.file}'\nduration ${(f.ms / 1000).toFixed(3)}\n`)
-		.join("");
-	// ffmpeg ignores the last duration unless the frame is named once more.
-	writeFileSync(
-		join(frames, "list.txt"),
-		`${concat}file '${list.at(-1).file}'\n`,
-	);
-	mkdirSync(join(OUT, ".."), { recursive: true });
-	execFileSync("ffmpeg", [
-		"-y",
-		"-loglevel",
-		"error",
-		"-f",
-		"concat",
-		"-safe",
-		"0",
-		"-i",
-		join(frames, "list.txt"),
-		"-vf",
-		"fps=10,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-		"-loop",
-		"0",
-		OUT,
-	]);
-	process.stdout.write(`${OUT}: ${list.length} different frames\n`);
+	await writeGif(browser, moments, { width: WIDTH, height: HEIGHT }, OUT);
 } finally {
 	await browser.close();
-	rmSync(frames, { recursive: true, force: true });
 }

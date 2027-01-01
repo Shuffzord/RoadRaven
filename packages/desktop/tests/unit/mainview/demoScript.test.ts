@@ -5,14 +5,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoadmapSchemaSchema } from "../../../../../packages/core/src/schema";
 import { isDone } from "../../../../../packages/core/src/statusCategory";
 import { frame, unzoom, WIDE } from "../../../src/mainview/demo/camera";
+import { openCheckDesk } from "../../../src/mainview/demo/checkDesk";
 import { playDemo } from "../../../src/mainview/demo/player";
 import {
 	DEMO_STEPS,
 	type DemoStep,
 	demoRoadmap,
 } from "../../../src/mainview/demo/script";
+import { refreshProof, runChecks } from "../../../src/mainview/lib/checks";
 import { handleAgentRequest } from "../../../src/mainview/rpc/agentRpcHandler";
 import { useEventLogStore } from "../../../src/mainview/store/eventLogStore";
+import { useProofStore } from "../../../src/mainview/store/proofStore";
 import { useRoadmapStore } from "../../../src/mainview/store/roadmapStore";
 
 // A browser has no Electrobun RPC, and neither does the demo page.
@@ -34,7 +37,8 @@ describe("demo script", () => {
 		expect(RoadmapSchemaSchema.safeParse(demoRoadmap()).success).toBe(true);
 	});
 
-	it("makes only tool calls the app accepts, shows blocked and review, finishes the first plan and grows it", async () => {
+	it("has one call refused, the done without proof, shows blocked and review, finishes the first plan and grows it", async () => {
+		openCheckDesk();
 		useRoadmapStore.getState().loadSchema(demoRoadmap(), null);
 		const refused: unknown[] = [];
 		const offStage: unknown[] = [];
@@ -52,12 +56,15 @@ describe("demo script", () => {
 			}
 			if (!step.call) continue;
 			const result = await handleAgentRequest(step.call.tool, step.call.args);
-			if (!result.ok) refused.push({ index, tool: step.call.tool, result });
+			if (!result.ok) refused.push(result);
 			for (const node of useRoadmapStore.getState().nodeIndex.values()) {
 				shown.add(node.status);
 			}
 		}
-		expect(refused).toEqual([]);
+		expect(refused).toHaveLength(1);
+		expect(JSON.stringify(refused[0])).toMatch(
+			/proof_required.*Get Clippy past clippy/,
+		);
 		expect(offStage).toEqual([]);
 		expect([...shown]).toEqual(expect.arrayContaining(["blocked", "review"]));
 
@@ -67,6 +74,42 @@ describe("demo script", () => {
 		expect(["kernel", "shell", "legacy"].filter(done)).toHaveLength(3);
 		// 10 in the first plan, 90 in the encore.
 		expect(nodeIndex.size).toBe(100);
+	});
+});
+
+describe("demo proof", () => {
+	it("fails the check once, passes it after the fix, and starts over on a replay", async () => {
+		const clippy = async () => {
+			await refreshProof();
+			const { nodeIndex } = useRoadmapStore.getState();
+			const { state, commit } =
+				useProofStore.getState().states["shell-clippy"] ?? {};
+			return [nodeIndex.get("shell-clippy")?.status, state, commit];
+		};
+		const play = async () => {
+			openCheckDesk();
+			useRoadmapStore.getState().loadSchema(demoRoadmap(), null);
+			const seen: unknown[] = [];
+			for (const { call } of DEMO_STEPS) {
+				if (!call) continue;
+				await handleAgentRequest(call.tool, call.args);
+				// A viewer who presses "Run check" in the side panel changes nothing.
+				await runChecks(["shell-clippy"], 0, true);
+				const now = await clippy();
+				if (now[0] && JSON.stringify(now) !== JSON.stringify(seen.at(-1)))
+					seen.push(now);
+			}
+			return seen;
+		};
+		const acts = [
+			["not-started", "not-run", undefined],
+			["building", "not-run", undefined],
+			["building", "failed", "4be1c0d"],
+			["building", "passed", "9f3a2c1"],
+			["completed", "passed", "9f3a2c1"],
+		];
+		expect(await play()).toEqual(acts);
+		expect(await play()).toEqual(acts);
 	});
 });
 
