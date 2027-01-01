@@ -120,17 +120,14 @@ const processor = unified()
 			}: React.ComponentProps<"code">) => {
 				if (className) {
 					return (
-						<code
-							className={`text-[11px] font-[Space_Grotesk] ${className}`}
-							{...rest}
-						>
+						<code className={`text-[11px] font-mono ${className}`} {...rest}>
 							{children}
 						</code>
 					);
 				}
 				return (
 					<code
-						className="text-[11px] font-[Space_Grotesk] bg-rv-bg-elevated text-rv-accent rounded-[3px] px-1 py-0.5"
+						className="text-[11px] font-mono bg-rv-bg-elevated text-rv-accent rounded-[3px] px-1 py-0.5"
 						{...rest}
 					>
 						{children}
@@ -139,7 +136,7 @@ const processor = unified()
 			},
 			pre: ({ children, ...rest }: React.ComponentProps<"pre">) => (
 				<pre
-					className="text-[11px] font-[Space_Grotesk] bg-rv-bg-elevated border border-rv-border rounded-[6px] p-2 mb-2 overflow-x-auto"
+					className="text-[11px] font-mono bg-rv-bg-elevated border border-rv-border rounded-[6px] p-2 mb-2 overflow-x-auto"
 					{...rest}
 				>
 					{children}

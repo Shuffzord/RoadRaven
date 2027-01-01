@@ -106,4 +106,4 @@ Nobody on the project has a Mac: `macos.yml` installs and uses the app on GitHub
 - `raw.githubusercontent.com` caches up to 5 minutes. A marketplace FAIL right after the merge may just need a retry.
 - Until you approve the npm stage, `release:verify` reports npm FAIL.
 - The plugin refuses an app older than `MIN_APP_VERSION` in `plugins/claude-code/launcher.mjs`. The release does not touch it. Raise it by hand, only in a release whose plugin needs a tool or option that older apps' servers lack.
-- GitHub Pages serves `docs/demo` and `docs/view` (the page that opens share links) from master. Only a release rebuilds them. A change to what a share link holds (`src/mainview/share`) must keep older links working.
+- GitHub Pages serves `docs/demo` and `docs/view` (the page that opens share links) from master. Only a release rebuilds them. A change to what a share link holds (`src/mainview/share`) must keep older links working: `linkFormat.test.ts` holds some. `bun run screenshots:preview` makes the picture that chats show beside a share link.

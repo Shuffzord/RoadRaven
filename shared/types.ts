@@ -210,6 +210,16 @@ export type RoadmapRPCType = {
 				params: Record<string, never>;
 				response: string;
 			};
+			/** Brotli, as base64: what a share link holds its roadmap in. */
+			packText: { params: { text: string }; response: { packed: string } };
+			/**
+			 * Writes `json` where the user picks; the open roadmap stays the open
+			 * one. No path and no problem: the user cancelled.
+			 */
+			saveCopy: {
+				params: { json: string; defaultName: string };
+				response: { path: string | null; problem?: string };
+			};
 			resolveRef: { params: { refPath: string }; response: RoadmapNode[] };
 			saveSettings: {
 				params: { settings: Partial<AppSettings> };

@@ -239,6 +239,12 @@ samples in `samples/fixtures/plans`: `bun run screenshots:plans` and
 `bun run screenshots:plans:gif` (see
 [docs/plan-readers.md](../docs/plan-readers.md)).
 
+`share-link/*` is made by `bun run screenshots:share`, after
+`bun run view:build`: Share, the dialog and the copied link, in the browser tab
+of a real `serve` and in the built viewer page. It needs ffmpeg.
+The picture that chats show beside a share link is made by
+`bun run screenshots:preview`.
+
 `node-checks/*.png` and `live.gif` are made by `bun run screenshots:checks`, in
 small git projects it sets up for the purpose. `node-checks/corrected-test.png`
 is the exception: it is from the trial run that

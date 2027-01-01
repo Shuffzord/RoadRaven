@@ -1,18 +1,25 @@
 import { Component, type ReactNode, useEffect, useState } from "react";
 import ravenLogo from "../assets/raven-logo.svg";
 import { Canvas } from "../components/Canvas";
-import {
-	dialogPrimaryButtonStyle,
-	dialogSecondaryButtonStyle,
-} from "../components/dialogStyles";
+import { dialogSecondaryButtonStyle } from "../components/dialogStyles";
 import { SidePanel } from "../components/SidePanel";
+import { downloadJson } from "../share/download";
+import { useFileViewStore } from "../store/fileViewStore";
 import { useRoadmapStore } from "../store/roadmapStore";
-import { AboutPanel, useFocusAfterClose } from "./AboutPanel";
+import {
+	AboutPanel,
+	DEMO,
+	DemoButton,
+	MadeWith,
+	OutLink,
+	PROJECT,
+	useFocusAfterClose,
+	WHAT_IT_IS,
+} from "./AboutPanel";
 import { limitsOf, type Opened } from "./openShared";
+import { changeAndFit, openToReadable } from "./readable";
 
 const LOGO_MASK = `url(${ravenLogo}) center / contain no-repeat`;
-const HOME = "https://github.com/Shuffzord/RoadRaven";
-const DEMO = "https://shuffzord.github.io/RoadRaven/demo/";
 
 const small = {
 	padding: "6px 10px",
@@ -30,19 +37,26 @@ function Logo() {
 	);
 }
 
-function download(roadmap: unknown): void {
-	const file = new Blob([`${JSON.stringify(roadmap, null, "\t")}\n`], {
-		type: "application/json",
-	});
-	const link = document.createElement("a");
-	link.href = URL.createObjectURL(file);
-	link.download = "roadmap.json";
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+function DownloadButton({ roadmap }: { roadmap: unknown }) {
+	const json = () => `${JSON.stringify(roadmap, null, "\t")}\n`;
+	return (
+		<button
+			type="button"
+			onClick={() => downloadJson(json(), "roadmap.json")}
+			style={{ ...dialogSecondaryButtonStyle, ...small }}
+		>
+			Download this roadmap
+		</button>
+	);
 }
 
 /** A page with a few words: nothing to show yet, or the reason why not. */
-export function MessagePage({ title, text }: { title: string; text?: string }) {
+export function MessagePage(props: {
+	title: string;
+	text?: string;
+	children?: ReactNode;
+}) {
+	const { title, text } = props;
 	return (
 		<main className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center bg-rv-bg-base">
 			<Logo />
@@ -57,15 +71,11 @@ export function MessagePage({ title, text }: { title: string; text?: string }) {
 					{text}
 				</p>
 			)}
+			{props.children}
 			<p className="text-[13px] text-rv-text-secondary">
-				RoadRaven shows the work of AI coding agents as a live tree.{" "}
-				<a className="text-rv-accent underline" href={HOME}>
-					What it is
-				</a>
+				RoadRaven is {WHAT_IT_IS}. <OutLink to={PROJECT}>What it is</OutLink>
 				{" · "}
-				<a className="text-rv-accent underline" href={DEMO}>
-					See a demo
-				</a>
+				<OutLink to={DEMO}>See a demo</OutLink>
 			</p>
 		</main>
 	);
@@ -91,6 +101,38 @@ export class NeverBlank extends Component<
 	}
 }
 
+/**
+ * Beside the canvas menu, which a finger does not find. In the top left corner
+ * there is no card: the root is in the middle of its side in both layouts.
+ */
+function CanvasButtons() {
+	const isFolded = useFileViewStore((s) => s.collapsedIds.size > 0);
+	const expandAll = useFileViewStore((s) => s.expandAll);
+	const layout = useRoadmapStore((s) => s.layoutOrientation);
+	const setLayout = useRoadmapStore((s) => s.setLayout);
+	const isDown = layout === "TB";
+	return (
+		<div className="[grid-area:canvas] self-start justify-self-start flex gap-2 m-3 z-10">
+			{isFolded && (
+				<button
+					type="button"
+					onClick={() => changeAndFit(expandAll)}
+					style={{ ...dialogSecondaryButtonStyle, ...small }}
+				>
+					Open all cards
+				</button>
+			)}
+			<button
+				type="button"
+				onClick={() => changeAndFit(() => setLayout(isDown ? "LR" : "TB"))}
+				style={{ ...dialogSecondaryButtonStyle, ...small }}
+			>
+				{isDown ? "Left to right" : "Top to bottom"}
+			</button>
+		</div>
+	);
+}
+
 /** Somebody's roadmap on the real canvas, to look at. */
 export function ViewApp({ opened }: { opened: Opened }) {
 	const selectedNodeId = useRoadmapStore((s) => s.selectedNodeId);
@@ -98,14 +140,21 @@ export function ViewApp({ opened }: { opened: Opened }) {
 	const fitView = useRoadmapStore((s) => s.fitView);
 	const [isAboutOpen, setIsAboutOpen] = useState(true);
 	const aboutButton = useFocusAfterClose(isAboutOpen);
-	const [limits] = useState(() => limitsOf(opened));
-	const { title } = opened.roadmap;
+	const [limits, setLimits] = useState(() => limitsOf(opened));
+	const { title, nodes } = opened.roadmap;
 
-	// The cards are measured for the fit, so it waits for their first paint.
+	// The cards are measured for the fit, so it waits until they are there.
 	useEffect(() => {
-		const frame = requestAnimationFrame(() => fitView());
+		const frame = requestAnimationFrame(() => {
+			const levels = openToReadable(nodes);
+			if (levels)
+				setLimits((all) => [
+					...all,
+					`The first ${levels} levels are open, as many as can be read at once. The number on a card opens what is under it.`,
+				]);
+		});
 		return () => cancelAnimationFrame(frame);
-	}, [fitView]);
+	}, [nodes]);
 
 	return (
 		<div
@@ -121,8 +170,8 @@ export function ViewApp({ opened }: { opened: Opened }) {
 				>
 					{title}
 				</h1>
-				<span className="max-md:hidden shrink-0 text-[12px] text-rv-text-tertiary">
-					Shared roadmap, read-only
+				<span className="max-lg:hidden shrink-0 text-[12px] text-rv-text-secondary">
+					Shared from RoadRaven, {WHAT_IT_IS}
 				</span>
 				<span className="flex-1" />
 				<button
@@ -142,22 +191,27 @@ export function ViewApp({ opened }: { opened: Opened }) {
 				>
 					Fit
 				</button>
-				<button
-					type="button"
-					aria-label="Download roadmap.json"
-					onClick={() => download(opened.roadmap)}
-					style={{ ...dialogPrimaryButtonStyle, ...small }}
-				>
-					Download<span className="max-sm:hidden"> roadmap.json</span>
-				</button>
+				<span className="contents max-sm:hidden">
+					<DownloadButton roadmap={opened.roadmap} />
+				</span>
+				<span className="contents max-md:hidden">
+					<DemoButton />
+				</span>
 			</header>
 			<Canvas />
+			<CanvasButtons />
 			<SidePanel
 				isOpen={selectedNodeId !== null}
 				onClose={() => setSelectedNode(null)}
 			/>
-			{isAboutOpen && (
-				<AboutPanel limits={limits} onClose={() => setIsAboutOpen(false)} />
+			{isAboutOpen ? (
+				<AboutPanel
+					limits={limits}
+					download={<DownloadButton roadmap={opened.roadmap} />}
+					onClose={() => setIsAboutOpen(false)}
+				/>
+			) : (
+				<MadeWith />
 			)}
 		</div>
 	);

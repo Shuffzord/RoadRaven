@@ -4,9 +4,28 @@
 
 /* On a phone the side panel takes the page instead of half of it. */
 @media (max-width: 640px) {
+	#app[data-card-open] > #about-view {
+		display: none;
+	}
+
 	#app[data-card-open] > aside {
 		position: fixed;
 		inset: 50px 0 0;
 		min-width: 100%;
 	}
+}
+
+/* A closed panel keeps its buttons: none of them may take the focus. */
+#app:not([data-card-open]) > aside {
+	visibility: hidden;
+}
+
+/* A stranger's title can be one long word. */
+#app {
+	overflow-wrap: anywhere;
+}
+
+/* The proof line is longer here: it stays clear of the fold button. */
+[data-proof] + [data-progress] {
+	margin-top: 10px;
 }

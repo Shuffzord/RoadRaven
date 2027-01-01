@@ -138,6 +138,8 @@ describe("side panel", () => {
 	it("shows the card and has no way into editing", () => {
 		open("root");
 		expect(screen.getByText("Some notes")).toBeTruthy();
+		expect(screen.getByText("Card details")).toBeTruthy();
+		expect(screen.queryByText("root")).toBeNull();
 		expect(screen.queryByRole("button", { name: "Edit node" })).toBeNull();
 		fireEvent.click(screen.getByRole("heading", { name: "Root" }));
 		fireEvent.keyDown(window, { key: "e" });
@@ -176,12 +178,9 @@ describe("side panel", () => {
 			},
 		});
 		open("root");
-		expect(screen.getByRole("status").textContent).toMatch(
-			/Check failed at 4be1c0d.*recorded/i,
+		expect(screen.getByRole("status").textContent).toBe(
+			"Failed at commit 4be1c0d, as recorded by the sender",
 		);
-		expect(
-			screen.getByText("Recorded by the sender, not run here."),
-		).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /Run check/ })).toBeNull();
 	});
 
@@ -190,7 +189,9 @@ describe("side panel", () => {
 			states: { root: { nodeId: "root", state: "not-run" } },
 		});
 		open("root");
-		expect(screen.getByRole("status").textContent).toBe("Check not run here");
+		expect(screen.getByRole("status").textContent).toMatch(
+			/^The sender has no result for this check/,
+		);
 	});
 });
 
@@ -199,7 +200,9 @@ it("marks the line on the card as recorded", () => {
 		states: { root: { nodeId: "root", state: "passed", commit: COMMIT } },
 	});
 	const { container } = render(<NodeProofBadge nodeId="root" />);
-	expect(container.textContent).toBe("✓ Passed at 4be1c0d (recorded)");
+	expect(container.textContent).toBe(
+		"✓ Passed at commit 4be1c0d, as recorded by the sender",
+	);
 });
 
 describe("notes", () => {

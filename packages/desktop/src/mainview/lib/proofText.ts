@@ -47,18 +47,22 @@ const WHEN_DONE: Partial<typeof WHILE_OPEN> = {
 
 /** What the sender of a shared roadmap had, on the page that shows it. */
 export function recordedText({ state, commit }: CheckState): ProofText {
-	const at = commit ? ` at ${short(commit)}` : "";
+	const at = commit ? ` at commit ${short(commit)}` : "";
+	const by = "as recorded by the sender";
 	switch (state) {
 		case "passed":
-			return { text: `✓ Passed${at} (recorded)`, tone: "good" };
+			return { text: `✓ Passed${at}, ${by}`, tone: "good" };
 		case "stale":
-			return { text: `Passed${at}, then changed (recorded)`, tone: "plain" };
+			return { text: `Passed${at}, then changed, ${by}`, tone: "plain" };
 		case "failed":
-			return { text: `✕ Check failed${at} (recorded)`, tone: "bad" };
+			return { text: `✕ Failed${at}, ${by}`, tone: "bad" };
 		case "accepted":
-			return { text: "Accepted by the sender (recorded)", tone: "plain" };
+			return {
+				text: "Accepted by the sender without a passing check",
+				tone: "plain",
+			};
 		default:
-			return { text: "Check not run here", tone: "plain" };
+			return { text: "No result recorded", tone: "plain" };
 	}
 }
 

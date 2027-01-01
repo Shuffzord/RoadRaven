@@ -304,7 +304,7 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 			<div className="flex items-center justify-between min-h-[52px] px-4 py-3.5 border-b border-rv-border shrink-0">
 				<div className="flex items-center gap-2 min-w-0">
 					<span className="text-[14px] font-semibold text-rv-text-primary whitespace-nowrap">
-						Node Details
+						<PanelTitle />
 					</span>
 					{isEditing && (
 						<span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-rv-text-secondary">
@@ -480,49 +480,51 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 							/>
 						</KnownField>
 
-						<FieldLabel>ID</FieldLabel>
-						<div className="flex items-center gap-2 mb-4">
-							<span className="text-[12px] text-rv-text-secondary font-mono">
-								{selectedNode.id}
-							</span>
-							<button
-								className="flex items-center justify-center w-5 h-5 rounded-[4px] hover:bg-rv-bg-hover hover:text-rv-accent transition-colors duration-150 text-rv-text-tertiary"
-								type="button"
-								aria-label={copied ? "Node ID copied" : "Copy node ID"}
-								onClick={handleCopyId}
-							>
-								{copied ? (
-									<svg
-										aria-hidden="true"
-										width="12"
-										height="12"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="2"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-									>
-										<polyline points="20 6 9 17 4 12" />
-									</svg>
-								) : (
-									<svg
-										aria-hidden="true"
-										width="12"
-										height="12"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="2"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-									>
-										<rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-										<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-									</svg>
-								)}
-							</button>
-						</div>
+						<KnownField known={false}>
+							<FieldLabel>ID</FieldLabel>
+							<div className="flex items-center gap-2 mb-4">
+								<span className="text-[12px] text-rv-text-secondary font-mono">
+									{selectedNode.id}
+								</span>
+								<button
+									className="flex items-center justify-center w-5 h-5 rounded-[4px] hover:bg-rv-bg-hover hover:text-rv-accent transition-colors duration-150 text-rv-text-tertiary"
+									type="button"
+									aria-label={copied ? "Node ID copied" : "Copy node ID"}
+									onClick={handleCopyId}
+								>
+									{copied ? (
+										<svg
+											aria-hidden="true"
+											width="12"
+											height="12"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											strokeWidth="2"
+											strokeLinecap="round"
+											strokeLinejoin="round"
+										>
+											<polyline points="20 6 9 17 4 12" />
+										</svg>
+									) : (
+										<svg
+											aria-hidden="true"
+											width="12"
+											height="12"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											strokeWidth="2"
+											strokeLinecap="round"
+											strokeLinejoin="round"
+										>
+											<rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+											<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+										</svg>
+									)}
+								</button>
+							</div>
+						</KnownField>
 
 						<KnownField known={readGitLink(selectedNode)}>
 							<FieldLabel flashing={flashedFields.has("link")}>LINK</FieldLabel>
@@ -613,6 +615,11 @@ export function SidePanel({ isOpen, onClose }: SidePanelProps) {
 			</div>
 		</aside>
 	);
+}
+
+/** "Node" means nothing to somebody who only looks at a shared roadmap. */
+function PanelTitle() {
+	return useUiStore((s) => s.readOnly) ? "Card details" : "Node Details";
 }
 
 /**

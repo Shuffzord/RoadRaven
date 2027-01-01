@@ -1,13 +1,26 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { readFragment, VIEW_URL } from "../../src/mainview/share/shareLink";
+import { readFragment } from "../../src/mainview/share/openLink";
+import { VIEW_URL } from "../../src/mainview/share/shareLink";
+import { pack } from "../helpers/shareLink";
 import { seedSchema } from "./helpers/seed";
 
 // File > Copy Share Link… in the real renderer: the link that lands on the
 // clipboard holds the open roadmap. What the viewer does with it: tests/view.
 
 const FIXTURE = join(__dirname, "../fixtures/basic-schema.json");
+
+// The dev server's page has no main process: the test packs in its place.
+test.beforeEach(async ({ page }) => {
+	await page.exposeFunction("packForTest", pack);
+	await page.route("**/share/packInMain.ts*", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: "export const packInMain = (text) => window.packForTest(text);",
+		}),
+	);
+});
 
 test("the File menu copies a link that holds the open roadmap", async ({
 	page,
@@ -34,4 +47,23 @@ test("the File menu copies a link that holds the open roadmap", async ({
 
 	await page.keyboard.press("Escape");
 	await expect(dialog).toHaveCount(0);
+});
+
+test("on 152 cards every size is there at once, and follows a click", async ({
+	page,
+}) => {
+	const file = join(__dirname, "../../../../samples/gsd-roadmap.json");
+	await seedSchema(page, JSON.parse(readFileSync(file, "utf-8")));
+	await page.getByRole("button", { name: "Share this roadmap" }).click();
+	const dialog = page.getByRole("dialog", { name: "Copy share link" });
+	const start = Date.now();
+	await expect(dialog).toContainText(/152 cards\. [\d,]+ of 16,000/);
+	const link = Date.now() - start;
+	await expect(dialog).toContainText(/\d+ cards · adds [\d,]+/);
+	await expect(dialog).toContainText(/\d+ cards · would add [\d,]+/);
+	const sizes = Date.now() - start;
+	console.log(`link ${link} ms, all sizes ${sizes} ms`);
+	expect(sizes).toBeLessThan(5_000);
+	await dialog.getByLabel("Include notes").uncheck();
+	await expect(dialog).toContainText(/152 cards\. [23],\d+ of 16,000/);
 });

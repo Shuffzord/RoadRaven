@@ -27,6 +27,8 @@
     "screenshots": "bun run packages/desktop/scripts/screenshots/run.ts",
     "screenshots:plans": "bun run --cwd plugins/claude-code build && node packages/desktop/scripts/screenshots/plan-readers.mjs",
     "screenshots:plans:gif": "bun run --cwd plugins/claude-code build && node packages/desktop/scripts/screenshots/plan-readers-gif.mjs",
+    "screenshots:share": "bun run --cwd plugins/claude-code build && node packages/desktop/scripts/screenshots/share-link-gif.mjs",
+    "screenshots:preview": "bun run view:build && node packages/desktop/scripts/screenshots/share-preview.mjs && bun run view:build",
     "screenshots:checks": "bun run --cwd plugins/claude-code build && node packages/desktop/scripts/screenshots/node-checks.mjs",
     "screenshots:cfa": "bun run packages/desktop/scripts/screenshots/run.ts --scene cfa-overview",
     "demo:record": "bun run --cwd packages/desktop test:e2e --config=scripts/demo/playwright.config.ts",

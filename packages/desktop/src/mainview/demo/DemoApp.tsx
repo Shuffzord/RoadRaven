@@ -9,6 +9,7 @@ import { SidePanel } from "../components/SidePanel";
 import { useLiveTick } from "../hooks/useLiveTick";
 import { useProofWatch } from "../hooks/useProofWatch";
 import { useRoadmapStore } from "../store/roadmapStore";
+import { DEMO_LINK } from "./demoLink";
 import type { DemoLine } from "./script";
 import { type DemoCamera, useDemoRun } from "./useDemoRun";
 
@@ -25,7 +26,7 @@ const speedStyle = (on: boolean): CSSProperties => ({
 
 function SpeedButtons(props: { speed: number; onSpeed(speed: number): void }) {
 	return (
-		<fieldset aria-label="Speed" className="flex shrink-0 gap-1">
+		<fieldset aria-label="Speed" className="flex shrink-0 gap-1 max-sm:hidden">
 			{SPEEDS.map((s) => (
 				<button
 					key={s}
@@ -62,7 +63,8 @@ function PauseButton(props: {
 }
 
 /** The narration, on its own row so it never covers a card. */
-function Narration({ line }: { line: DemoLine | null }) {
+export function Narration(props: { line: DemoLine | null; isOver: boolean }) {
+	const { line, isOver } = props;
 	return (
 		<footer
 			aria-live="polite"
@@ -71,9 +73,22 @@ function Narration({ line }: { line: DemoLine | null }) {
 			<span className="shrink-0 text-[15px] font-semibold text-rv-accent">
 				{line?.tag}
 			</span>
-			<span className="min-w-0 text-[21px] font-medium leading-[1.25] text-rv-text-primary">
+			<span
+				className={`min-w-0 text-[21px] font-medium leading-[1.25] text-rv-text-primary ${isOver ? "max-md:hidden" : ""}`}
+			>
 				{line?.text}
 			</span>
+			{isOver && (
+				<a
+					href={`../view/${DEMO_LINK}`}
+					target="_blank"
+					rel="noopener"
+					className="shrink-0"
+					style={dialogSecondaryButtonStyle}
+				>
+					Open this roadmap as a share link
+				</a>
+			)}
 		</footer>
 	);
 }
@@ -146,7 +161,10 @@ export function DemoApp() {
 				isOpen={selectedNodeId !== null}
 				onClose={() => setSelectedNode(null)}
 			/>
-			<Narration line={demo.line} />
+			<Narration
+				line={demo.line}
+				isOver={demo.line !== null && !demo.isRunning}
+			/>
 		</div>
 	);
 }

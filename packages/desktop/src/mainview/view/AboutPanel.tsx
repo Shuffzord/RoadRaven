@@ -1,6 +1,15 @@
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	dialogPrimaryButtonStyle,
+	dialogSecondaryButtonStyle,
+} from "../components/dialogStyles";
 
-const INSTALL = "https://github.com/Shuffzord/RoadRaven#install";
+export const DEMO = "https://shuffzord.github.io/RoadRaven/demo/";
+export const PROJECT = "https://github.com/Shuffzord/RoadRaven";
+const COMMAND = "npx @roadraven/mcp";
+
+/** What RoadRaven is, in one line. */
+export const WHAT_IT_IS = "a live task tree for AI coding agents";
 
 const WITH_ROADRAVEN = [
 	"Change the roadmap, and keep it as a plain file in your project.",
@@ -11,15 +20,115 @@ const WITH_ROADRAVEN = [
 
 const HEADING = "text-[13px] font-semibold text-rv-text-primary mb-1";
 const LIST = "list-disc ml-4 text-[12px] leading-[1.5] text-rv-text-secondary";
+const TEXT = "text-[12px] leading-[1.6] text-rv-text-secondary";
+const small = { padding: "6px 12px", fontSize: 12 } as const;
+
+export function OutLink({ to, children }: { to: string; children: string }) {
+	return (
+		<a
+			href={to}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="text-rv-accent underline"
+		>
+			{children}
+		</a>
+	);
+}
+
+export function DemoButton() {
+	return (
+		<a
+			href={DEMO}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="shrink-0 whitespace-nowrap"
+			style={{ ...dialogPrimaryButtonStyle, ...small }}
+		>
+			See a live demo
+		</a>
+	);
+}
+
+function Command() {
+	const [said, setSaid] = useState("Copy");
+	const copy = () =>
+		navigator.clipboard
+			.writeText(COMMAND)
+			.then(() => setSaid("Copied"))
+			.catch(() => setSaid("Select and copy it"));
+	return (
+		<span className="inline-flex items-center gap-2">
+			<code className="px-2 py-1 rounded-[4px] bg-rv-bg-elevated text-rv-text-primary">
+				{COMMAND}
+			</code>
+			<button
+				type="button"
+				aria-label={`${said} the command`}
+				onClick={() => void copy()}
+				style={{ ...dialogSecondaryButtonStyle, ...small }}
+			>
+				{said}
+			</button>
+		</span>
+	);
+}
+
+function Everything(props: { limits: string[]; download: ReactNode }) {
+	const { limits, download } = props;
+	return (
+		<div className="grid gap-x-8 gap-y-3 md:grid-cols-2 max-w-[1100px]">
+			<div>
+				<h2 className={HEADING}>With RoadRaven itself you can</h2>
+				<ul className={LIST}>
+					{WITH_ROADRAVEN.map((line) => (
+						<li key={line}>{line}</li>
+					))}
+				</ul>
+			</div>
+			<div>
+				<h2 className={HEADING}>In this view</h2>
+				<ul className={LIST}>
+					{limits.map((limit) => (
+						<li key={limit}>{limit}</li>
+					))}
+				</ul>
+			</div>
+			<div
+				className={`md:col-span-2 flex flex-wrap items-center gap-3 ${TEXT}`}
+			>
+				<span>Start it in your browser (needs Node.js 24 or newer):</span>
+				<Command />
+				<OutLink to={`${PROJECT}#install`}>Install the desktop app</OutLink>
+				<OutLink to={PROJECT}>Project page</OutLink>
+			</div>
+			<div
+				className={`md:col-span-2 flex flex-wrap items-center gap-3 ${TEXT}`}
+			>
+				{/* A phone has no room for it in the bar. */}
+				<span className="sm:hidden">{download}</span>
+				<span>
+					To take this roadmap along, download it and open the file in RoadRaven
+					with File, Open.
+				</span>
+			</div>
+		</div>
+	);
+}
 
 /** What this page cannot do, and what RoadRaven itself adds. */
 export function AboutPanel({
 	limits,
+	download,
 	onClose,
 }: {
 	limits: string[];
+	download: ReactNode;
 	onClose(): void;
 }) {
+	// On a small screen the panel starts with what matters, and leaves the
+	// screen to the roadmap.
+	const [isShort, setIsShort] = useState(() => window.innerWidth < 768);
 	return (
 		<section
 			id="about-view"
@@ -34,42 +143,36 @@ export function AboutPanel({
 			>
 				×
 			</button>
-			<div className="grid gap-x-8 gap-y-3 md:grid-cols-2 max-w-[1100px]">
-				<div>
-					<h2 className={HEADING}>In this view</h2>
-					<ul className={LIST}>
-						{limits.map((limit) => (
-							<li key={limit}>{limit}</li>
-						))}
-					</ul>
-				</div>
-				<div>
-					<h2 className={HEADING}>With RoadRaven itself you can</h2>
-					<ul className={LIST}>
-						{WITH_ROADRAVEN.map((line) => (
-							<li key={line}>{line}</li>
-						))}
-					</ul>
-				</div>
-				<p className="md:col-span-2 text-[12px] leading-[1.7] text-rv-text-secondary">
-					To start it in your browser, run{" "}
-					<code className="px-1 py-0.5 rounded-[3px] bg-rv-bg-elevated text-rv-text-primary">
-						npx @roadraven/mcp
-					</code>{" "}
-					in a terminal (needs Node.js 24 or newer). Or{" "}
-					<a
-						href={INSTALL}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="text-rv-accent underline"
-					>
-						install the desktop app
-					</a>
-					. To take this roadmap along, download roadmap.json above and open it
-					there with File, Open.
-				</p>
-			</div>
+			{isShort ? (
+				<>
+					<p className={TEXT}>
+						You see a copy, which does not update. It was made with RoadRaven,{" "}
+						{WHAT_IT_IS}.
+					</p>
+					<div className="mt-2 flex gap-2">
+						<DemoButton />
+						<button
+							type="button"
+							onClick={() => setIsShort(false)}
+							style={{ ...dialogSecondaryButtonStyle, ...small }}
+						>
+							More about this view
+						</button>
+					</div>
+				</>
+			) : (
+				<Everything limits={limits} download={download} />
+			)}
 		</section>
+	);
+}
+
+/** What stays when the panel is closed. */
+export function MadeWith() {
+	return (
+		<footer className="[grid-area:status] px-4 py-1 text-right text-[11px] text-rv-text-secondary bg-rv-bg-toolbar border-t border-rv-border">
+			<OutLink to={PROJECT}>Made with RoadRaven</OutLink>
+		</footer>
 	);
 }
 

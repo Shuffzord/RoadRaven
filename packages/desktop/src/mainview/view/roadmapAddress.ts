@@ -1,9 +1,8 @@
 // The by-address form of a share link, `?url=<where the roadmap is>`: one
 // public https file is read, without cookies, and nothing else.
 import {
-	parseJson,
 	readCapped,
-	readRoadmap,
+	readRoadmapText,
 	type SharedRoadmap,
 	ShareProblem,
 } from "../share/sharedRoadmap";
@@ -57,11 +56,5 @@ export async function fetchRoadmap(
 	const text = await readCapped(response.body).catch((error: unknown) => {
 		throw error instanceof ShareProblem ? error : noAnswer();
 	});
-	const shared = readRoadmap(
-		parseJson(
-			text.replace(/^\uFEFF/, ""),
-			new ShareProblem("There is no valid roadmap here. The file is not JSON."),
-		),
-	);
-	return { ...shared, host: new URL(response.url).host };
+	return { ...readRoadmapText(text), host: new URL(response.url).host };
 }

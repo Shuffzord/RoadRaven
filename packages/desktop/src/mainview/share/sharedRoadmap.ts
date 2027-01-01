@@ -1,49 +1,31 @@
 // What a stranger's roadmap has to pass before the viewer shows it, whether it
 // came inside a link or from an address. Nothing in it is trusted.
-import { z } from "zod";
+import { readGitLink } from "../../../../../packages/core/src/gitLink";
 import {
-	NodeIdSchema,
 	type RoadmapNode,
 	type RoadmapSchema,
 	RoadmapSchemaSchema,
 } from "../../../../../packages/core/src/schema";
+import {
+	fromLayout,
+	type LeftOut,
+	ProofSchema,
+	type SharedProof,
+} from "./layout";
 
-/** The most a link may unpack to, and the most that is read from an address. */
+/** The most that is read from an address. */
 const MAX_BYTES = 2_000_000;
 /** More cards than this and a browser tab stops answering. */
 const MAX_NODES = 3_000;
 /** Every card looks its status and type up in these lists. */
 const MAX_LIST = 200;
+/** Characters in the name of a status, a type or a branch. */
+const MAX_NAME = 250;
 /** Levels of JSON, two for each level of cards. */
 const MAX_DEPTH = 250;
 
 /** Why a roadmap is not shown, in words for the person who opened the link. */
 export class ShareProblem extends Error {}
-
-/** What a sender can leave out. */
-export const LEFT_OUT = ["notes", "checks", "data"] as const;
-export type LeftOut = (typeof LEFT_OUT)[number];
-
-const ProofSchema = z.record(
-	NodeIdSchema,
-	z.strictObject({
-		state: z.enum(["passed", "failed", "stale", "accepted"]),
-		commit: z
-			.string()
-			.regex(/^[0-9a-f]{7,64}$/)
-			.optional(),
-		at: z.iso.datetime().optional(),
-	}),
-);
-/** The last check results the sender had, by node id. */
-export type SharedProof = z.infer<typeof ProofSchema>;
-
-/** What a link unpacks to. */
-const EnvelopeSchema = z.strictObject({
-	roadmap: z.unknown(),
-	proof: ProofSchema.optional(),
-	left: z.array(z.enum(LEFT_OUT)).optional(),
-});
 
 export interface SharedRoadmap {
 	roadmap: RoadmapSchema;
@@ -51,10 +33,22 @@ export interface SharedRoadmap {
 	left: LeftOut[];
 	/** How many cards stand for a part kept in another file. */
 	elsewhere: number;
+	/** The sender shared one branch of a larger roadmap. */
+	part: boolean;
 }
 
 const notARoadmap = (detail = "") =>
 	new ShareProblem(`There is no valid roadmap here.${detail}`);
+
+const tooBig = () =>
+	new ShareProblem(
+		"This roadmap is larger than 2 MB, the most a shared roadmap can be.",
+	);
+
+/** For a roadmap on its way out: the viewer would not read more. */
+export function refuseTooBig(json: string): void {
+	if (new TextEncoder().encode(json).length > MAX_BYTES) throw tooBig();
+}
 
 /** All of a stream as text, given up as soon as it is over the limit. */
 export async function readCapped(
@@ -70,9 +64,7 @@ export async function readCapped(
 		size += value.byteLength;
 		if (size > MAX_BYTES) {
 			void reader.cancel().catch(() => undefined);
-			throw new ShareProblem(
-				"This roadmap is larger than 2 MB, the most a shared roadmap can be.",
-			);
+			throw tooBig();
 		}
 		text += decoder.decode(value, { stream: true });
 	}
@@ -114,6 +106,27 @@ function refuseTooMany(doc: unknown): void {
 		);
 }
 
+/**
+ * A status or type is written once and drawn on every card that has it, and a
+ * branch on every card with the same id: a long name behind 3,000 cards takes
+ * gigabytes to draw.
+ */
+function refuseLongNames({ statusConfig, typeConfig, nodes }: RoadmapSchema) {
+	const names = new Set<string | undefined>();
+	const visit = (node: RoadmapNode) => {
+		names.add(node.status).add(node.type).add(readGitLink(node)?.branch);
+		node.children?.forEach(visit);
+	};
+	nodes.forEach(visit);
+	for (const entry of [...(statusConfig ?? []), ...(typeConfig ?? [])])
+		for (const text of Object.values(entry)) names.add(String(text));
+	for (const name of names)
+		if (name && name.length > MAX_NAME)
+			throw new ShareProblem(
+				`The name of a status, type or branch can have up to ${MAX_NAME} characters in a shared roadmap.`,
+			);
+}
+
 /** Takes every $ref off; answers how many cards stood for another file. */
 function dropRefs(nodes: RoadmapNode[]): number {
 	let elsewhere = 0;
@@ -139,17 +152,21 @@ export function readRoadmap(value: unknown): SharedRoadmap {
 	// The canvas would take it for "no file open" and offer to open one.
 	if (parsed.data.nodes.length === 0)
 		throw new ShareProblem("This roadmap has no cards yet.");
+	refuseLongNames(parsed.data);
 	const elsewhere = dropRefs(parsed.data.nodes);
-	return { roadmap: parsed.data, proof: {}, left: [], elsewhere };
+	return { roadmap: parsed.data, proof: {}, left: [], elsewhere, part: false };
 }
 
 /** The same for what a link unpacked to. */
-export function readEnvelope(value: unknown): SharedRoadmap {
+export function readParcel(value: unknown): SharedRoadmap {
 	refuseTooDeep(value);
-	const envelope = EnvelopeSchema.safeParse(value);
-	if (!envelope.success) throw notARoadmap();
-	const { roadmap, proof = {}, left = [] } = envelope.data;
-	return { ...readRoadmap(roadmap), proof, left };
+	const parcel = fromLayout(value);
+	if (!parcel) throw notARoadmap();
+	const shared = readRoadmap(parcel.roadmap);
+	const proof = ProofSchema.safeParse(parcel.proof);
+	if (!proof.success) throw notARoadmap();
+	const { left, elsewhere, part } = parcel;
+	return { ...shared, proof: proof.data, left, elsewhere, part };
 }
 
 export function parseJson(text: string, problem: ShareProblem): unknown {
@@ -159,3 +176,12 @@ export function parseJson(text: string, problem: ShareProblem): unknown {
 		throw problem;
 	}
 }
+
+/** The text of a roadmap file, from an address or from the visitor's disk. */
+export const readRoadmapText = (text: string): SharedRoadmap =>
+	readRoadmap(
+		parseJson(
+			text.replace(/^\uFEFF/, ""),
+			notARoadmap(" The file is not JSON."),
+		),
+	);

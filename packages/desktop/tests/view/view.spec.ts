@@ -1,7 +1,6 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateRawSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import {
@@ -12,18 +11,25 @@ import {
 import { readers } from "../../../../plugins/claude-code/src/plans/readers/index";
 import { createPlanSync } from "../../../../plugins/claude-code/src/plans/watch";
 import type { CheckState } from "../../../../shared/checks";
+import { DEMO_LINK } from "../../src/mainview/demo/demoLink";
 import {
 	NODE_CARD_ATTR,
 	NODE_STATUS_ATTR,
 } from "../../src/mainview/lib/domContract";
 import {
-	makeShareLink,
-	type ShareChoice,
-	VIEW_URL,
-} from "../../src/mainview/share/shareLink";
+	LOGO_FX_EVENT,
+	LOGO_FX_VARIANT,
+} from "../../src/mainview/lib/logoFx/constants";
+import { type ShareChoice, VIEW_URL } from "../../src/mainview/share/shareLink";
+import { forge, makeLink } from "../helpers/shareLink";
 
 const SAMPLES = join(__dirname, "../../../../samples");
-const EVERYTHING: ShareChoice = { notes: true, checks: true, data: true };
+const EVERYTHING: ShareChoice = {
+	notes: true,
+	checks: true,
+	links: true,
+	data: true,
+};
 const CARD = `[${NODE_CARD_ATTR}]`;
 const ADDRESS = "https://files.example/roadmap.json";
 const COMMIT = "4be1c0d4be1c0d4be1c0d4be1c0d4be1c0d4be1c";
@@ -58,7 +64,7 @@ async function open(
 	choice = EVERYTHING,
 	states: Record<string, CheckState> = {},
 ): Promise<string> {
-	const { link, length } = await makeShareLink(doc, states, choice);
+	const { link, length } = await makeLink(doc, states, choice);
 	expect(link, `${length} characters`).not.toBeNull();
 	await openLink(page, link as string);
 	await expect(page.locator(CARD).first()).toBeVisible();
@@ -83,7 +89,7 @@ async function openAddress(page: Page, doc: RoadmapSchema): Promise<void> {
 /** The roadmap the page holds, as its own Download button gives it. */
 async function downloaded(page: Page): Promise<unknown> {
 	const waiting = page.waitForEvent("download");
-	await page.getByRole("button", { name: "Download roadmap.json" }).click();
+	await page.getByRole("button", { name: "Download this roadmap" }).click();
 	const file = await waiting;
 	expect(file.suggestedFilename()).toBe("roadmap.json");
 	return JSON.parse(readFileSync(await file.path(), "utf8"));
@@ -97,8 +103,22 @@ function expected({ revision: _, ...doc }: RoadmapSchema): unknown {
 	return JSON.parse(JSON.stringify({ ...doc, nodes: doc.nodes.map(bare) }));
 }
 
+/** The page has chosen how deep the tree opens: in its first frames. */
+const settled = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<void>((done) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => done()));
+			}),
+	);
+
 /** Every card on the canvas says what its node says, notes included. */
 async function expectSameOnCanvas(page: Page, doc: RoadmapSchema) {
+	await expect(page.locator(CARD).first()).toBeVisible();
+	// A large roadmap opens folded: open every card there is.
+	const openAll = page.getByRole("button", { name: "Open all cards" });
+	await settled(page);
+	if (await openAll.isVisible()) await openAll.click();
 	const shown = await page.locator(CARD).evaluateAll(
 		(cards, [id, status]) =>
 			cards.map((c) => ({
@@ -131,8 +151,8 @@ const samples = readdirSync(SAMPLES).filter((f) => f.endsWith(".json"));
 for (const file of samples) {
 	test(`samples/${file} is shown as it was shared`, async ({ page }) => {
 		const doc = parse(join(SAMPLES, file));
-		const inLink = (await makeShareLink(doc, {}, EVERYTHING)).link !== null;
-		// gsd-roadmap is over the limit for a link: it goes by address.
+		const inLink = (await makeLink(doc, {}, EVERYTHING)).link !== null;
+		// With everything in it, gsd-roadmap is over the limit: by address.
 		expect(inLink).toBe(file !== "gsd-roadmap.json");
 		await (inLink ? open(page, doc) : openAddress(page, doc));
 		await expectSameOnCanvas(page, doc);
@@ -152,6 +172,20 @@ for (const plan of readdirSync(join(SAMPLES, "fixtures/plans"))) {
 		expect(outside.get(page)).toEqual([]);
 	});
 }
+
+test("a roadmap too big for a link is shown from its address", async ({
+	page,
+}) => {
+	const doc = parse(join(SAMPLES, "cfa-l1/topic-04-fsa.json"));
+	expect((await makeLink(doc, {}, EVERYTHING)).link).toBeNull();
+	await openAddress(page, doc);
+	await expectSameOnCanvas(page, doc);
+	// The file as it is there, its edit counter too.
+	const { revision } = doc;
+	const whole = { ...(expected(doc) as RoadmapSchema), revision };
+	expect(await downloaded(page)).toEqual(whole);
+	expect(outside.get(page)).toEqual([ADDRESS]);
+});
 
 test("a card opens with its notes, folds, and nothing can be edited", async ({
 	page,
@@ -184,6 +218,7 @@ test.describe("about this view", () => {
 				status: "completed",
 				notes: "![chart](https://evil.example/x.png)",
 				metadata: { agent: "x" },
+				git: { repo: "a/b", pr: 7 },
 				check: { run: ["bun", "test"] },
 				children: [{ id: "b", title: "B", status: "blocked", $ref: "b.json" }],
 			},
@@ -205,15 +240,34 @@ test.describe("about this view", () => {
 		);
 		await expect(panel(page)).not.toContainText("left out");
 		await expect(panel(page)).toContainText("npx @roadraven/mcp");
+		const bar = page.getByRole("banner");
+		await expect(bar).toContainText("a live task tree for AI coding agents");
+		await expect(
+			bar.getByRole("link", { name: "See a live demo" }),
+		).toHaveAttribute("href", "https://shuffzord.github.io/RoadRaven/demo/");
+		await page.getByRole("button", { name: "Copy the command" }).click();
+		await expect(panel(page)).toContainText(/Copied|Select and copy it/);
 		await expect(page.locator(CARD).first()).toContainText(
-			"✓ Passed at 4be1c0d (recorded)",
+			"✓ Passed at commit 4be1c0d, as recorded by the sender",
 		);
+		await page.locator(CARD).first().click();
+		const card = page.getByRole("complementary", { name: "Node details" });
+		await expect(card).toContainText("Card details");
+		await expect(card).toContainText(
+			"Passed at commit 4be1c0d, as recorded by the sender",
+		);
+		await expect(card.getByText(/^ID$/)).toHaveCount(0);
 	});
 
 	test("says what the sender left out", async ({ page }) => {
-		await open(page, doc, { notes: false, checks: false, data: false }, states);
+		await open(
+			page,
+			doc,
+			{ notes: false, checks: false, links: false, data: false },
+			states,
+		);
 		await expect(panel(page)).toContainText(
-			"The sender left out: notes, checks, other tool data.",
+			"The sender left out: notes, checks, other tool data, branch and pull request links.",
 		);
 		await expect(panel(page)).not.toContainText("Pictures");
 		await expect(panel(page)).not.toContainText("Check results");
@@ -236,6 +290,9 @@ test.describe("about this view", () => {
 		await page.keyboard.press("Enter");
 		await expect(panel(page)).toHaveCount(0);
 		await expect(button).toBeFocused();
+		await expect(
+			page.getByRole("link", { name: "Made with RoadRaven" }),
+		).toBeVisible();
 		await page.keyboard.press("Enter");
 		await expect(panel(page)).toBeVisible();
 		// Reached with Tab alone from the top of the page.
@@ -252,10 +309,16 @@ test.describe("about this view", () => {
 
 	test("works on a phone without covering the cards", async ({ page }) => {
 		await page.setViewportSize({ width: 375, height: 667 });
-		await open(page, doc);
+		// All 15 cards would be too small to read on a phone.
+		await open(page, parse(join(SAMPLES, "getting-started.json")));
+		await expect(page.locator(CARD)).toHaveCount(4);
 		const canvas = await page.getByRole("application").boundingBox();
 		const about = await panel(page).boundingBox();
-		expect(canvas?.height).toBeGreaterThan(250);
+		expect(canvas?.height).toBeGreaterThan(450);
+		// The next step is there without scrolling; the rest is one tap away.
+		await expect(
+			panel(page).getByRole("link", { name: "See a live demo" }),
+		).toBeInViewport({ ratio: 1 });
 		expect((canvas?.y ?? 0) + (canvas?.height ?? 0)).toBeLessThanOrEqual(
 			(about?.y ?? 0) + 1,
 		);
@@ -268,6 +331,167 @@ test.describe("about this view", () => {
 		await expect.poll(async () => (await card.boundingBox())?.width).toBe(375);
 		await card.getByRole("button", { name: "Close panel" }).click();
 		await expect(page.locator(CARD).first()).toBeVisible();
+		await panel(page).getByRole("button", { name: /^More/ }).click();
+		await expect(panel(page)).toContainText("It does not update");
+		await expect(
+			panel(page).getByRole("button", { name: "Download this roadmap" }),
+		).toBeVisible();
+	});
+
+	test("one click opens one more level of a deep tree", async ({ page }) => {
+		const level = (depth: number, id: string): RoadmapNode => ({
+			id,
+			title: id,
+			status: "blocked",
+			children:
+				depth < 4
+					? [1, 2, 3, 4].map((n) => level(depth + 1, `${id}.${n}`))
+					: undefined,
+		});
+		// 341 cards on five levels.
+		const deep = { ...doc, nodes: [level(0, "r")] };
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, deep);
+		await settled(page);
+		const shown = await page.locator(CARD).count();
+		expect(shown).toBe(5);
+		for (const [id, now] of [
+			["r.1", 9],
+			["r.1.2", 13],
+			["r.1.2.1", 17],
+		] as const) {
+			await page
+				.locator(`[${NODE_CARD_ATTR}="${id}"]`)
+				.getByRole("button")
+				.click();
+			await expect(page.locator(CARD)).toHaveCount(now);
+			await page.getByRole("button", { name: "Fit" }).click();
+		}
+		await page.getByRole("button", { name: "Open all cards" }).click();
+		await expect(page.locator(CARD)).toHaveCount(341);
+	});
+
+	test("the fold button covers no line of a card", async ({ page }) => {
+		const states: Record<string, CheckState> = {};
+		const check = { run: ["ls"] };
+		const nodes = (["passed", "stale", "failed", "accepted"] as const).map(
+			(state): RoadmapNode => {
+				states[state] = { nodeId: state, state, commit: COMMIT };
+				const children = [{ id: `${state}-1`, title: "C", status: "blocked" }];
+				return {
+					id: state,
+					title: state,
+					status: "completed",
+					check,
+					children,
+				};
+			},
+		);
+		const root = { id: "r", title: "R", status: "blocked", children: nodes };
+		await open(page, { ...doc, nodes: [root] }, EVERYTHING, states);
+		await settled(page);
+		const covered = await page.locator(CARD).evaluateAll((cards) =>
+			cards.flatMap((card) => {
+				const button = card.querySelector("button")?.getBoundingClientRect();
+				const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+				const hit: (string | null)[] = [];
+				for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+					if (!button || t.parentElement?.closest("button")) continue;
+					const range = document.createRange();
+					range.selectNodeContents(t);
+					for (const r of range.getClientRects())
+						if (
+							r.right > button.left &&
+							r.left < button.right &&
+							r.bottom > button.top &&
+							r.top < button.bottom
+						)
+							hit.push(t.textContent);
+				}
+				return hit;
+			}),
+		);
+		expect(covered).toEqual([]);
+		// And no card runs into the one below it.
+		const gaps = await page.locator(CARD).evaluateAll((cards) => {
+			const boxes = cards.map((card) => card.getBoundingClientRect());
+			return boxes.some((a) =>
+				boxes.some(
+					(b) =>
+						a !== b &&
+						a.left < b.right &&
+						b.left < a.right &&
+						a.top < b.bottom &&
+						b.top < a.bottom,
+				),
+			);
+		});
+		expect(gaps).toBe(false);
+	});
+
+	test.describe("on a sharp screen", () => {
+		test.use({ deviceScaleFactor: 3 });
+		test("the raven's idle effect runs", async ({ page }) => {
+			const errors: string[] = [];
+			page.on("pageerror", (e) => errors.push(e.message));
+			await open(page, doc);
+			await page.evaluate(
+				([name, variant]) =>
+					window.dispatchEvent(new CustomEvent(name, { detail: { variant } })),
+				[LOGO_FX_EVENT, LOGO_FX_VARIANT.BIT_DRIFT],
+			);
+			await settled(page);
+			expect(errors).toEqual([]);
+		});
+	});
+
+	test("code in notes has a fixed-width font", async ({ page }) => {
+		const notes = "Some `inline` code\n\n```\nblock\n```";
+		await open(page, { ...doc, nodes: [{ ...doc.nodes[0], notes }] });
+		await page.locator(CARD).first().click();
+		const code = page.locator(".markdown-notes code");
+		await expect(code).toHaveCount(2);
+		const widths = await code.evaluateAll((all) =>
+			all.map((el) => {
+				const pen = document.createElement("canvas").getContext("2d");
+				if (!pen) return null;
+				pen.font = `20px ${getComputedStyle(el).fontFamily}`;
+				return pen.measureText("iii").width === pen.measureText("WWW").width;
+			}),
+		);
+		expect(widths).toEqual([true, true]);
+	});
+
+	test("opens as many levels as can be read, and says so", async ({ page }) => {
+		const readable = async () => {
+			await settled(page);
+			const heights = await page
+				.locator(CARD)
+				.evaluateAll((all) => all.map((c) => c.getBoundingClientRect().width));
+			// 220 px wide at full size.
+			return Math.min(...heights) / 220;
+		};
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, parse(join(SAMPLES, "parenting-roadmap.json")));
+		await expect(page.locator(CARD)).toHaveCount(8);
+		expect(await readable()).toBeGreaterThan(0.44);
+		await expect(panel(page)).toContainText("The first 2 levels are open");
+		await page.getByRole("button", { name: "Open all cards" }).click();
+		await expect(page.locator(CARD)).toHaveCount(55);
+		// The reader can turn the tree, and all of it stays in view.
+		await page.getByRole("button", { name: "Left to right" }).click();
+		await expect(
+			page.getByRole("button", { name: "Top to bottom" }),
+		).toBeVisible();
+
+		await page.goto("about:blank");
+		await openLink(page, `./${DEMO_LINK}`);
+		await expect(panel(page)).toContainText(/The first \d levels are open/);
+		await page.goto("about:blank");
+		await open(page, parse(join(SAMPLES, "getting-started.json")));
+		await expect(page.locator(CARD)).toHaveCount(15);
+		expect(await readable()).toBeGreaterThan(0.44);
+		await expect(panel(page)).not.toContainText("levels are open");
 	});
 
 	test("has no serious accessibility finding", async ({ page }) => {
@@ -280,6 +504,88 @@ test.describe("about this view", () => {
 	});
 });
 
+test.describe("a file from the visitor's own disk", () => {
+	const door = (page: Page) =>
+		page.getByRole("heading", { name: "Open a roadmap" });
+	const drop = (page: Page, name: string, text: string) =>
+		page.evaluate(
+			([fileName, body]) => {
+				const data = new DataTransfer();
+				data.items.add(new File([body], fileName));
+				const init = { dataTransfer: data, bubbles: true, cancelable: true };
+				document.body.dispatchEvent(new DragEvent("dragover", init));
+				document.body.dispatchEvent(new DragEvent("drop", init));
+			},
+			[name, text],
+		);
+
+	test("is opened from the plain address, and sent nowhere", async ({
+		page,
+	}) => {
+		const file = join(SAMPLES, "hello-world.json");
+		await page.goto("./");
+		await expect(door(page)).toBeVisible();
+		const waiting = page.waitForEvent("filechooser");
+		await page.getByRole("button", { name: "Open a file" }).click();
+		await (await waiting).setFiles(file);
+		await expectSameOnCanvas(page, parse(file));
+		await expect(
+			page.getByRole("region", { name: "About this view" }),
+		).toContainText("This is the file you opened. It stays in this tab.");
+		expect(outside.get(page)).toEqual([]);
+	});
+
+	test("can be dropped, over an open roadmap too, and a bad one says so", async ({
+		page,
+	}) => {
+		await page.goto("./");
+		await expect(door(page)).toBeVisible();
+		const text = (name: string) => readFileSync(join(SAMPLES, name), "utf8");
+		await drop(page, "a.json", text("getting-started.json"));
+		await expect(page.locator(CARD)).toHaveCount(15);
+		await page.locator(CARD).nth(2).click();
+		await drop(page, "b.json", text("hello-world.json"));
+		await expect(page.locator(CARD)).toHaveCount(4);
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+			parse(join(SAMPLES, "hello-world.json")).title,
+		);
+		await drop(page, "c.json", "{}");
+		await expect(page.getByRole("alert")).toContainText(/no valid roadmap/);
+		await drop(page, "d.json", " ".repeat(2_000_001));
+		await expect(page.getByRole("alert")).toContainText(/2 MB/);
+		await drop(page, "a.json", text("getting-started.json"));
+		await expect(page.locator(CARD)).toHaveCount(15);
+		expect(outside.get(page)).toEqual([]);
+	});
+
+	test("the plain address offers samples that the page can read", async ({
+		page,
+	}) => {
+		await page.goto("./");
+		const links = page.getByRole("link").filter({ hasNotText: /is|demo/ });
+		const hrefs = await links.evaluateAll((all) =>
+			all.map((a) => a.getAttribute("href") ?? ""),
+		);
+		const samplesOffered = hrefs.filter((href) => href.startsWith("?url="));
+		expect(samplesOffered).toHaveLength(3);
+		for (const href of samplesOffered)
+			parse(join(SAMPLES, href.split("/samples/")[1]));
+	});
+});
+
+test("one branch says that it is a part of a larger roadmap", async ({
+	page,
+}) => {
+	const doc = parse(join(SAMPLES, "gsd-roadmap.json"));
+	const branch = doc.nodes[0].children?.[0] as RoadmapNode;
+	const { link } = await makeLink(doc, {}, EVERYTHING, branch.id);
+	await openLink(page, link as string);
+	await expectSameOnCanvas(page, { ...doc, nodes: [branch] });
+	await expect(
+		page.getByRole("region", { name: "About this view" }),
+	).toContainText("This is one part of a larger roadmap.");
+});
+
 test.describe("what nobody should trust", () => {
 	const message = (page: Page) => page.getByRole("alert");
 	const refused = async (page: Page, where: string, text: RegExp) => {
@@ -287,17 +593,15 @@ test.describe("what nobody should trust", () => {
 		await expect(message(page)).toContainText(text);
 		await expect(page.locator(CARD)).toHaveCount(0);
 	};
-	const forge = (text: string) =>
-		`#v1.${deflateRawSync(text).toString("base64url")}`;
+	const ONE = { t: "T", s: ["blocked"], n: ["A"] };
 
 	test("links that hold no roadmap end in a message", async ({ page }) => {
 		const cases: [string, RegExp][] = [
-			["", /holds none/],
 			["#hello", /not a roadmap link/],
 			["#v1.%00", /cut off or damaged/],
 			["#v1.AAAA", /cut off or damaged/],
-			[forge('{"roadmap":{"nodes":7}}'), /no valid roadmap/],
-			[forge(" ".repeat(9_000_000)), /2 MB/],
+			[await forge({ ...ONE, k: [7] }), /no valid roadmap/],
+			["#v1.____AAABAgME", /cut off or damaged/],
 		];
 		for (const [where, text] of cases) {
 			await page.goto("about:blank");
@@ -390,21 +694,17 @@ test.describe("what nobody should trust", () => {
 			fill("![["),
 			fill("|a|b|\n|-|-|\n"),
 			`${"|a".repeat(90)}|\n${"|-".repeat(90)}|\n${fill("|x\n")}`,
-			"![".repeat(200_000),
+			"![".repeat(80_000),
 		];
-		const nodes = notes.map((text, i) => ({
-			id: `n${i}`,
-			title: `n${i}`,
-			status: "blocked",
-			notes: text,
-		}));
-		const roadmap = {
-			version: "1.0",
-			title: "T",
-			nodes: [{ id: "r", title: "R", status: "blocked", children: nodes }],
+		const nodes = notes.map((_, i) => ({ id: `n${i + 2}` }));
+		const layout = {
+			...ONE,
+			n: ["R", ...nodes.map(({ id }) => id)],
+			k: [notes.length],
+			o: [0, ...notes],
 		};
 		const start = Date.now();
-		await page.goto(`./${forge(JSON.stringify({ roadmap }))}`);
+		await page.goto(`./${await forge(layout)}`);
 		await expect(page.locator(CARD).first()).toBeVisible();
 		const took = [Date.now() - start];
 		for (const { id } of nodes) {
@@ -422,15 +722,14 @@ test.describe("what nobody should trust", () => {
 	});
 
 	test("a roadmap without cards offers nothing to open", async ({ page }) => {
-		const roadmap = { version: "1.0", title: "T", nodes: [] };
-		await refused(page, `./${forge(JSON.stringify({ roadmap }))}`, /no cards/);
-		await expect(page.getByRole("button")).toHaveCount(0);
+		await refused(page, `./${await forge({ ...ONE, n: [] })}`, /no cards/);
+		await expect(page.getByRole("button")).toHaveText(["Open a file"]);
 	});
 
 	test("another link pasted into the same tab is opened", async ({ page }) => {
 		await open(page, parse(join(SAMPLES, "hello-world.json")));
 		const doc = parse(join(SAMPLES, "node-checks.json"));
-		const { link } = await makeShareLink(doc, {}, EVERYTHING);
+		const { link } = await makeLink(doc, {}, EVERYTHING);
 		await openLink(page, link as string);
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText(doc.title);
 	});
