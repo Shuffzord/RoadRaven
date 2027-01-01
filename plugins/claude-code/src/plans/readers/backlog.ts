@@ -210,21 +210,28 @@ function projectsOf(
 }
 
 /** The projects a workspace's config lists, in its order (src/file-system/workspace.ts:124-243). */
-const mounted = (p: Project, all: Project[]): Project[] =>
-	(p.config?.projects ?? []).flatMap((rel) => {
+function mounted<T>(p: Project, byRoot: Map<string, T>): T[] {
+	return (p.config?.projects ?? []).flatMap((rel) => {
 		const root = walk(p.root, rel);
-		return all.filter((c) => c.root === root && c !== p);
+		if (root === undefined || root === p.root) return [];
+		const found = byRoot.get(root);
+		return found ? [found] : [];
 	});
+}
 
 /** A workspace, then its projects: the order of `backlog workspace list`. */
 function inWorkspaceOrder(all: Project[]): Project[] {
+	const byRoot = new Map(all.map((p) => [p.root, p]));
 	const out = new Set<Project>();
-	const visit = (p: Project) => {
-		if (out.has(p)) return;
-		out.add(p);
-		for (const child of mounted(p, all)) visit(child);
-	};
-	for (const p of all) visit(p);
+	for (const first of all) {
+		// Depth first without recursion: workspaces can be nested without end.
+		const next = [first];
+		for (let p = next.pop(); p; p = next.pop()) {
+			if (out.has(p)) continue;
+			out.add(p);
+			for (const child of mounted(p, byRoot).reverse()) next.push(child);
+		}
+	}
 	return [...out];
 }
 
@@ -281,32 +288,46 @@ const NO_STATUS = "No Status";
  * the last is finished (src/utils/terminal-status.ts:3-7, 35-45). A name says
  * nothing there; names are read only where no config lists the statuses.
  */
-function category(name: string, order: string[] | undefined): Category {
+function category(
+	name: string,
+	order: string[] | undefined,
+	at: number,
+): Category {
 	if (name === NO_STATUS) return "open";
 	if (!order)
 		return (
 			CATEGORIES.find(([, pattern]) => pattern.test(name))?.[0] ?? "active"
 		);
-	const at = order.indexOf(name);
 	if (at >= 0 && at === order.length - 1) return "done";
 	return at === 0 || name === DRAFT ? "open" : "active";
 }
 
 /** The statuses one backlog folder uses, spelled as its config spells them. */
 class Statuses {
+	/** The config's spelling of a status, by its lower-case form. */
+	private readonly spelled = new Map<string, string>();
+	/** Where the config lists a status first. */
+	private readonly place = new Map<string, number>();
+
 	constructor(
 		private readonly all: Map<string, PlanStatus>,
 		private readonly order: string[] | undefined,
 	) {
+		(order ?? []).forEach((name, at) => {
+			const lower = name.trim().toLowerCase();
+			if (!this.spelled.has(lower)) this.spelled.set(lower, name);
+			if (!this.place.has(name)) this.place.set(name, at);
+		});
 		for (const name of order ?? []) this.add(name);
 	}
 
 	add(name: string): string {
-		const lower = name.trim().toLowerCase();
-		const id =
-			this.order?.find((s) => s.trim().toLowerCase() === lower) ?? name;
-		if (!this.all.has(id))
-			this.all.set(id, { id, label: id, category: category(id, this.order) });
+		const id = this.spelled.get(name.trim().toLowerCase()) ?? name;
+		if (!this.all.has(id)) {
+			const at = this.place.get(id) ?? -1;
+			const of = category(id, this.order, at);
+			this.all.set(id, { id, label: id, category: of });
+		}
 		return id;
 	}
 
@@ -487,10 +508,11 @@ function inListOrder(tasks: Placed[], config: Config | undefined): Placed[] {
 		const n = Number(str(meta.ordinal) || Number.NaN);
 		return Number.isNaN(n) ? Number.POSITIVE_INFINITY : n;
 	};
-	const rank = ({ meta }: Item) => {
-		const at = priorities.indexOf(priority(str(meta.priority)));
-		return at < 0 ? 0 : priorities.length - at;
-	};
+	const ranks = new Map<string, number>();
+	priorities.forEach((name, at) => {
+		if (!ranks.has(name)) ranks.set(name, priorities.length - at);
+	});
+	const rank = ({ meta }: Item) => ranks.get(priority(str(meta.priority))) ?? 0;
 	const sorted = [...tasks].sort((a, b) => {
 		const [x, y] = [ordinal(a.item), ordinal(b.item)];
 		if (x !== y) return x < y ? -1 : 1;
@@ -534,6 +556,38 @@ function parentFinder(placed: Placed[]): (p: Placed) => Placed | undefined {
 }
 
 /**
+ * What a task takes from the chain of parents above it, worked out once per
+ * task however long the chain: `own` answers for a task that knows, the others
+ * take their parent's answer, `top` where the chain ends and `round` where it
+ * comes round again.
+ */
+function fromChain<T>(
+	parentOf: (p: Placed) => Placed | undefined,
+	own: (p: Placed) => T | undefined,
+	top: T,
+	round: T,
+): (p: Placed) => T {
+	const known = new Map<Placed, T>();
+	const answerAt = (at: Placed | undefined, path: Set<Placed>) => {
+		if (!at) return top;
+		if (path.has(at)) return round;
+		return known.has(at) ? known.get(at) : own(at);
+	};
+	return (p) => {
+		const path = new Set<Placed>();
+		let at: Placed | undefined = p;
+		let answer = answerAt(at, path);
+		while (at && answer === undefined) {
+			path.add(at);
+			at = parentOf(at);
+			answer = answerAt(at, path);
+		}
+		for (const passed of path) known.set(passed, answer as T);
+		return answer as T;
+	};
+}
+
+/**
  * Hang each subtask under its parent, in id order as the tool lists subtasks
  * (src/utils/task-subtasks.ts:15, 46). Returned are the other tasks, by the
  * milestone that holds them (null: none). A subtask that names a milestone
@@ -544,23 +598,21 @@ function nest(
 	milestones: Milestones,
 ): Map<PlanNode | null, Placed[]> {
 	const parentOf = parentFinder(placed);
-	/** The task and the parents above it, until one comes round again. */
-	const chain = (p: Placed) => {
-		const seen = new Set<Placed>();
-		let at: Placed | undefined = p;
-		for (; at && !seen.has(at); at = parentOf(at)) seen.add(at);
-		return { seen: [...seen], loops: at !== undefined };
-	};
+	/** Do the parents above a task come round again. */
+	const loops = fromChain<boolean>(parentOf, () => undefined, false, true);
 	/** The milestone a task is in: the one it names, else its parent's. */
-	const homeOf = (p: Placed): PlanNode | null => {
-		const named = chain(p)
-			.seen.map((at) => str(at.item.meta.milestone))
-			.find(Boolean);
-		return named ? milestones.get(named) : null;
-	};
+	const homeOf = fromChain<PlanNode | null>(
+		parentOf,
+		(p) => {
+			const named = str(p.item.meta.milestone);
+			return named ? milestones.get(named) : undefined;
+		},
+		null,
+		null,
+	);
 	const tops = new Map<PlanNode | null, Placed[]>();
 	for (const p of placed) {
-		const parent = chain(p).loops ? undefined : parentOf(p);
+		const parent = loops(p) ? undefined : parentOf(p);
 		const home = homeOf(p);
 		if (parent && home === homeOf(parent)) {
 			parent.node.children?.push(p.node);
@@ -613,6 +665,10 @@ class Milestones {
 	private readonly named = new Map<string, PlanNode>();
 	private readonly nodes = new Map<Item, PlanNode>();
 	private readonly archived = new Set<PlanNode>();
+	/** The milestone file with an id; null when several have it. */
+	private readonly byId = new Map<string, Item | null>();
+	/** Those now shown under a workspace's milestone. */
+	private readonly taken = new Set<PlanNode>();
 
 	constructor(
 		private readonly files: Item[],
@@ -623,6 +679,8 @@ class Milestones {
 			if (m.folder === "archive/milestones") this.archived.add(node);
 			this.nodes.set(m, node);
 			this.groups.push(node);
+			const id = m.id.trim().toLowerCase();
+			this.byId.set(id, this.byId.has(id) ? null : m);
 		}
 		// A task may name one by its id or by a title no other has, and an
 		// active one comes before an archived one (src/core/milestone-lifecycle.ts:527-569).
@@ -677,23 +735,23 @@ class Milestones {
 	 * (src/core/milestone-links.ts:131-153).
 	 */
 	take(id: string, creationKey: string | undefined): PlanNode | undefined {
-		const key = id.trim().toLowerCase();
-		const [m, ...more] = this.files.filter(
-			(f) => f.id.trim().toLowerCase() === key,
-		);
+		const m = this.byId.get(id.trim().toLowerCase());
 		const node = m && this.nodes.get(m);
-		const at = node ? this.shown().indexOf(node) : -1;
 		const same = (str(m?.meta.creation_key) || undefined) === creationKey;
-		if (!node || at < 0 || more.length > 0 || !same) return undefined;
-		this.groups.splice(this.groups.indexOf(node), 1);
+		if (!node || !this.isShown(node) || !same) return undefined;
+		this.taken.add(node);
+		node.status = this.statuses.rollUp(tasksOf(node));
 		return node;
 	}
 
 	/** An archived milestone shows only while some task still names it. */
+	private isShown(g: PlanNode): boolean {
+		if (this.taken.has(g)) return false;
+		return Boolean(g.children?.length) || !this.archived.has(g);
+	}
+
 	shown(): PlanNode[] {
-		const shown = this.groups.filter(
-			(g) => g.children?.length || !this.archived.has(g),
-		);
+		const shown = this.groups.filter((g) => this.isShown(g));
 		for (const g of shown) g.status = this.statuses.rollUp(tasksOf(g));
 		return shown;
 	}
@@ -738,22 +796,30 @@ const projectKey = ({ root }: Project) =>
 		.replace(/[^a-z0-9_-]+/g, "-")
 		.replace(/^[-_]+|[-_]+$/g, "");
 
+/** The projects a workspace mounts, by the name its links use; of two with one name, the first. */
+function mountedByKey(
+	project: Project,
+	byRoot: Map<string, Group>,
+): Map<string, Group> {
+	const out = new Map<string, Group>();
+	for (const g of mounted(project, byRoot).reverse())
+		out.set(projectKey(g.project), g);
+	return out;
+}
+
 /**
  * A workspace's milestone shows the project milestones it links to under it,
  * named as `backlog milestone list` names them: "[web] Launch"
  * (src/core/milestone-links.ts:63-103).
  */
 function link(groups: Group[]): void {
-	const projects = groups.map((g) => g.project);
+	const byRoot = new Map(groups.map((g) => [g.project.root, g]));
 	for (const { project, milestones } of groups) {
-		const mounts = mounted(project, projects);
+		const targets = mountedByKey(project, byRoot);
 		for (const { from, to } of milestones.links) {
 			const m = /^([^:]*)::([^#]*)(?:#(.*))?$/.exec(to);
-			const key = m?.[1].toLowerCase();
-			const target = groups.find(
-				(g) => mounts.includes(g.project) && projectKey(g.project) === key,
-			);
-			const node = m && target?.milestones.take(m[2], m[3]);
+			const key = m?.[1].toLowerCase() ?? "";
+			const node = m && targets.get(key)?.milestones.take(m[2], m[3]);
 			if (!node) continue;
 			node.title = `[${key}] ${node.title}`;
 			node.stableKey = `milestone:${key}::${m[2].toLowerCase()}`;
