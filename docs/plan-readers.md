@@ -311,8 +311,8 @@ installed instead of Playwright's.
 - When the command creates `.roadraven/`, it puts a `.gitignore` in it, so the
   folder stays out of `git status`. A `.roadraven/` that was already there is
   left as it is: add the view to your own ignore rules if you need to.
-- A file over 2.5 MB is not read, and a line over 1,000 characters is cut; the
-  command says which file.
+- A file over 2.5 MB is not read, and a line over 1,000 characters is cut,
+  except in `.json` and `.toml` files; the command says which file.
 - **A plan file that cannot be read** (over 2.5 MB, not permitted, broken JSON,
   or in a Git merge conflict) is named by the command. While RoadRaven keeps
   running, the tree goes on showing what it last read of that file.
