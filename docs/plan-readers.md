@@ -46,21 +46,64 @@ progress: the feature `feature.json` names, else the only partly ticked one.
 
 ![Left: spec-kit plan files for a bike shop. Right: the same plan as a tree in RoadRaven's browser tab, its cards coloured done, in progress and not started](../screenshots/plan-readers/spec-kit.png)
 
-### GSD (Get Shit Done, now GSD Core)
+### GSD (GSD Core, before that Get Shit Done)
 
-**Read:** `.planning/`: `ROADMAP.md`, `STATE.md`, and under `phases/` each
-`{phase}-{plan}-PLAN.md` with its `-SUMMARY.md` and `-VERIFICATION.md` files.
-Phase folders with a `project_code` prefix are read too.
+Checked against `@opengsd/gsd-core` 1.26.0, the current release of the tool
+that was published as `get-shit-done-cc` before. Where the two disagree, the
+cards follow gsd-core.
 
-**Not read yet** (GSD Core): workstreams (`.planning/workstreams/<name>/`), and
-the tasks inside nested `phases/<phase>/plans/PLAN-NN.md` files; the plans
-listed in the roadmap still show.
+**Read:** under `.planning/`: `ROADMAP.md`, `STATE.md`, `MILESTONES.md`,
+`config.json`, the archives `milestones/<version>-ROADMAP.md` and
+`milestones/<version>-phases/`, and in each folder of `phases/` the plan files
+with their `SUMMARY` and `VERIFICATION` files. A plan file is
+`{phase}-{plan}-PLAN.md`, the same with a slug before `-PLAN.md`, `PLAN.md`,
+`{phase}-PLAN-{plan}-….md` or `plans/PLAN-NN-….md`. Also read: `quick/`,
+`todos/pending/` and `seeds/`.
 
-Phases and plans come from the roadmap and the `phases/` folders, and each
-`<task>` block of a plan is a card under it. A summary file completes a plan,
-roadmap ticks complete plans and phases, and `STATE.md` names the plan in
-progress. GSD records no progress per task, so the tasks of an unfinished plan
-show as not started.
+**Workstreams:** each `.planning/workstreams/<name>/` holds a roadmap, a state
+file and phases of its own. It shows as a card with the workstream's name and
+its phases under it. Todos and `config.json` are shared and stay in
+`.planning/`.
+
+**Phase ids:** numbers (`Phase 2`, `Phase 02.1`), milestone-prefixed ids
+(`Phase 2-01`, folder `02-01-slug`), bracket ids (`[TL.01] 02`, folder
+`TL.01-02-slug`), a `project_code` before the folder's number (`TL-01-slug`),
+and, where `config.json` says `phase_naming: custom`, custom ids (`Phase PAY:`,
+folder `PAY-slug`).
+
+Each phase is a card, each of its plan files a card under it, named by the
+plan's objective, and each `<task>` block a card under the plan. A phase
+with no plan files yet shows the plans its roadmap section lists, as not
+started. The statuses are the tool's own:
+
+- A summary file completes a plan. A summary that says `status: blocked` shows
+  the plan as blocked, and a plan that says `status: superseded` is not shown.
+- A phase is **Complete** when its verification report says `passed`. With
+  every plan finished and no such report it is **Executed**, or **Needs
+  review** when the report says `human_needed`. A `gaps_found` report leaves it
+  Executed, with the verdict in the card's notes. Before that it is In
+  progress, Planned, or Not started when it has no plans.
+- A tick in the roadmap completes nothing: the tool goes by the files. The one
+  exception is a shipped milestone, whose phases the tool no longer lists:
+  there a ticked phase shows complete.
+- `STATE.md` names the phase being executed. It shows as in progress while
+  plans are left in it, also before the first one is finished, where the
+  tool's own progress list still says Planned. Its `Plan: N` is the Nth plan
+  of that phase, not a plan's number.
+- GSD records no progress per task, so the tasks of an unfinished plan show as
+  not started.
+
+Phases numbered 999.x are the backlog and show under a Backlog card. Pending
+todos, seeds (with the seed's own status, such as dormant) and quick tasks
+each have a card of their own; a quick task is named as the table in
+`STATE.md` names it.
+
+**Not read:** whether a file that a passed report covers has changed since. The
+tool hashes those files again and calls the report stale, and the phase
+Executed; here the phase stays complete. Only a report that lists what it
+covered and misses a plan or summary written later is taken as stale. Also not
+read: completed todos, the `.phase-id` file of a phase folder, `state.json`,
+requirements and research.
 
 ![Left: a GSD roadmap and state file for a bike shop. Right: the same plan in RoadRaven's browser tab, a tree with the Catalogue phase complete, Checkout in progress and Accounts planned](../screenshots/plan-readers/gsd.png)
 
