@@ -1,11 +1,16 @@
 /**
- * BMAD-METHOD plan files: sprint-status.yaml, epic files, and story files
- * (v4 "## Status", v6 sprint-status, ticket-tree frontmatter).
+ * BMad Method 7's ticket tree, checked against 7.3.0: container files,
+ * `tickets/tickets.toml`, leaf files and result files under the plan root.
+ * A rule that copies the tool names its lines in the tool's `tickets.py`.
  */
+import { isAbsolute, relative } from "node:path";
+import { parse as parseToml } from "smol-toml";
+import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 import type {
 	Category,
 	PlanFile,
 	PlanNode,
+	PlanProblem,
 	PlanReader,
 	PlanResult,
 	PlanStatus,
@@ -13,688 +18,1151 @@ import type {
 
 /* ---------- which files ---------- */
 
-const IGNORED_DIR =
-	/(^|\/)(\.bmad[^/]*|_bmad|bmad-core|bmad-agent|\.claude|\.agents|\.cursor|\.cline|\.codex|\.gemini|\.github|\.opencode|\.windsurf|\.logs|\.working|skills|templates?|node_modules|fixtures|__fixtures__|examples?|expansion-packs|web-bundles|archived?|_archive)\//i;
-const SPRINT_FILE = /(^|\/)sprint-status\.ya?ml$/i;
-const STORY_DIR =
-	/(^|\/)(stories|implementation-artifacts|sprint-artifacts|_bmad-output)\//;
-const NUMBERED_NAME =
-	/^((story[-_.]?|s)?\d{1,3}[a-z]?[-.]\d{1,3}[a-z]?([-_.].*)?|spec-.+|tech-spec-.+|[a-z]{1,4}-[a-z]\d{2,}-.+)\.md$/i;
-/** "story-<words>.md" is a story only where stories live, not any planning note. */
-const WORD_STORY =
-	/(^|\/)(stories|implementation-artifacts|sprint-artifacts|tickets|backlog|epic-[^/]+)\/([^/]+\/)?story[-_][^/]+\.md$/i;
-const EPIC_DIR =
-	/(^|\/)(docs|\.docs|_bmad-output|prd|epics|planning[^/]*|[^/]*artifacts)\//;
-const EPIC_NAME = /^(epics([-_].*)?|epic[-_.].+|[\w.]+[-_]epics)\.md$/i;
-const NOT_A_PLAN =
-	/(template|readiness|retro|[-_.](list|context|review|summary|report|notes|checklist|validation|evidence|results)\.md$|^validation-)/i;
+/** tickets.py:77. */
+const CONTAINER_DIR = /^(program|initiative|epic)-[^/]+$/;
+/** tickets.py:78. */
+const LEAF_NAME = /^(story|spike|bug)-.+\.md$/;
+/**
+ * A container's own files, and all of its `tickets/` folder. Files beside the
+ * container file under a leaf's name are the layout the tool refuses.
+ */
+const TREE_FILE =
+	/(^|\/)((program|initiative|epic)-[^/]+)\/(\2(-[^/]+)?\.md|tickets\.toml|(story|spike|bug)-[^/]+\.md|tickets\/(tickets\.toml|[^/]+\.md))$/;
+/** The files of a tree that BMad's own names tell, in whatever folder a project keeps its plan. */
+const NAMED_FILE =
+	/(^|\/)(((program|initiative|epic)-[^/]+)\/(\3\.md|(tickets\/)?(tickets\.toml|(story|spike|bug)-[^/]+\.md))|backlog\/(tickets\.toml|(story|spike|bug)-[^/]+\.md))$/;
+/** The folder the installer gives a plan, and its backlog, where a file has any name. */
+const OUTPUT_DIR = /(^|\/)_bmad-output\//;
+const OUTPUT_BACKLOG = /(^|\/)_bmad-output\/backlog\/[^/]+\.md$/;
+const CONFIG_FILE =
+	/(^|\/)_bmad\/(config|custom\/config|custom\/config\.user)\.toml$/;
+/** What BMad 6 kept its plan in (the tool's migration-1.toml:12). */
+const V6_FILE = /(^|\/)(sprint-status\.ya?ml|planning-artifacts\/epics\.md)$/;
+/** The migration's backup and archives hold no live plan (migration-1.toml:23, 154). */
+const NOT_LIVE = /(^|\/)(\.v6-v7-migration-backup-[^/]*|archive-v6|archive)\//;
+/** Copies of plans kept as test data, templates and examples are no plan of this repo. */
+const COPIES =
+	/(^|\/)(node_modules|vendor|templates?|fixtures|__fixtures__|testdata|examples?)\//i;
 
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const inOutput = (path: string) =>
+	OUTPUT_BACKLOG.test(path) || (OUTPUT_DIR.test(path) && TREE_FILE.test(path));
 
-function isEpicFile(path: string): boolean {
-	return EPIC_DIR.test(path) && EPIC_NAME.test(baseName(path));
-}
-
-function matches(path: string): boolean {
-	if (IGNORED_DIR.test(path)) return false;
-	if (SPRINT_FILE.test(path)) return true;
-	if (NOT_A_PLAN.test(baseName(path))) return false;
-	if (isEpicFile(path)) return true;
-	return (
-		STORY_DIR.test(path) &&
-		(NUMBERED_NAME.test(baseName(path)) || WORD_STORY.test(path))
-	);
-}
+/**
+ * By name: a file under `_bmad-output/`, and elsewhere only what BMad's names
+ * tell, so a checklist in a folder that merely looks like a tree stays a checklist.
+ */
+const matches = (path: string) =>
+	!COPIES.test(path) &&
+	(NAMED_FILE.test(path) ||
+		inOutput(path) ||
+		((CONFIG_FILE.test(path) || V6_FILE.test(path)) && !NOT_LIVE.test(path)));
 
 /* ---------- statuses ---------- */
 
-/** Known words, with how far along each is (to settle two files that disagree). */
-const KNOWN: Record<string, [Category, number]> = {
-	backlog: ["open", 0],
-	"not-started": ["open", 0],
-	todo: ["open", 0],
-	planned: ["open", 0],
-	pending: ["open", 0],
-	optional: ["open", 0],
-	draft: ["open", 1],
-	drafted: ["open", 1],
-	contexted: ["open", 1],
-	approved: ["open", 2],
-	ready: ["open", 2],
-	"ready-for-dev": ["open", 2],
-	blocked: ["waiting", 3],
-	"on-hold": ["waiting", 3],
-	"in-progress": ["active", 3],
-	inprogress: ["active", 3],
-	"in-development": ["active", 3],
-	active: ["active", 3],
-	partial: ["active", 3],
-	review: ["waiting", 4],
-	"in-review": ["waiting", 4],
-	"ready-for-review": ["waiting", 4],
-	"code-review": ["waiting", 4],
-	"ready-for-done": ["waiting", 4],
-	"awaiting-review": ["waiting", 4],
-	built: ["done", 5],
-	implemented: ["done", 5],
-	done: ["done", 5],
-	complete: ["done", 5],
-	completed: ["done", 5],
-	merged: ["done", 5],
-	shipped: ["done", 5],
-	closed: ["done", 5],
-	cancelled: ["done", 5],
-	canceled: ["done", 5],
-	dropped: ["done", 5],
-	superseded: ["done", 5],
-	absorbed: ["done", 5],
-	deferred: ["waiting", 3],
-	"wont-do": ["done", 5],
+/** The tool's words (tickets.py:61-62) and `planned`, in the category of the state it derives (64-74). */
+const STATUS: Record<string, [label: string, category: Category]> = {
+	planned: ["Planned", "open"],
+	backlog: ["Backlog", "open"],
+	draft: ["Draft", "open"],
+	"ready-for-dev": ["Ready for Dev", "open"],
+	"in-progress": ["In Progress", "active"],
+	blocked: ["Blocked", "waiting"],
+	"in-review": ["In Review", "waiting"],
+	built: ["Built", "waiting"],
+	review: ["Review", "waiting"],
+	done: ["Done", "done"],
+	dropped: ["Dropped", "done"],
 };
+const STATUSES: PlanStatus[] = Object.entries(STATUS).map(
+	([id, [label, category]]) => ({ id, label, category }),
+);
+const LEAF_STATUSES = [
+	"draft",
+	"ready-for-dev",
+	"in-progress",
+	"in-review",
+	"built",
+	"done",
+	"blocked",
+	"dropped",
+];
+const STATES = ["backlog", "in-progress", "review", "done", "dropped"];
+const CONTAINER_STATUSES = ["in-progress", "done", "dropped"];
+const CONTAINER_TYPES = ["program", "initiative", "epic"];
+const LEAF_TYPES = ["story", "spike", "bug"];
 
-const rank = (id: string) => KNOWN[id]?.[1] ?? 0;
-const category = (id: string): Category => KNOWN[id]?.[0] ?? "open";
-
-/** "✅ **Ready for Review** (2026-01-01)" -> "ready-for-review". */
-function statusId(raw: string | undefined): string | undefined {
-	const words = (raw ?? "")
-		.toLowerCase()
-		.split(/\s[-–—(]|[(.;:,|\n]/u)[0]
-		?.replace(/_/g, "-")
-		.match(/[\p{L}\p{N}]+(-[\p{L}\p{N}]+)*/gu);
-	if (!words) return undefined;
-	for (let n = Math.min(3, words.length); n > 0; n--) {
-		const id = words.slice(0, n).join("-");
-		if (KNOWN[id]) return id;
-	}
-	return words.find((w) => KNOWN[w]) ?? words.slice(0, 3).join("-");
-}
-
-const furthest = (a: string | undefined, b: string | undefined) =>
-	a === undefined || (b !== undefined && rank(b) > rank(a)) ? b : a;
-
-/** A group's status from its children. */
+/** A container whose file names no status: all closed, some started, or neither. */
 function derived(children: PlanNode[]): string {
-	const of = children
-		.filter((c) => c.type !== "gate")
-		.map((c) => category(c.status));
+	const of = children.map((c) => STATUS[c.status][1]);
 	if (of.length > 0 && of.every((c) => c === "done")) return "done";
-	return of.some((c) => c !== "open") ? "in-progress" : "backlog";
+	return of.some((c) => c !== "open") ? "in-progress" : "planned";
 }
 
-/* ---------- parsing ---------- */
+/* ---------- the files, as folders ---------- */
 
-interface Story {
-	id: string;
-	epic?: string;
-	title?: string;
-	rank: number;
-	status?: string;
-	fileStatus?: string;
-	tasks: PlanNode[];
-	source?: string;
+interface Tree {
+	text: Map<string, string>;
+	/** The names of a folder's files, and of its folders that hold one. */
+	files: Map<string, string[]>;
+	dirs: Map<string, Set<string>>;
 }
 
-interface Epic {
-	num: string;
-	title?: string;
-	rank: number;
-	status?: string;
-	retro?: string;
-	source?: string;
+const join = (...parts: string[]) => parts.filter(Boolean).join("/");
+const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+function indexOf(files: PlanFile[]): Tree {
+	const tree: Tree = { text: new Map(), files: new Map(), dirs: new Map() };
+	for (const { path, text } of files) {
+		tree.text.set(path, text);
+		const parts = path.split("/");
+		const name = parts.pop() as string;
+		parts.forEach((part, depth) => {
+			const dir = parts.slice(0, depth).join("/");
+			tree.dirs.set(dir, (tree.dirs.get(dir) ?? new Set()).add(part));
+		});
+		const dir = parts.join("/");
+		const names = tree.files.get(dir);
+		if (names) names.push(name);
+		else tree.files.set(dir, [name]);
+	}
+	for (const names of tree.files.values()) names.sort();
+	return tree;
 }
 
-interface Unit {
-	epics: Map<string, Epic>;
-	stories: Map<string, Story>;
+/* ---------- values ---------- */
+
+type Id = number | string;
+type Fields = Record<string, unknown>;
+
+/** What the tool refuses, and so shows nothing of (its `TicketError`). */
+class Refused extends Error {
+	constructor(
+		readonly path: string,
+		message: string,
+	) {
+		super(message);
+	}
 }
 
-const EDGE_MARKS =
-	/^(?:\p{Extended_Pictographic}|\uFE0F|\s)+|(?:\p{Extended_Pictographic}|\uFE0F|\s)+$/gu;
+const isFields = (value: unknown): value is Fields =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+const str = (value: unknown) =>
+	value === undefined || value === null ? "" : String(value);
+const list = (value: unknown) => (Array.isArray(value) ? value : []);
+/** A file's value in a message: its first line, cut short. */
+function brief(text: string): string {
+	const line = text.split(/\r?\n/, 1)[0];
+	return line === text && text.length <= 60 ? text : `${line.slice(0, 60)}…`;
+}
+/** A value as the tool's messages write it. */
+function quoted(value: unknown): string {
+	if (typeof value === "string") return `'${brief(value)}'`;
+	return brief(str(value)) || "None";
+}
 
-const clean = (text: string) =>
-	text
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/<!--.*?-->/g, "")
-		.replace(/[*`✅]|~~|__/g, "")
-		.replace(EDGE_MARKS, "")
+/** An id as the tool compares it (tickets.py:274-283): a digits-only text is the number. */
+function idOf(value: unknown): Id | undefined {
+	if (typeof value === "bigint") return Number(value);
+	if (typeof value !== "string" || !/^[0-9A-Za-z]+$/.test(value))
+		return undefined;
+	if (value === "true" || value === "false") return undefined;
+	return /^[0-9]+$/.test(value) ? Number(value) : value;
+}
+
+function oneOf(
+	value: unknown,
+	allowed: string[],
+	path: string,
+	field: string,
+): string {
+	if (value === undefined || value === "") return "";
+	if (typeof value !== "string" || !allowed.includes(value))
+		throw new Refused(
+			path,
+			`${field} ${quoted(value)} is not one of ${allowed.join(", ")}`,
+		);
+	return value;
+}
+
+/** TOML as the tool types it: a whole number is a `bigint`, a `number` is one written with a point. */
+function toml(text: string): Fields | undefined {
+	try {
+		return parseToml(text, { integersAsBigInt: true });
+	} catch {
+		return undefined;
+	}
+}
+
+/** The tool's typing (frontmatter.py:28-37): null, true, false and whole numbers, as `toml` gives them; all else is text. */
+function typed(node: unknown): unknown {
+	if (isSeq(node)) return node.items.map(typed);
+	if (!isScalar(node) || typeof node.value !== "string") return "";
+	const { value } = node;
+	if (node.type !== "PLAIN") return value;
+	if (/^(~|null|Null|NULL|)$/.test(value)) return "";
+	if (value === "true" || value === "false") return value === "true";
+	return /^-?(0|[1-9][0-9]*)$/.test(value) ? BigInt(value) : value;
+}
+
+const OPEN_FENCE = /^---[ \t]*(\r?\n|$)/;
+const CLOSE_FENCE = /^---[ \t]*(\r?\n|(?![\s\S]))/m;
+
+/** The YAML between the fences and the text after them (frontmatter.py:15-24). */
+function split(text: string): [block: string, body: string] | undefined {
+	const open = OPEN_FENCE.exec(text);
+	const rest = open ? text.slice(open[0].length) : "";
+	const close = open ? CLOSE_FENCE.exec(rest) : null;
+	if (!close) return undefined;
+	return [
+		rest.slice(0, close.index),
+		rest.slice(close.index + close[0].length),
+	];
+}
+
+/** A file's frontmatter (tickets.py:125-143); none is `{}`, YAML the tool cannot read is refused. */
+function frontmatter(text: string, path: string): Fields {
+	const block = split(text)?.[0];
+	if (block === undefined) return {};
+	let contents: unknown;
+	try {
+		const doc = parseDocument(block, { schema: "failsafe", uniqueKeys: false });
+		if (doc.errors.length > 0) throw doc.errors[0];
+		contents = doc.contents;
+	} catch {
+		throw new Refused(path, "frontmatter is not valid YAML");
+	}
+	if (contents === null) return {};
+	if (!isMap(contents))
+		throw new Refused(path, "frontmatter is not `key: value` lines");
+	const fields: Fields = {};
+	for (const { key, value } of contents.items)
+		fields[str(typed(key))] = typed(value);
+	return fields;
+}
+
+/** The first `# heading` of a file's text after its frontmatter. */
+const heading = (text: string) =>
+	/^#[ \t]+(.+?)[ \t]*$/m.exec(split(text)?.[1] ?? "")?.[1] ?? "";
+
+/** The text under a `## name` heading. */
+function section(text: string, name: string): string {
+	const lines = text.split(/\r?\n/);
+	const from = lines.indexOf(`## ${name}`);
+	if (from < 0) return "";
+	const to = lines.findIndex((l, i) => i > from && /^##? /.test(l));
+	return lines
+		.slice(from + 1, to < 0 ? undefined : to)
+		.join("\n")
 		.trim();
-
-const unquote = (text: string) => text.trim().replace(/^(["'])(.*)\1$/, "$2");
-
-const humanize = (slug: string) => {
-	const words = slug.replace(/[-_]+/g, " ").trim();
-	return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-/** "04a" and "4a" are the same number. */
-const num = (n: string) => n.toLowerCase().replace(/^0+(?=\d)/, "");
-
-function frontmatter(text: string): Record<string, string> {
-	const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
-	const out: Record<string, string> = {};
-	for (const m of block.matchAll(/^([A-Za-z_]+):[ \t]*(.+)$/gm))
-		out[m[1].toLowerCase()] = unquote(m[2]);
-	return out;
 }
 
-/** Lines outside fenced code blocks. */
-function prose(text: string): string[] {
-	let fenced = false;
-	return text.split(/\r?\n/).filter((line) => {
-		if (/^\s*(```|~~~)/.test(line)) {
-			fenced = !fenced;
-			return false;
-		}
-		return !fenced;
+/* ---------- tickets.toml ---------- */
+
+interface Row extends Fields {
+	id: Id;
+}
+const TABLES = ["initiative", "epic", "entry"] as const;
+type Breakdown = Partial<Record<(typeof TABLES)[number], Row[]>>;
+
+/**
+ * Where a folder's `tickets.toml`, leaf files and child folders are: its
+ * `tickets/`, or the folder itself for a backlog (tickets.py:195-207).
+ */
+function ticketsDir(tree: Tree, folder: string): string {
+	const name = baseName(folder);
+	const own = join(folder, `${name}.md`);
+	if (!tree.text.has(own) && !tree.dirs.get(folder)?.has("tickets"))
+		return folder;
+	const beside =
+		tree.text.has(join(folder, "tickets.toml")) ||
+		tree.files.get(folder)?.some((file) => LEAF_NAME.test(file)) ||
+		[...(tree.dirs.get(folder) ?? [])].some((dir) => CONTAINER_DIR.test(dir));
+	if (beside)
+		throw new Refused(
+			own,
+			`${name} uses the earlier layout, its tickets beside ${name}.md instead of in ${name}/tickets/; \`bmad migrate\` moves it`,
+		);
+	return join(folder, "tickets");
+}
+
+const LISTS = [
+	"covers",
+	"after",
+	"references",
+	"notes",
+	"okrs",
+	"invariants",
+	"context",
+];
+const plural = (table: string) => (table === "entry" ? "entries" : `${table}s`);
+
+/** What an entry waits for: a sibling's number, or a name in quotes (tickets.py:256-262). */
+function entryAfter(row: Fields, id: Id, path: string): unknown[] {
+	return list(row.after).map((ref) => {
+		if (typeof ref === "bigint") return Number(ref);
+		if (typeof ref === "string") return ref;
+		throw new Refused(
+			path,
+			`entry ${brief(str(id))} \`after\` ${quoted(ref)} is not an id; write a sibling's id as a number and a dotted or named id in quotes, like "1.10"`,
+		);
 	});
 }
 
-/** Put a title on an epic or story; the lowest rank (best source) wins. */
-function name(item: Epic | Story, title: string, rank: number): void {
-	if (title && rank < item.rank) {
-		item.title = title;
-		item.rank = rank;
+/** What a listed epic or initiative waits for: tables that name a sibling (tickets.py:265-270). */
+function containerAfter(row: Fields, table: string, path: string): void {
+	const names = (after: unknown) =>
+		isFields(after) &&
+		(idOf(after[table]) !== undefined || typeof after[table] === "string");
+	if (!list(row.after).every(names))
+		throw new Refused(
+			path,
+			`an ${table}'s \`after\` takes tables: [{ ${table} = <id or slug>, needs = "..." }]`,
+		);
+}
+
+/** One row of a table, checked as the tool checks it (tickets.py:249-270). */
+function rowOf(row: Fields, table: string, path: string): Row {
+	const notList = LISTS.find((key) => key in row && !Array.isArray(row[key]));
+	if (notList) throw new Refused(path, `\`${notList}\` must be a list`);
+	const id = idOf(row.id);
+	if (id === undefined)
+		throw new Refused(
+			path,
+			`every ${table} needs an \`id\`: a number, or letters and digits`,
+		);
+	if (table === "entry")
+		return { ...row, id, after: entryAfter(row, id, path) };
+	if (typeof row.slug !== "string" || !row.slug)
+		throw new Refused(path, `${table} ${brief(str(id))} needs a \`slug\``);
+	containerAfter(row, table, path);
+	return { ...row, id };
+}
+
+/** A table's rows; two with one id or one folder are refused (tickets.py:327, 539-543, 1892). */
+function rowsOf(value: unknown, table: string, path: string): Row[] {
+	if (!Array.isArray(value) || !value.every(isFields))
+		throw new Refused(path, `write \`[[${table}]]\` tables, one per ${table}`);
+	const rows = value.map((row: Fields) => rowOf(row, table, path));
+	const ids = new Set<Id>();
+	const slugs = new Set<unknown>();
+	for (const { id, slug } of rows) {
+		const twice =
+			(ids.has(id) && `id ${id}`) || (slugs.has(slug) && `slug ${slug}`);
+		if (twice)
+			throw new Refused(path, `two ${plural(table)} with ${brief(twice)}`);
+		ids.add(id);
+		if (table !== "entry") slugs.add(slug);
 	}
+	return rows;
 }
 
-function epicOf(unit: Unit, n: string): Epic {
-	let epic = unit.epics.get(n);
-	if (!epic) {
-		epic = { num: n, rank: 9 };
-		unit.epics.set(n, epic);
-	}
-	return epic;
-}
-
-function storyOf(unit: Unit, id: string, epic: string | undefined): Story {
-	let story = unit.stories.get(id);
-	if (!story) {
-		story = { id, epic, rank: 9, tasks: [] };
-		unit.stories.set(id, story);
-		if (epic) epicOf(unit, epic);
-	}
-	return story;
-}
-
-/* ----- sprint-status.yaml ----- */
-
-interface Pair {
-	key: string;
-	value: string;
-}
-
-const YAML_LINE = /^(\s*)["']?([\w.-]+)["']?\s*:\s*(.*)$/;
-
-/** The lines of the development_status block, or of the whole file. */
-function statusBlock(text: string): string[] {
-	const lines = text.split(/\r?\n/);
-	const start = lines.findIndex((l) => /^\s*development[_-]status\s*:/.test(l));
-	if (start < 0) return lines;
-	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((l) => /^[^\s#]/.test(l));
-	return end < 0 ? rest : rest.slice(0, end);
-}
-
-interface Parent {
-	key: string;
-	indent: number;
-}
-
-const scalar = (rest: string) =>
-	/^["']?([A-Za-z][\w -]*)/.exec(rest)?.[1].trim();
-
-/** `key: word` entries, and `key:` with a `status: word` line under it. */
-function statusPairs(text: string): Pair[] {
-	const out: Pair[] = [];
-	let parent: Parent = { key: "", indent: Number.POSITIVE_INFINITY };
-	const add = (key: string, value: string | undefined) => {
-		if (value) out.push({ key, value });
-	};
-	for (const line of statusBlock(text)) {
-		const m = YAML_LINE.exec(line);
-		if (!m) continue;
-		const [, indent, key, rest] = m;
-		if (/^(\s*#.*)?$/.test(rest)) parent = { key, indent: indent.length };
-		else if (indent.length <= parent.indent) add(key, scalar(rest));
-		else if (key === "status") add(parent.key, scalar(rest));
-	}
+/** A folder's `tickets.toml` as the tool takes it (tickets.py:229-271); none is `{}`. */
+function breakdown(tree: Tree, folder: string): Breakdown {
+	const path = join(ticketsDir(tree, folder), "tickets.toml");
+	const text = tree.text.get(path);
+	if (text === undefined) return {};
+	const data = toml(text);
+	if (!data) throw new Refused(path, "is not valid TOML");
+	if ("next_id" in data && typeof data.next_id !== "bigint")
+		throw new Refused(path, "`next_id` must be a whole number");
+	const kinds = TABLES.filter((table) => table in data);
+	if (kinds.length > 1)
+		throw new Refused(
+			path,
+			`a breakdown holds one kind of table, not ${kinds.map((k) => `[[${k}]]`).join(" and ")}`,
+		);
+	const out: Breakdown = {};
+	for (const table of kinds) out[table] = rowsOf(data[table], table, path);
 	return out;
 }
 
-const STORY_KEY = /^(?:story-)?(\d+[a-z]?)[-.](\d+[a-z]?)(?:[-_.](.*))?$/i;
-const EPIC_KEY = /^epic-?([\w]+?)(-retro(?:spective)?)?$/i;
+/* ---------- tickets ---------- */
 
-function addStoryKey(unit: Unit, pair: Pair, path: string): boolean {
-	const m = STORY_KEY.exec(pair.key);
-	if (!m) return false;
-	let id = `${num(m[1])}.${num(m[2])}`;
-	const seen = unit.stories.get(id);
-	// Two sprint keys with one number are two stories.
-	if (seen?.status !== undefined) id = pair.key;
-	const story = storyOf(unit, id, num(m[1]));
-	story.source ??= path;
-	story.status = statusId(pair.value);
-	name(story, humanize(m[3] ?? ""), 3);
-	return true;
+interface Ticket {
+	id?: Id;
+	file?: string;
+	/** The result file, or the `-plan.md` of 7.0 to 7.2, that sets the status. */
+	plan?: string;
+	type: string;
+	title: string;
+	status: string;
+	tracker: string;
+	description: string;
+	verify: string;
+	after: unknown[];
+	/** The entry's `after`, which the tool still checks when a leaf file replaces it. */
+	planned: unknown[];
+	blockedAt: string;
+	blockedReason: string;
 }
 
-function addEpicKey(unit: Unit, pair: Pair, path: string): boolean {
-	const m = EPIC_KEY.exec(pair.key);
-	if (!m) return false;
-	const epic = epicOf(unit, num(m[1]));
-	epic.source ??= path;
-	if (m[2]) epic.retro = statusId(pair.value);
-	else epic.status = statusId(pair.value);
-	return true;
+interface Load {
+	tree: Tree;
+	/** What the tool notes and still reads. */
+	problems: PlanProblem[];
+	/** Top-level folders that a parent initiative lists as its children. */
+	adopted: Set<string>;
 }
 
-/** Records of hand-made trackers: "- id: X" followed by title: and status:. */
-function addRecords(unit: Unit, { text, path }: PlanFile): void {
-	const records = text.split(/^\s*-\s+(?=(?:id|key|story|name)\s*:)/m).slice(1);
-	for (const record of records) {
-		const field = (k: string) =>
-			unquote(new RegExp(`^\\s*${k}\\s*:(.*)$`, "m").exec(record)?.[1] ?? "");
-		const id = field("id") || field("key") || field("story") || field("name");
-		if (!id) continue;
-		const story = storyOf(unit, id, undefined);
-		story.source ??= path;
-		story.status = statusId(field("status"));
-		name(story, clean(field("title") || field("name") || humanize(id)), 3);
-	}
-}
-
-function readSprint(unit: Unit, file: PlanFile): void {
-	let found = 0;
-	for (const pair of statusPairs(file.text)) {
-		if (statusId(pair.value) === undefined) continue;
-		if (addStoryKey(unit, pair, file.path) || addEpicKey(unit, pair, file.path))
-			found++;
-		else if (/^[a-z]+-[a-z]?\d+-|^\d+-/i.test(pair.key)) {
-			const story = storyOf(unit, pair.key, undefined);
-			story.source ??= file.path;
-			story.status = statusId(pair.value);
-			name(story, humanize(pair.key.replace(/^([a-z]+-)?[a-z]?\d+-/i, "")), 3);
-			found++;
-		}
-	}
-	if (found === 0) addRecords(unit, file);
-}
-
-/* ----- epic files ----- */
-
-const EPIC_HEADING =
-	/^#{1,4}\s+(?:[^\p{L}\p{N}#]*)(?:[\w-]+\s+)?Epic\s+(\d+[a-z]?)\b\s*(?:[:：.\-–—|]\s*(.*))?$/iu;
-const STORY_HEADING =
-	/^#{2,5}\s+(?:[^\p{L}\p{N}#]*)Story\s+(\d+[a-z]?)(?:[.-](\d+[a-z]?))?\b\s*(?:[:：.\-–—|]\s*)?(.*)$/iu;
-
-function epicHeading(unit: Unit, line: string): string | undefined {
-	const m = EPIC_HEADING.exec(line);
-	if (!m) return undefined;
-	const epic = epicOf(unit, num(m[1]));
-	// "## Epic 1: Name (Phase 2) ✅" keeps the name only.
-	name(
-		epic,
-		clean((m[2] ?? "").replace(/\s*[([][^)\]]*[)\]]\s*\S{0,3}$/u, "")),
-		1,
-	);
-	return epic.num;
-}
-
-function storyHeading(
-	unit: Unit,
-	line: string,
-	current: string | undefined,
-): boolean {
-	const m = STORY_HEADING.exec(line);
-	const epic = m && (m[2] ? m[1] : current);
-	if (!m || !epic) return false;
-	const id = `${num(epic)}.${num(m[2] ?? m[1])}`;
-	const story = storyOf(unit, id, num(epic));
-	name(story, clean(m[3]), 1);
-	return true;
-}
-
-/** An epic file with no "Epic N" heading is one epic, named by its title. */
-function wholeFileEpic(unit: Unit, file: PlanFile): void {
-	const stem = baseName(file.path).replace(/\.md$/i, "");
-	const n = /^epic[-_.]?(\d+[a-z]?)/i.exec(stem)?.[1];
-	const heading = prose(file.text).find((l) => /^#\s+\S/.test(l));
-	const title = frontmatter(file.text).title ?? clean(heading?.slice(1) ?? "");
-	const epic = epicOf(unit, n ? num(n) : stem.toLowerCase());
-	epic.source = file.path;
-	name(
-		epic,
-		title || humanize(stem.replace(/^epic[-_.]?(\d+[a-z]?[-_.]?)?/i, "")),
-		2,
-	);
-}
-
-function readEpics(unit: Unit, file: PlanFile): void {
-	let current: string | undefined;
-	let found = false;
-	for (const line of prose(file.text)) {
-		const epic = epicHeading(unit, line);
-		if (epic) {
-			current = epic;
-			epicOf(unit, epic).source = file.path;
-		}
-		const story = storyHeading(unit, line, current);
-		if (story || epic) found = true;
-	}
-	if (!found) wholeFileEpic(unit, file);
-}
-
-/* ----- story files ----- */
-
-/** The status a story file states: frontmatter, "## Status" section, or a "Status:" line. */
-function statedStatus(text: string, lines: string[]): string | undefined {
-	const fm = frontmatter(text).status;
-	if (fm) return statusId(fm);
-	const at = lines.findIndex((l) => /^#{2,4}\s+(\d+\.\s*)?Status\b/i.test(l));
-	if (at >= 0) {
-		const heading = /Status\s*[:：-]\s*(.+)$/i.exec(lines[at])?.[1];
-		const next = lines.slice(at + 1).find((l) => clean(l));
-		const value = heading ?? (next?.startsWith("#") ? undefined : next);
-		if (value)
-			return statusId(clean(value.replace(/^\s*([-*>]\s+)?(\[x\]\s*)?/i, "")));
-	}
-	const line = lines.find((l) =>
-		/^\s*(>\s*|[-*]\s+)?(\*\*)?Status(\*\*)?\s*[:：]/i.test(l),
-	);
-	return line
-		? statusId(clean(line.slice(line.search(/[:：]/) + 1)))
-		: undefined;
-}
-
-const MARKS: Record<string, string> = {
-	" ": "not-started",
-	x: "done",
-	"~": "in-progress",
-	"-": "in-progress",
-	"/": "in-progress",
+const byId = (a: Id, b: Id) => {
+	if (typeof a !== typeof b) return typeof a === "number" ? -1 : 1;
+	return a < b ? -1 : a > b ? 1 : 0;
 };
 
-function taskNode(mark: string, text: string): PlanNode {
-	let title = clean(text)
-		.replace(/\s*\((ACs?|FR)\b[^)]*\)/gi, "")
-		.trim();
-	const key = /^(?:(?:sub)?task\s+)?(\d+(?:\.\d+)*)\s*[:.)\-–]\s+/i.exec(title);
-	if (key) title = title.slice(key[0].length);
-	const node: PlanNode = {
-		title: title || clean(text),
-		status: MARKS[mark.toLowerCase()],
-		type: "step",
+/** What a ticket has before any file says more. */
+const BLANK = {
+	title: "",
+	status: "",
+	tracker: "",
+	description: "",
+	verify: "",
+	after: [],
+	planned: [],
+	blockedAt: "",
+	blockedReason: "",
+};
+
+/** A row of `tickets.toml`, a ticket before it has a file (tickets.py:322-361). */
+function entryTicket(entry: Row, path: string): Ticket {
+	const type = str(entry.type);
+	if (!LEAF_TYPES.includes(type))
+		throw new Refused(
+			path,
+			`entry ${brief(str(entry.id))} type ${quoted(entry.type)} is not one of ${LEAF_TYPES.join(", ")}`,
+		);
+	return {
+		...BLANK,
+		id: entry.id,
+		type,
+		title: str(entry.title),
+		description: str(entry.description),
+		verify: str(entry.verify),
+		after: list(entry.after),
 	};
-	if (key) node.key = key[1];
+}
+
+/** A leaf file's `after` (tickets.py:154-159, 428): a list, its whole numbers a sibling's id. */
+function leafAfter(value: unknown, path: string): unknown[] {
+	if (value !== undefined && value !== "" && !Array.isArray(value))
+		throw new Refused(path, "after must be a list");
+	return list(value).map((ref) =>
+		typeof ref === "bigint" ? Number(ref) : ref,
+	);
+}
+
+/** A leaf file, over the entry with its id when there is one (tickets.py:372-428). */
+function leafTicket(
+	path: string,
+	text: string,
+	fields: Fields,
+	entry: Ticket = { ...BLANK, type: "" },
+): Ticket {
+	return {
+		id: idOf(fields.id),
+		file: baseName(path),
+		type: str(fields.type),
+		title: str(fields.title) || entry.title,
+		status: oneOf(fields.status, LEAF_STATUSES, path, "status"),
+		tracker: oneOf(fields.tracker_status, STATES, path, "tracker_status"),
+		description: entry.description || section(text, "Description"),
+		verify: entry.verify,
+		// A leaf file's `after` replaces the entry's (tickets.py:428).
+		after: leafAfter(fields.after, path),
+		planned: entry.after,
+		blockedAt: str(fields.blocked_at),
+		blockedReason: str(fields.blocked_reason),
+	};
+}
+
+/** A folder's `.md` files with their frontmatter (tickets.py:364-368). */
+function markdownOf(tree: Tree, dir: string) {
+	const names = (tree.files.get(dir) ?? []).filter((n) => n.endsWith(".md"));
+	return names.map((name) => {
+		const path = join(dir, name);
+		const text = tree.text.get(path) ?? "";
+		const fields = frontmatter(text, path);
+		const open = Object.keys(fields).length === 0 && text.startsWith("---");
+		if (open && LEAF_NAME.test(name))
+			throw new Refused(path, "frontmatter does not close");
+		return { path, text, fields };
+	});
+}
+
+type Markdown = ReturnType<typeof markdownOf>[number];
+const isLeaf = ({ fields }: Markdown) => LEAF_TYPES.includes(str(fields.type));
+
+/**
+ * Each leaf file joins the entry with its id. The files of no entry follow the
+ * entries: by id, numbers first, then those with no id (tickets.py:372-430).
+ */
+function joinLeaves(leaves: Markdown[], listed: Map<Id, Ticket>): Ticket[] {
+	const unlisted = new Map<Id, Ticket>();
+	const stray: Ticket[] = [];
+	for (const { path, text, fields } of leaves) {
+		const id = idOf(fields.id);
+		if (id === undefined) {
+			stray.push(leafTicket(path, text, fields));
+			continue;
+		}
+		const entry = listed.get(id);
+		const first = (entry ?? unlisted.get(id))?.file;
+		if (first)
+			throw new Refused(
+				path,
+				`${first} and ${baseName(path)} share the id ${brief(str(id))}`,
+			);
+		(entry ? listed : unlisted).set(id, leafTicket(path, text, fields, entry));
+	}
+	const byTheirId = [...unlisted].sort(([a], [b]) => byId(a, b));
+	return [...byTheirId.map(([, ticket]) => ticket), ...stray];
+}
+
+/** A folder's tickets in the tool's order, each with its status (tickets.py:315-433). */
+function ticketsOf(
+	{ tree, problems }: Load,
+	dir: string,
+	entries: Row[],
+): Ticket[] {
+	const breakdownPath = join(dir, "tickets.toml");
+	const listed = new Map(
+		entries.map((entry) => [entry.id, entryTicket(entry, breakdownPath)]),
+	);
+	const files = markdownOf(tree, dir);
+	const others = joinLeaves(files.filter(isLeaf), listed);
+	const tickets = [...listed.values(), ...others];
+	// A plan names its ticket by id, or by its leaf file without `.md`.
+	const named = new Map<unknown, Ticket>();
+	for (const t of tickets) if (t.file) named.set(t.file.slice(0, -3), t);
+	for (const t of tickets) if (t.id !== undefined) named.set(t.id, t);
+	for (const file of files)
+		if (!isLeaf(file) && "ticket" in file.fields)
+			joinPlan(named, file.path, file.fields, problems);
+	return tickets;
+}
+
+/** A result file sets the status of the one ticket it names (tickets.py:436-466). */
+function joinPlan(
+	tickets: Map<unknown, Ticket>,
+	path: string,
+	fields: Fields,
+	problems: PlanProblem[],
+): void {
+	const name = baseName(path);
+	const named = idOf(fields.ticket) ?? fields.ticket;
+	const ticket = tickets.get(named);
+	if (!ticket) {
+		problems.push({
+			path,
+			message: `ticket ${quoted(named)} names no entry or leaf file in its folder; skipped`,
+			notice: true,
+		});
+		return;
+	}
+	if (ticket.plan)
+		throw new Refused(
+			path,
+			`${ticket.plan} and ${name} are both plans for ticket ${quoted(named)}`,
+		);
+	ticket.plan = name;
+	ticket.status = str(fields.status);
+	ticket.blockedAt = str(fields.blocked_at);
+	ticket.blockedReason = str(fields.blocked_reason);
+	if (ticket.status === "" || LEAF_STATUSES.includes(ticket.status)) return;
+	const unknown = quoted(ticket.status);
+	problems.push({
+		path,
+		message: `status ${unknown} is not one of ${LEAF_STATUSES.join(", ")}; the ticket reads as blocked until the plan is fixed`,
+		notice: true,
+	});
+	ticket.blockedReason = `${name} has an unknown status ${unknown}`;
+	ticket.status = "blocked";
+}
+
+/**
+ * The tracker's state wins, then the result file's status, then the leaf
+ * file's (tickets.py:411, 465). An entry with no file at all is planned; a
+ * ticket with a file and no status is in the backlog (tickets.py:64-74, 337).
+ */
+const statusOf = ({ tracker, status, file, plan }: Ticket) =>
+	tracker || status || (file || plan ? "backlog" : "planned");
+
+interface Step {
+	ticket: Ticket;
+	next: number;
+}
+
+/** The next sibling a walk along `after` has not walked to its end, from where it stands. */
+function ahead(
+	at: Step,
+	siblings: Map<unknown, Ticket>,
+	done: Set<Ticket>,
+): Ticket | undefined {
+	while (at.next < at.ticket.after.length) {
+		const ref = at.ticket.after[at.next++];
+		const to = typeof ref === "number" ? siblings.get(ref) : undefined;
+		if (to && !done.has(to)) return to;
+	}
+	return undefined;
+}
+
+/** A walk along `after` that comes back on itself, if one does (tickets.py:655-676); no call per ticket, so a long chain is walked too. */
+function ringIn(
+	tickets: Ticket[],
+	siblings: Map<unknown, Ticket>,
+): Ticket[] | undefined {
+	const done = new Set<Ticket>();
+	const on = new Set<Ticket>();
+	for (const start of tickets) {
+		if (done.has(start)) continue;
+		const path: Step[] = [{ ticket: start, next: 0 }];
+		on.add(start);
+		while (path.length > 0) {
+			const at = path[path.length - 1];
+			const to = ahead(at, siblings, done);
+			if (to && on.has(to)) return [...path.map((p) => p.ticket), to];
+			if (to) {
+				on.add(to);
+				path.push({ ticket: to, next: 0 });
+			} else {
+				done.add(at.ticket);
+				path.pop();
+			}
+		}
+	}
+	return undefined;
+}
+
+/**
+ * A bare number in `after` is always a sibling's id (tickets.py:583-590): one
+ * that names no sibling, or a ring of them, the tool refuses.
+ */
+function checkAfter(tickets: Ticket[], dir: string, epic: string): void {
+	const siblings = new Map<unknown, Ticket>(tickets.map((t) => [t.id, t]));
+	const pathOf = (t: Ticket) => join(dir, t.file ?? "tickets.toml");
+	for (const t of tickets)
+		for (const ref of [...t.after, ...t.planned])
+			if (typeof ref === "number" && !siblings.has(ref))
+				throw new Refused(
+					pathOf(t),
+					`${t.file ? "" : `entry ${brief(str(t.id))}: `}after ${ref} names no entry in ${epic}`,
+				);
+	const ring = ringIn(tickets, siblings);
+	if (!ring) return;
+	const names = ring.map((t) => `${epic}/${brief(str(t.id ?? t.file))}`);
+	// The tool names every ticket of the walk; a long one is cut in the middle.
+	const shown =
+		names.length > 8
+			? [...names.slice(0, 4), `… ${names.length - 7} more`, ...names.slice(-3)]
+			: names;
+	throw new Refused(
+		pathOf(ring[ring.length - 1]),
+		`cycle through ${shown.join(" -> ")}`,
+	);
+}
+
+/** The tool's short name for a ticket: `<epic id>.<id>` in a listed epic (tickets.py:826-832). */
+const refOf = (id?: Id, epic?: Id) =>
+	id === undefined ? "" : epic === undefined ? `${id}` : `${epic}.${id}`;
+
+function blockedLine({ status, blockedAt, blockedReason }: Ticket) {
+	if (!blockedAt && status !== "blocked") return "";
+	const since = blockedAt && ` since ${blockedAt}`;
+	return `Blocked${since}${blockedReason && `: ${blockedReason}`}`;
+}
+
+/** Under a card's title: its kind and short name, what it is, its check, what it waits for. */
+function notesOf(
+	ticket: Ticket,
+	ref: string,
+	titles: Map<unknown, string>,
+): string {
+	const { type, description, verify, after } = ticket;
+	// A bare number is a sibling; any other reference is shown as written.
+	const shown = after.map(
+		(a) => (typeof a === "number" && titles.get(a)) || str(a),
+	);
+	const lines = [
+		`${type[0].toUpperCase()}${type.slice(1)} ${ref}`.trim(),
+		description,
+		verify && `Verify: ${verify}`,
+		shown.length > 0 && `Depends on: ${shown.join(", ")}`,
+		blockedLine(ticket),
+	];
+	return lines.filter(Boolean).join("\n\n");
+}
+
+/** A folder's tickets as cards; `epic` is the id its initiative lists the folder under. */
+function ticketNodes(
+	load: Load,
+	folder: string,
+	entries: Row[],
+	epic?: Id,
+): PlanNode[] {
+	const dir = ticketsDir(load.tree, folder);
+	const tickets = ticketsOf(load, dir, entries);
+	checkAfter(tickets, dir, baseName(folder));
+	const titles = new Map<unknown, string>(tickets.map((t) => [t.id, t.title]));
+	return tickets.map((ticket) => {
+		const { id, type, file } = ticket;
+		const ref = refOf(id, epic);
+		return {
+			title: ticket.title || file || `${type} ${id}`,
+			status: statusOf(ticket),
+			type: "plan",
+			notes: notesOf(ticket, ref, titles),
+			// The tool's own key for a ticket (tickets.py:548).
+			stableKey: `${baseName(folder)}/${id ?? file}`,
+			...(ref ? { key: ref } : {}),
+			source: join(dir, file ?? "tickets.toml"),
+		};
+	});
+}
+
+/* ---------- containers ---------- */
+
+type Table = "epic" | "initiative";
+/** What a parent's table says of a child: its title, its description and what it waits for. */
+interface Told {
+	title: string;
+	notes: string;
+}
+
+/** The titles of a table's rows, by id and by slug: either names a sibling (tickets.py:1916-1918). */
+const titlesOf = (rows: Row[]) =>
+	new Map<unknown, string>(
+		rows.flatMap((r) => [
+			[r.slug, str(r.title)],
+			[r.id, str(r.title)],
+		]),
+	);
+
+function told(row: Row, table: Table, titles: Map<unknown, string>): Told {
+	const waits = list(row.after)
+		.filter(isFields)
+		.map((after) => {
+			const named = idOf(after[table]) ?? after[table];
+			const needs = after.needs ? ` (${str(after.needs)})` : "";
+			return `${titles.get(named) || str(named)}${needs}`;
+		});
+	const notes = [
+		str(row.description),
+		waits.length > 0 && `Depends on: ${waits.join(", ")}`,
+	];
+	return { title: str(row.title), notes: notes.filter(Boolean).join("\n\n") };
+}
+
+/** A child its parent's table lists before it has a folder (tickets.py:1919-1925, 2071-2085). */
+const listedOnly = (row: Row, dir: string, { title, notes }: Told) => ({
+	title: title || str(row.slug),
+	status: "planned",
+	type: "phase",
+	notes,
+	stableKey: str(row.slug),
+	source: join(dir, "tickets.toml"),
+});
+
+/** A container's card from its own file (tickets.py:286-306), and its kind. */
+function cardOf(
+	tree: Tree,
+	folder: string,
+	parent: Told = { title: "", notes: "" },
+): { kind: string; node: PlanNode } {
+	const name = baseName(folder);
+	const path = join(folder, `${name}.md`);
+	const text = tree.text.get(path);
+	if (text === undefined) throw new Refused(path, `${name}: no ${name}.md`);
+	const fields = frontmatter(text, path);
+	const kind = str(fields.type);
+	if (!CONTAINER_TYPES.includes(kind))
+		throw new Refused(
+			path,
+			`type ${quoted(fields.type)} is not one of ${CONTAINER_TYPES.join(", ")}`,
+		);
+	const node: PlanNode = {
+		title: str(fields.title) || parent.title || heading(text) || name,
+		// The tool derives no status for a container; an unnamed one follows its cards.
+		status: oneOf(fields.status, CONTAINER_STATUSES, path, "status"),
+		type: kind === "program" ? "milestone" : "phase",
+		stableKey: name,
+		source: path,
+	};
+	if (parent.notes) node.notes = parent.notes;
+	return { kind, node };
+}
+
+/** Does the tool take this folder for a container (tickets.py:469-492)? */
+const holdsPlan = (tree: Tree, folder: string) =>
+	tree.text.has(join(folder, `${baseName(folder)}.md`)) ||
+	tree.text.has(join(ticketsDir(tree, folder), "tickets.toml"));
+
+function epicNode(load: Load, folder: string, id?: Id, parent?: Told) {
+	const { node } = cardOf(load.tree, folder, parent);
+	const { entry = [] } = breakdown(load.tree, folder);
+	node.children = ticketNodes(load, folder, entry, id);
+	node.status ||= derived(node.children);
 	return node;
 }
 
-const BOX = /^(\s*)(?:[-*+]|\d+\.)\s+\[([ xX~/-])\]\s+(.+)$/;
-
-/** The lines under "Tasks" headings, deeper headings included. */
-function taskLines(lines: string[]): string[] {
-	let level = 0;
-	return lines.filter((line) => {
-		const heading = /^(#{2,6})\s+(.*)$/.exec(line);
-		if (!heading) return level > 0;
-		if (!level || heading[1].length <= level)
-			level = /\btasks?\b/i.test(heading[2]) ? heading[1].length : 0;
-		return false;
-	});
+/** The epics a folder lists, in that order, then those it only holds, by name (tickets.py:533-535, 2071). */
+function epicNodes(load: Load, folder: string, listed: Row[]): PlanNode[] {
+	const { tree } = load;
+	const dir = ticketsDir(tree, folder);
+	const held = [...(tree.dirs.get(dir) ?? [])]
+		.filter((d) => d.startsWith("epic-") && holdsPlan(tree, join(dir, d)))
+		.sort();
+	const here = new Set(held);
+	const titles = titlesOf(listed);
+	const slugs = new Set(listed.map((row) => str(row.slug)));
+	return [
+		...listed.map((row) => {
+			const parent = told(row, "epic", titles);
+			return here.has(str(row.slug))
+				? epicNode(load, join(dir, str(row.slug)), row.id, parent)
+				: listedOnly(row, dir, parent);
+		}),
+		...held
+			.filter((d) => !slugs.has(d))
+			.map((d) => epicNode(load, join(dir, d))),
+	];
 }
 
-/** Checkboxes of the "Tasks" sections, nested by indent. */
-function tasksOf(lines: string[]): PlanNode[] {
-	const roots: PlanNode[] = [];
-	const stack: { indent: number; node: PlanNode }[] = [];
-	for (const line of taskLines(lines)) {
-		const box = BOX.exec(line);
-		if (!box) continue;
-		const indent = box[1].replace(/\t/g, "    ").length;
-		const node = taskNode(box[2], box[3]);
-		while (stack.length && stack[stack.length - 1].indent >= indent)
-			stack.pop();
-		const parent = stack[stack.length - 1]?.node;
-		if (parent) {
-			parent.children ??= [];
-			parent.children.push(node);
-		} else roots.push(node);
-		stack.push({ indent, node });
+/**
+ * The initiatives of a program or parent initiative: those its table lists,
+ * then those it only holds (tickets.py:1871-1946). A top-level parent may keep
+ * a child beside itself instead of in its `tickets/`.
+ */
+function initiativeNodes(
+	load: Load,
+	folder: string,
+	listed: Row[],
+	program: boolean,
+	above: string[],
+): PlanNode[] {
+	const { tree } = load;
+	const dir = ticketsDir(tree, folder);
+	const beside = parentOf(folder).slice(0, -1);
+	const siblings = !program && baseName(beside) !== "tickets";
+	const titles = titlesOf(listed);
+	const slugs = new Set(listed.map((row) => str(row.slug)));
+	const cards = listed.map((row) => {
+		const slug = str(row.slug);
+		const parent = told(row, "initiative", titles);
+		const inside = tree.dirs.get(dir)?.has(slug) || !siblings;
+		const child = join(inside ? dir : beside, slug);
+		if (!holdsPlan(tree, child)) return listedOnly(row, dir, parent);
+		if (!inside) load.adopted.add(child);
+		return containerNode(load, child, above, parent);
+	});
+	const held = [...(tree.dirs.get(dir) ?? [])]
+		.filter((d) => d.startsWith("initiative-") && !slugs.has(d))
+		.filter((d) => holdsPlan(tree, join(dir, d)))
+		.sort();
+	return [
+		...cards,
+		...held.map((d) => containerNode(load, join(dir, d), above)),
+	];
+}
+
+/** What a container holds: a program initiatives, an initiative initiatives or epics, then its own tickets. */
+function childrenOf(
+	load: Load,
+	folder: string,
+	program: boolean,
+	above: string[],
+): PlanNode[] {
+	const rows = breakdown(load.tree, folder);
+	const { initiative, epic = [], entry = [] } = rows;
+	if (program && (rows.epic || rows.entry))
+		throw new Refused(
+			join(ticketsDir(load.tree, folder), "tickets.toml"),
+			"a program holds initiatives, not epics or entries",
+		);
+	if (program || initiative)
+		return initiativeNodes(load, folder, initiative ?? [], program, above);
+	return [
+		...epicNodes(load, folder, epic),
+		...ticketNodes(load, folder, entry),
+	];
+}
+
+/** A program, an initiative or a standalone epic, with all it holds (tickets.py:502-563). */
+function containerNode(
+	load: Load,
+	folder: string,
+	above: string[] = [],
+	parent?: Told,
+): PlanNode {
+	const { kind, node } = cardOf(load.tree, folder, parent);
+	if (above.includes(folder))
+		throw new Refused(
+			str(node.source),
+			`${baseName(folder)}: cycle in nested initiatives`,
+		);
+	const inside = [...above, folder];
+	node.children = childrenOf(load, folder, kind === "program", inside);
+	node.status ||= derived(node.children);
+	return node;
+}
+
+/* ---------- the plan root ---------- */
+
+/**
+ * `core.output_folder` of one project, a later config file winning; with none
+ * the plan is in the project's own folder (tickets.py:1449-1460).
+ */
+function outputFolder(tree: Tree, project: string): string {
+	let output = "";
+	for (const name of ["config", "custom/config", "custom/config.user"]) {
+		const path = join(project, `_bmad/${name}.toml`);
+		const text = tree.text.get(path);
+		if (text === undefined) continue;
+		const data = toml(text);
+		if (!data) throw new Refused(path, "is not valid TOML");
+		const { core } = data;
+		if (isFields(core) && typeof core.output_folder === "string")
+			output = core.output_folder;
+	}
+	return output;
+}
+
+/** How a platform compares paths: `node:path`, or its `win32` or `posix`. */
+interface PathRules {
+	isAbsolute: typeof isAbsolute;
+	relative: typeof relative;
+}
+
+const PLATFORM: PathRules = { isAbsolute, relative };
+
+/**
+ * An absolute folder as a path from `root`, compared as the platform compares
+ * paths; none when it is not in `root`.
+ */
+export function within(
+	root: string,
+	folder: string,
+	os: PathRules = PLATFORM,
+): string | undefined {
+	const to = os.relative(root, folder);
+	if (os.isAbsolute(to) || /^\.\.([\\/]|$)/.test(to)) return undefined;
+	return to
+		.split(/[\\/]+/)
+		.filter(Boolean)
+		.join("/");
+}
+
+/**
+ * A folder as the paths read spell it. Where the platform takes `Plans` and
+ * `plans` for one folder, as Windows does, a config may name a folder in
+ * another case than discovery found it in, and the tool opens it all the same.
+ */
+export function spelled(
+	folder: string,
+	dirs: Map<string, Set<string>>,
+	os: PathRules = PLATFORM,
+): string {
+	if (os.relative("A", "a") !== "") return folder;
+	let at = "";
+	for (const part of folder.split("/").filter(Boolean)) {
+		const names = dirs.get(at);
+		const found =
+			names?.has(part) === false &&
+			[...names].find((name) => os.relative(name, part) === "");
+		at = join(at, found || part);
+	}
+	return at;
+}
+
+/** A folder named from a project's own, `.` and `..` followed; none where it leads out of the files read. */
+function walked(project: string, folder: string): string | undefined {
+	const parts = project.split("/").filter(Boolean);
+	for (const part of folder.split(/[\\/]+/)) {
+		if (part === ".." && parts.pop() === undefined) return undefined;
+		if (part && part !== "." && part !== "..") parts.push(part);
+	}
+	return parts.join("/");
+}
+
+/**
+ * A project's plan folder among the files read; none where `output_folder`
+ * leads out of them. The tool takes an absolute one as it stands
+ * (tickets.py:1457-1458), which can be placed only when `root` says where the
+ * files read are.
+ */
+function planRoot(
+	project: string,
+	output: string,
+	root: string | undefined,
+	os: PathRules,
+): string | undefined {
+	const inside = output.replace(/^\{project-root\}[\\/]*/, "");
+	if (inside !== output || !/^([\\/]|[A-Za-z]:)/.test(output))
+		return walked(project, inside);
+	return root !== undefined && os.isAbsolute(output)
+		? within(root, output, os)
+		: undefined;
+}
+
+/** What went wrong reading `path`: the tool's reason where it refuses, else the error, cut short. */
+const problemOf = (err: unknown, path: string): PlanProblem =>
+	err instanceof Refused
+		? { path: err.path, message: err.message }
+		: { path, message: `could not be read: ${brief(String(err))}` };
+
+/** The folders that hold a `_bmad/` with a config file. */
+function projectsOf(tree: Tree): Set<string> {
+	const projects = new Set<string>();
+	for (const file of tree.text.keys()) {
+		const config = CONFIG_FILE.exec(file);
+		if (config) projects.add(file.slice(0, config.index));
+	}
+	return projects;
+}
+
+/** Where the files read are, and how their platform compares paths. */
+interface Place {
+	root?: string;
+	os: PathRules;
+}
+
+/** The plan folder that each `_bmad/` found names, spelled as the paths read spell it. */
+function namedRoots(
+	tree: Tree,
+	problems: PlanProblem[],
+	{ root, os }: Place,
+): Set<string> {
+	const roots = new Set<string>();
+	for (const project of projectsOf(tree)) {
+		try {
+			const output = outputFolder(tree, project);
+			const named = planRoot(project, output, root, os);
+			if (named !== undefined) roots.add(spelled(named, tree.dirs, os));
+		} catch (err) {
+			problems.push(problemOf(err, join(project, "_bmad/config.toml")));
+		}
 	}
 	return roots;
 }
 
-/** What the boxes show when a file states no status. */
-function fromTasks(tasks: PlanNode[]): string | undefined {
-	if (tasks.length === 0) return undefined;
-	if (tasks.every((t) => t.status === "done")) return "done";
-	const started = tasks.some(
-		(t) =>
-			t.status !== "not-started" ||
-			t.children?.some((c) => c.status === "done"),
-	);
-	return started ? "in-progress" : undefined;
+/**
+ * The plan folders the configs name, then each `_bmad-output` of a folder
+ * with no config file: the installer's folder, so a project's plan where
+ * nothing names another.
+ */
+function planRoots(
+	tree: Tree,
+	problems: PlanProblem[],
+	place: Place,
+): string[] {
+	const roots = namedRoots(tree, problems, place);
+	const projects = projectsOf(tree);
+	for (const [folder, dirs] of tree.dirs) {
+		const output = join(folder, "_bmad-output");
+		const unnamed = dirs.has("_bmad-output") && !projects.has(folder);
+		if (unnamed && !NOT_LIVE.test(`${output}/`)) roots.add(output);
+	}
+	return [...roots];
 }
 
-const NUMBERED =
-	/^(?:(?:story|spec)[-_.]?|s)?(\d{1,3}[a-z]?)[-.](\d{1,3}[a-z]?)(?:[-_.](.*?))?$/i;
+/** A ticket tree's `.md` files as they lie under its plan root (tickets.py:195-207, 502-563). */
+const UNDER_ROOT =
+	/^(?:(?:(?:program|initiative|epic)-[^/]+\/tickets\/)*((?:program|initiative|epic)-[^/]+)\/(?:\1(?:-[^/]+)?|tickets\/[^/]+)|backlog\/[^/]+)\.md$/;
 
-interface Ident {
-	id: string;
-	epic?: string;
-	slug: string;
-}
-
-/** Which story a file is: by its number, else its name and epic folder. */
-function identOf(path: string): Ident {
-	const stem = baseName(path)
-		.replace(/\.md$/i, "")
-		.replace(/\.story$/i, "")
-		.replace(/-plan$/i, "");
-	const m = NUMBERED.exec(stem);
-	if (m)
-		return {
-			id: `${num(m[1])}.${num(m[2])}`,
-			epic: num(m[1]),
-			slug: m[3] ?? "",
-		};
-	const folder = /(?:^|\/)epic-([^/]+)\/(?:tickets\/)?[^/]+$/.exec(path)?.[1];
-	const epic =
-		folder && num(/^\d+[a-z]?(?=-|$)/.exec(folder)?.[0] ?? `epic-${folder}`);
-	const slug = stem.replace(/^(story|spec)[-_]/i, "");
-	return { id: slug.toLowerCase(), epic, slug: slug.replace(/^\d+[-_]/, "") };
-}
-
-function headingTitle(text: string, lines: string[]): string {
-	const heading = lines.find((l) => /^#\s+\S/.test(l))?.slice(1);
-	const raw = clean(frontmatter(text).title ?? heading ?? "");
-	return raw
-		.replace(/^((tech[- ]spec|spec|story)\b[-_#:\s]*)+/i, "")
-		.replace(/^S?\d+[a-z]?([.-]\d+[a-z]?)*\s*[:：.\-–—|]?\s+/i, "")
-		.replace(/^[:：\-–—]\s*/, "")
-		.trim();
-}
-
-function readStory(unit: Unit, file: PlanFile): void {
-	const ident = identOf(file.path);
-	const lines = prose(file.text);
-	let story = storyOf(unit, ident.id, ident.epic);
-	// A second story with the same number is its own story; a "-plan" file is not.
-	const slug = humanize(ident.slug);
-	if (story.rank === 2 && !/-plan\.md$/i.test(file.path))
-		story = storyOf(unit, file.path, ident.epic);
-	const title = headingTitle(file.text, lines);
-	story.source = file.path;
-	name(story, title, /-plan\.md$/i.test(file.path) ? 2.5 : 2);
-	name(story, slug || humanize(ident.id), 4);
-	const tasks = tasksOf(lines);
-	story.fileStatus = furthest(
-		story.fileStatus,
-		statedStatus(file.text, lines) ?? fromTasks(tasks),
-	);
-	if (story.tasks.length === 0) story.tasks = tasks;
-}
-
-/* ---------- units: one per BMAD project in the repo ---------- */
-
-const ANCHOR =
-	/(^|\/)(_bmad-output|\.?docs|stories|implementation-artifacts|sprint-artifacts|planning-artifacts|planning|epics|prd)\//;
-
-function prefixOf(path: string): string {
-	const at = ANCHOR.exec(path);
-	if (at) return path.slice(0, at.index);
-	return path.slice(0, Math.max(0, path.lastIndexOf("/")));
-}
-
-/** A sprint file in implementation-artifacts/<name>/ makes <name> its own project. */
-function subProjects(files: PlanFile[]): string[] {
-	return files.flatMap((f) => {
-		const m =
-			/(?:implementation|sprint)-artifacts\/([^/]+)\/sprint-status/.exec(
-				f.path,
-			);
-		return m ? [m[1]] : [];
-	});
-}
-
-function unitKey(path: string, subs: string[]): string {
-	const sub = subs.find((s) => path.includes(`/${s}/`));
-	return [prefixOf(path), sub].filter(Boolean).join("/");
-}
-
-/* ---------- tree ---------- */
-
-const byNumber = (a: string, b: string) =>
-	a.localeCompare(b, "en", { numeric: true });
-
-function storyNode(story: Story): PlanNode {
-	const numbered = /^\d+[a-z]?\.\d+[a-z]?$/.test(story.id);
-	const node: PlanNode = {
-		title:
-			story.title ||
-			(numbered ? `Story ${story.id}` : humanize(baseName(story.id))),
-		status: furthest(story.status, story.fileStatus) ?? "backlog",
-		type: "plan",
-	};
-	if (numbered) node.key = story.id;
-	if (story.source) node.source = story.source;
-	if (story.tasks.length) node.children = story.tasks;
-	return node;
-}
-
-function epicStatus(epic: Epic, children: PlanNode[]): string {
-	const fromChildren = derived(children);
-	if (epic.status === undefined) return fromChildren;
-	// A sprint file left at "backlog" does not hide work that has started.
-	return rank(epic.status) === 0 && fromChildren !== "backlog"
-		? fromChildren
-		: epic.status;
-}
-
-function epicNode(epic: Epic, stories: Story[]): PlanNode {
-	const children = stories.map(storyNode);
-	const status = epicStatus(epic, children);
-	if (epic.retro)
-		children.push({
-			title: "Retrospective",
-			status: epic.retro,
-			type: "gate",
-			stableKey: `retro:${epic.num}`,
-		});
-	const fallback = /^\d/.test(epic.num)
-		? `Epic ${epic.num}`
-		: humanize(epic.num.replace(/^epic-/, ""));
-	return {
-		title: epic.title || fallback,
-		status,
-		type: "phase",
-		stableKey: `epic:${epic.num}`,
-		source: epic.source,
-		...(/^\d/.test(epic.num) && { key: epic.num }),
-		children,
-	};
-}
-
-function unitNodes(unit: Unit): PlanNode[] {
-	const stories = [...unit.stories.values()].sort((a, b) =>
-		byNumber(a.id, b.id),
-	);
-	const epics = [...unit.epics.values()]
-		.sort((a, b) => byNumber(a.num, b.num))
-		.map((e) =>
-			epicNode(
-				e,
-				stories.filter((s) => s.epic === e.num),
-			),
+/**
+ * The files of a tree in the folder a project's config names, which their
+ * names do not tell: another reader's name for one must not take it out of the tree.
+ */
+function claims(files: PlanFile[], place: Place): string[] {
+	if (!files.some((file) => CONFIG_FILE.test(file.path))) return [];
+	const named = namedRoots(indexOf(files), [], place);
+	const roots = [...named].map((dir) => (dir ? `${dir}/` : ""));
+	const inTree = (file: string) =>
+		roots.some(
+			(dir) => file.startsWith(dir) && UNDER_ROOT.test(file.slice(dir.length)),
 		);
-	return [...epics, ...stories.filter((s) => !s.epic).map(storyNode)];
+	return files
+		.map((file) => file.path)
+		.filter((file) => !COPIES.test(file) && inTree(file));
 }
 
-function readFile(unit: Unit, file: PlanFile): void {
-	if (SPRINT_FILE.test(file.path)) readSprint(unit, file);
-	else if (isEpicFile(file.path)) readEpics(unit, file);
-	else readStory(unit, file);
+interface Attempt {
+	folder: string;
+	nodes: PlanNode[];
+	problems: PlanProblem[];
 }
 
-/** Epic files first, then story files, then the sprint file, so duplicates settle. */
-const order = (path: string) =>
-	SPRINT_FILE.test(path) ? 0 : isEpicFile(path) ? 1 : 2;
-
-function collectUnits(
-	files: PlanFile[],
-	problems: PlanResult["problems"],
-): Map<string, Unit> {
-	const subs = subProjects(files);
-	const units = new Map<string, Unit>();
-	for (const file of [...files].sort((a, b) => order(a.path) - order(b.path))) {
-		if (file.text.includes("\0")) {
-			problems.push({ path: file.path, message: "not a text file" });
-			continue;
-		}
-		const key = unitKey(file.path, subs);
-		const unit = units.get(key) ?? { epics: new Map(), stories: new Map() };
-		units.set(key, unit);
-		readFile(unit, file);
+/** A top-level folder's cards; where the tool refuses it or it cannot be read, the reason and no card. */
+function attempt(
+	tree: Tree,
+	folder: string,
+	adopted: Set<string>,
+	cards: (load: Load) => PlanNode[],
+): Attempt {
+	const load: Load = { tree, problems: [], adopted };
+	try {
+		return { folder, nodes: cards(load), problems: load.problems };
+	} catch (err) {
+		const own = join(folder, `${baseName(folder)}.md`);
+		const path = tree.text.has(own) ? own : join(folder, "tickets.toml");
+		return { folder, nodes: [], problems: [problemOf(err, path)] };
 	}
-	return units;
 }
 
-function topNodes(units: Map<string, Unit>): PlanNode[] {
-	const groups = [...units]
-		.sort(([a], [b]) => byNumber(a, b))
-		.map(([key, unit]) => ({ key, nodes: unitNodes(unit) }))
-		.filter((g) => g.nodes.length > 0);
-	if (groups.length < 2) return groups[0]?.nodes ?? [];
-	return groups.map((g) => ({
-		title: g.key || "Main project",
-		status: derived(g.nodes),
-		type: "milestone",
-		stableKey: `project:${g.key}`,
-		children: g.nodes,
-	}));
+/** Every top-level container of a plan root, by name, then its backlog (tickets.py:1463-1471, 1513-1514). */
+function rootNodes(
+	tree: Tree,
+	root: string,
+	problems: PlanProblem[],
+): PlanNode[] {
+	const adopted = new Set<string>();
+	const tops = [...(tree.dirs.get(root) ?? [])]
+		.filter((name) => CONTAINER_DIR.test(name))
+		.filter((name) => tree.text.has(join(root, name, `${name}.md`)))
+		.sort()
+		.map((name) =>
+			attempt(tree, join(root, name), adopted, (load) => [
+				containerNode(load, join(root, name)),
+			]),
+		);
+	const backlog = join(root, "backlog");
+	tops.push(
+		attempt(tree, backlog, adopted, (load) => {
+			const { entry = [] } = breakdown(tree, backlog);
+			const children = ticketNodes(load, backlog, entry);
+			const group = { title: "Backlog", type: "phase", stableKey: "backlog" };
+			const source = join(backlog, "tickets.toml");
+			return children.length > 0
+				? [{ ...group, status: derived(children), source, children }]
+				: [];
+		}),
+	);
+	const shown = tops.filter((top) => !adopted.has(top.folder));
+	problems.push(...shown.flatMap((top) => top.problems));
+	return shown.flatMap((top) => top.nodes);
 }
 
-function statusesOf(
-	nodes: PlanNode[],
-	into = new Map<string, PlanStatus>(),
-): PlanStatus[] {
-	for (const node of nodes) {
-		const id = node.status;
-		if (!into.has(id))
-			into.set(id, { id, label: humanize(id), category: category(id) });
-		statusesOf(node.children ?? [], into);
-	}
-	return [...into.values()];
+const V6_ONLY =
+	"is a BMad 6 plan file. RoadRaven reads the ticket tree of BMad 7: run `bmad migrate` in BMad to convert this plan.";
+
+function read(files: PlanFile[], place: Place): PlanResult {
+	const tree = indexOf(files);
+	const problems: PlanProblem[] = [];
+	const nodes = planRoots(tree, problems, place).flatMap((dir) =>
+		rootNodes(tree, dir, problems),
+	);
+	const v6 = files.find((file) => V6_FILE.test(file.path));
+	if (v6 && nodes.length === 0 && problems.length === 0)
+		problems.push({ path: v6.path, message: V6_ONLY, notice: true });
+	return { nodes, statuses: STATUSES, problems };
 }
 
-export const bmadReader: PlanReader = {
+/** The reader under a platform's path rules: the tests give it Windows' on any machine. */
+export const bmadReaderOn = (os: PathRules): PlanReader => ({
 	format: "bmad",
 	label: "BMAD",
 	matches,
-	read(files) {
-		const problems: PlanResult["problems"] = [];
-		const nodes = topNodes(collectUnits(files, problems));
-		return { nodes, statuses: statusesOf(nodes), problems };
-	},
-};
+	claims: (files, root) => claims(files, { root, os }),
+	read: (files, root) => read(files, { root, os }),
+});
+
+export const bmadReader = bmadReaderOn(PLATFORM);

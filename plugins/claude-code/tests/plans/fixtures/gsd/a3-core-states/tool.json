@@ -1,0 +1,159 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "1",
+			"name": "Complete and verified",
+			"status": "Complete",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "01-01",
+					"objective": "Ship the first thing",
+					"tasks": 2,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "2",
+			"name": "Executed no verification",
+			"status": "Executed",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "02-01",
+					"objective": "Second thing part one",
+					"tasks": 1,
+					"has_summary": true
+				},
+				{
+					"id": "02-02",
+					"objective": "Second thing part two",
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "3",
+			"name": "Verification human needed",
+			"status": "Needs Review",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "03-01",
+					"objective": "Third thing",
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "4",
+			"name": "Verification gaps found",
+			"status": "Executed",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "04-01",
+					"objective": "Fourth thing",
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "5",
+			"name": "Mixed plans",
+			"status": "In Progress",
+			"plan_count": 5,
+			"plans": [
+				{
+					"id": "05-01",
+					"objective": "Done plan",
+					"tasks": 1,
+					"has_summary": true
+				},
+				{
+					"id": "05-03",
+					"objective": "Blocked plan",
+					"tasks": 1,
+					"has_summary": false
+				},
+				{
+					"id": "05-04",
+					"objective": "Halted plan",
+					"tasks": 1,
+					"has_summary": true
+				},
+				{
+					"id": "05-05",
+					"objective": "Open plan",
+					"tasks": 1,
+					"has_summary": false
+				},
+				{
+					"id": "05-06-auth-hardening",
+					"objective": "Named file plan",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "6",
+			"name": "Nested plans folder",
+			"status": "In Progress",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "plans/PLAN-01-nested-one.md",
+					"objective": "Nested one",
+					"tasks": 1,
+					"has_summary": true
+				},
+				{
+					"id": "plans/PLAN-02-nested-two.md",
+					"objective": "Nested two",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "7",
+			"name": "Discussed only",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		},
+		{
+			"number": "8",
+			"name": "Researched only",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		},
+		{
+			"number": "9",
+			"name": "Listed no folder work",
+			"status": "Pending",
+			"plan_count": 0
+		},
+		{
+			"number": "10",
+			"name": "Planned with checkpoint",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "10-01",
+					"objective": "Build then ask",
+					"tasks": 2,
+					"has_summary": false
+				}
+			]
+		}
+	]
+}

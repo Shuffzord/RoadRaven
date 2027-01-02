@@ -1,0 +1,19 @@
+[[entry]]
+id = 1
+type = "bug"
+title = "Size filter finds no bike when the size is typed in lower case"
+description = "`python3 -m shop catalogue --size m` shows \"No bikes in this size\" although the shop has M bikes. A shopper who types the size in lower case must see the same bikes as with upper case."
+verify = "Run `python3 -m shop catalogue --size m`: the M bikes show."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "spike"
+title = "Can the shop take Apple Pay through the same card provider"
+description = "The owner wants to know whether wallets can come later without a second provider. Nothing waits on it today; the answer goes to the Notes of the Checkout epic."
+verify = "The Notes of the Checkout epic hold the answer and what it would cost."
+after = []
+hitl = true
+risk = "low"

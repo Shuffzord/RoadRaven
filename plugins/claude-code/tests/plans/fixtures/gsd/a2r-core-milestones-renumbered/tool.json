@@ -1,0 +1,58 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "1",
+			"name": "Offline maps",
+			"status": "Complete",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "01-01",
+					"objective": "Tile download",
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "01.1",
+			"name": "Tile cache eviction",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		},
+		{
+			"number": "2",
+			"name": "Sync queue",
+			"status": "In Progress",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "02-01",
+					"objective": "Queue offline edits",
+					"tasks": 1,
+					"has_summary": true
+				},
+				{
+					"id": "02-02",
+					"objective": "Replay the queue",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "3",
+			"name": "Conflict resolution",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		}
+	],
+	"reports": {
+		"01-trail-records": "passed",
+		"02-photo-attachments": "passed",
+		"03-share-summary": "passed"
+	}
+}

@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Cart totals"
+description = "The cart total follows the pricing function."
+verify = "Cart and checkout totals match."
+after = ["1.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Discount codes"
+description = "A code lowers the total."
+verify = "A valid code lowers the total."
+after = [1, "1.2"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Cart badge"
+description = "The header shows the item count."
+verify = "Adding a bike raises the badge."
+after = []
+hitl = false
+risk = "low"

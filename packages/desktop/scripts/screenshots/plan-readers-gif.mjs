@@ -1,9 +1,10 @@
-// Records screenshots/plan-readers/live.gif: a sample plan file on the left, and
-// on the right the browser tab of the built `serve` following the real file.
+// Records screenshots/plan-readers/live.gif: a sample plan file on the left (or
+// the folder a new one is written to), and on the right the browser tab of the
+// built `serve` following the real file.
 // Each frame is the tab and then the file as it was just after, so the
 // picture cannot show a card changing before its file did. Needs ffmpeg.
 // Run with `bun run screenshots:plans:gif`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeGif } from "./gif.mjs";
 import {
@@ -28,32 +29,37 @@ const HEIGHT = 500;
 const BEFORE_MS = 1800;
 const AFTER_MS = 2600;
 
+// Each scene makes a change the tool itself makes. `edit` replaces a line of
+// `file`; `add` puts a new file into the folder `file`.
 const SCENES = [
 	{
 		id: "gsd",
 		name: "GSD",
 		scale: 1.5,
-		file: ".planning/ROADMAP.md",
-		edit: ["- [ ] 02-02-PLAN.md", "- [x] 02-02-PLAN.md"],
-		windows: [
-			[null, 0, 5],
-			["### Phase 2", 0, 4],
-		],
+		// GSD finishes a plan by writing its summary, as `gsd-tools template fill
+		// summary` does: the template, with the plan's number and name. So the new
+		// file is the summary beside it with those two lines changed.
+		file: ".planning/phases/02-checkout/",
+		add: {
+			name: "02-02-SUMMARY.md",
+			like: "02-01-SUMMARY.md",
+			edits: [
+				["plan: 01", "plan: 02"],
+				["Basket Summary", "Card payments Summary"],
+			],
+		},
+		windows: [[null, 0, 6]],
 		cards: ["Checkout", "Basket", "Card payments"],
 	},
 	{
 		id: "bmad",
 		name: "BMAD",
 		scale: 1.5,
-		file: "_bmad-output/implementation-artifacts/2-2-card-payments.md",
-		edit: ["- [ ] Handle a declined card", "- [x] Handle a declined card"],
-		windows: [[null, 0, 14]],
-		cards: [
-			"Card payments",
-			"Connect the card provider",
-			"Handle a declined card",
-			"Email the receipt",
-		],
+		// What `tickets.py mark 2.2 done` changes, once the owner accepts the work.
+		file: "_bmad-output/initiative-bike-shop/tickets/epic-checkout/tickets/story-card-payments-result.md",
+		edit: ["status: built", "status: done"],
+		windows: [[null, 0, 8]],
+		cards: ["Checkout", "Basket", "Card payments", "Receipt email"],
 	},
 	{
 		id: "checklist",
@@ -71,8 +77,14 @@ const SCENES = [
 	},
 ];
 
+/** What the pane shows of a path: a file's text, or the names in a folder. */
+const shown = (path) =>
+	statSync(path).isDirectory()
+		? readdirSync(path).sort().join("\n")
+		: readFileSync(path, "utf-8");
+
 function pane(scene, text, shot) {
-	const changed = scene.edit[1];
+	const changed = scene.add?.name ?? scene.edit[1];
 	const lines = excerpt(text, scene.windows)
 		.map((line) =>
 			line.includes(changed) ? `<mark>${asHtml(line)}</mark>` : asHtml(line),
@@ -91,11 +103,21 @@ img{display:block;width:${TREE.width}px;height:${TREE.height}px}
 <div class="tree"><header>RoadRaven, following the file</header><img src="data:image/png;base64,${shot}"></div>`;
 }
 
-/** Make the scene's change in the real file. */
-function apply(path, [from, to]) {
-	const text = readFileSync(path, "utf-8");
-	if (!text.includes(from)) throw new Error(`no "${from}" in ${path}`);
-	writeFileSync(path, text.replace(from, to));
+/** What a scene's change reads, what it writes, and the lines it replaces. */
+const change = (path, { edit, add }) =>
+	add
+		? [join(path, add.like), join(path, add.name), add.edits]
+		: [path, path, [edit]];
+
+/** Make the scene's change in the real files. */
+function apply(path, scene) {
+	const [source, target, edits] = change(path, scene);
+	let text = readFileSync(source, "utf-8");
+	for (const [from, to] of edits) {
+		if (!text.includes(from)) throw new Error(`no "${from}" in ${source}`);
+		text = text.replace(from, to);
+	}
+	writeFileSync(target, text);
 }
 
 /** Photograph the tab over and over, making the change on the way. */
@@ -103,15 +125,14 @@ async function record(tab, scene, path, clip) {
 	const moments = [];
 	let edited = 0;
 	setTimeout(() => {
-		apply(path, scene.edit);
+		apply(path, scene);
 		edited = Date.now();
 	}, BEFORE_MS);
 	while (!edited || Date.now() - edited < AFTER_MS) {
 		const at = Date.now();
 		// The file is read after the photograph, so it is never the older one.
 		const shot = (await tab.screenshot({ clip })).toString("base64");
-		const text = readFileSync(path, "utf-8");
-		moments.push({ at, html: pane(scene, text, shot) });
+		moments.push({ at, html: pane(scene, shown(path), shot) });
 		await new Promise((r) => setTimeout(r, 60));
 	}
 	const end = Date.now();

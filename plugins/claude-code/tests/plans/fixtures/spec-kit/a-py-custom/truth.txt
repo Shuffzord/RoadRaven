@@ -1,0 +1,40 @@
+# truth for tree a-py-custom
+$ SPECIFY_FEATURE_NO_PERSIST=1 python3 .specify/scripts/python/check_prerequisites.py --json --paths-only
+CURRENT FEATURE_DIR = docs/features/gift-cards
+BRANCH = gift-cards
+FEATURE specs/001-loyalty-points  tasks.md: present
+  TITLE Tasks: Loyalty points
+  pending T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the loyalty package in src/loyalty/__init__.py
+  pending T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Configure Jest for the web client in web/__tests__/setup.ts
+  pending T003   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add `LOYALTY_ENABLED` to the feature flags in src/config/flags.py
+  pending T004   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | Create the PointsLedger table migration in src/db/migrations/003_points_ledger.py, enforcing the constraints of `PointsLedger.balance` and `PointsLedger.customer_id` as defined in data-model.md; do not restate them here
+  pending T005   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | Add `__str__` and `__repr__` to the Money value object in src/models/money.py
+  pending T006   | phase: Phase 3: User Story 1 - Earn points on an order (Priority: P1) 🎯 MVP | sub: Tests for User Story 1 (OPTIONAL - only if tests requested) ⚠️ | [P] [US1] Contract test for POST /orders in tests/contract/test_orders_points.py
+  pending T007   | phase: Phase 3: User Story 1 - Earn points on an order (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create PointsLedger model in src/models/points_ledger.py
+  pending T008   | phase: Phase 3: User Story 1 - Earn points on an order (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement PointsService in src/services/points.py (depends on T007)
+  pending T009   | phase: Phase 4: Polish & Cross-Cutting Concerns | sub: None | Run quickstart.md validation
+  TOTAL 9 tasks, 0 done
+FEATURE specs/billing/002-invoices  tasks.md: present
+  TITLE Tasks: Invoices
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the invoices package in src/invoices/index.ts
+  done    T002   | phase: Phase 2: User Story 1 - Download an invoice (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create Invoice model in src/models/invoice.ts
+  done    T003   | phase: Phase 2: User Story 1 - Download an invoice (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement GET /orders/:id/invoice in src/api/invoices.ts
+  TOTAL 3 tasks, 3 done
+FEATURE specs/store-locator  tasks.md: present
+  TITLE Tasks: Store locator
+  done    T001   | phase: Setup | sub: None | Add the map library to package.json
+  done    T002   | phase: Setup | sub: None | Create the stores table in src/db/stores.sql
+  done    T003   | phase: Foundational | sub: None | Load the shop addresses from data/shops.csv in src/stores/load.ts
+  pending T004   | phase: User Story 1: Find the nearest shop | sub: None | Implement GET /stores?near= in src/api/stores.ts
+  pending T005   | phase: User Story 1: Find the nearest shop | sub: None | Show the shops on a map in src/pages/stores.tsx
+  pending T006   | phase: Polish | sub: None | Document the endpoint in docs/api.md
+  TOTAL 6 tasks, 3 done
+FEATURE docs/features/gift-cards  tasks.md: present
+  TITLE Tasks: Gift cards
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the giftcards package in src/giftcards/package.json
+  done    T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add the barcode library to package.json
+  done    T003   | phase: Phase 2: User Story 1 - Buy a gift card (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create GiftCard model in src/models/gift-card.ts
+  pending T004   | phase: Phase 2: User Story 1 - Buy a gift card (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement GiftCardService in src/services/gift-card.ts
+  pending T005   | phase: Phase 2: User Story 1 - Buy a gift card (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement POST /gift-cards in src/api/gift-cards.ts
+  pending T006   | phase: Phase 3: User Story 2 - Pay with a gift card (Priority: P2) | sub: Implementation for User Story 2 | [US2] Apply a gift card at checkout in src/services/checkout.ts
+  TOTAL 6 tasks, 3 done

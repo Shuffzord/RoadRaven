@@ -1,0 +1,73 @@
+{
+	"tool": "@opengsd/gsd-core 1.26.0",
+	"phases": [
+		{
+			"number": "01",
+			"name": "Trail records",
+			"status": "Executed",
+			"plan_count": 2,
+			"plans": [
+				{
+					"id": "01-01",
+					"objective": "Hike data model and storage",
+					"tasks": 2,
+					"has_summary": true
+				},
+				{
+					"id": "01-02",
+					"objective": "Create, edit and list screens",
+					"tasks": 1,
+					"has_summary": true
+				}
+			]
+		},
+		{
+			"number": "02",
+			"name": "Photo attachments",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "02-01",
+					"objective": "Photo upload",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "03",
+			"name": "Fix date parsing",
+			"status": "Planned",
+			"plan_count": 1,
+			"plans": [
+				{
+					"id": "03-01",
+					"objective": "Fix date parsing of imported hikes",
+					"tasks": 1,
+					"has_summary": false
+				}
+			]
+		},
+		{
+			"number": "04",
+			"name": "Share summary",
+			"status": "Pending",
+			"plan_count": 0
+		},
+		{
+			"number": "05",
+			"name": "Offline maps",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		},
+		{
+			"number": "06",
+			"name": "Elevation profile",
+			"status": "Pending",
+			"plan_count": 0,
+			"plans": []
+		}
+	]
+}

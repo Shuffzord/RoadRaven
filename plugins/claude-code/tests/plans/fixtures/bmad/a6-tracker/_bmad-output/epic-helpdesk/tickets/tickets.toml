@@ -1,0 +1,59 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Contact form"
+description = "Contact form for support staff."
+verify = "Contact form checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Ticket inbox"
+description = "Ticket inbox for support staff."
+verify = "Ticket inbox checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Canned replies"
+description = "Canned replies for support staff."
+verify = "Canned replies checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Satisfaction survey"
+description = "Satisfaction survey for support staff."
+verify = "Satisfaction survey checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Chat widget"
+description = "Chat widget for support staff."
+verify = "Chat widget checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Phone callback"
+description = "Phone callback for support staff."
+verify = "Phone callback checked on the live shop."
+after = []
+hitl = false
+risk = "low"

@@ -1,0 +1,355 @@
+{
+	"master": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Product catalogue",
+				"description": "Bikes and sizes",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Model bikes",
+						"description": "Schema",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"updatedAt": "2027-01-01T16:51:27.244Z",
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:51:27.244Z"
+			},
+			{
+				"id": 2,
+				"title": "Basket",
+				"description": "Basket",
+				"details": "",
+				"testStrategy": "",
+				"status": "review",
+				"dependencies": ["1"],
+				"priority": "medium",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Add to basket",
+						"description": "Button",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 2,
+						"parentId": "undefined"
+					},
+					{
+						"id": 2,
+						"title": "Wishlist",
+						"description": "Save for later",
+						"details": "",
+						"testStrategy": "",
+						"status": "pending",
+						"dependencies": [],
+						"priority": "medium",
+						"subtasks": [],
+						"parentTaskId": 2,
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:52:41.927Z"
+			},
+			{
+				"id": 3,
+				"title": "Search",
+				"description": "Search box",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "low",
+				"subtasks": []
+			},
+			{
+				"id": 8,
+				"title": "Listing page",
+				"description": "Grid",
+				"details": "",
+				"status": "pending",
+				"dependencies": ["1"],
+				"priority": "high",
+				"subtasks": []
+			}
+		],
+		"metadata": {
+			"version": "1.0.0",
+			"lastModified": "2027-01-01T16:52:41.927Z",
+			"taskCount": 4,
+			"completedCount": 0,
+			"tags": ["master"],
+			"created": "2027-01-01T16:52:49.719Z",
+			"description": "Tasks for master context",
+			"updated": "2027-01-01T16:52:49.719Z"
+		}
+	},
+	"checkout": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Card payments",
+				"description": "Cards",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Connect provider",
+						"description": "SDK",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"updatedAt": "2027-01-01T16:51:43.875Z",
+						"parentId": "undefined"
+					},
+					{
+						"id": 2,
+						"title": "Declined card",
+						"description": "Errors",
+						"details": "",
+						"status": "in-progress",
+						"dependencies": ["1.1"],
+						"parentTaskId": 1,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:51:45.806Z"
+					}
+				],
+				"updatedAt": "2027-01-01T16:51:45.806Z"
+			},
+			{
+				"id": 2,
+				"title": "Receipts",
+				"description": "Email receipts",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": ["1"],
+				"priority": "medium",
+				"subtasks": []
+			},
+			{
+				"id": 3,
+				"title": "Refunds",
+				"description": "Refund flow",
+				"details": "",
+				"testStrategy": "",
+				"status": "deferred",
+				"dependencies": ["2"],
+				"priority": "medium",
+				"subtasks": [],
+				"updatedAt": "2027-01-01T16:51:47.820Z"
+			},
+			{
+				"id": 7,
+				"title": "Reviews",
+				"description": "Customer reviews",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": [],
+				"tag": "checkout",
+				"metadata": {
+					"moveHistory": [
+						{
+							"fromTag": "master",
+							"toTag": "checkout",
+							"timestamp": "2027-01-01T16:52:37.883Z"
+						}
+					]
+				}
+			}
+		],
+		"metadata": {
+			"version": "1.0.0",
+			"lastModified": "2027-01-01T16:51:47.820Z",
+			"taskCount": 3,
+			"completedCount": 0,
+			"tags": ["checkout"],
+			"created": "2027-01-01T16:51:49.874Z",
+			"description": "Tasks for checkout context",
+			"updated": "2027-01-01T16:51:49.874Z"
+		}
+	},
+	"empty-tag": {
+		"tasks": [],
+		"metadata": {
+			"created": "2027-01-01T16:51:49.874Z",
+			"updated": "2027-01-01T16:51:49.874Z",
+			"description": "Nothing here yet"
+		}
+	},
+	"checkout-v2": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Card payments",
+				"description": "Cards",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Connect provider",
+						"description": "SDK",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"updatedAt": "2027-01-01T16:51:43.875Z",
+						"parentId": "undefined"
+					},
+					{
+						"id": 2,
+						"title": "Declined card",
+						"description": "Errors",
+						"details": "",
+						"status": "in-progress",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"parentId": "undefined",
+						"updatedAt": "2027-01-01T16:51:45.806Z"
+					}
+				],
+				"updatedAt": "2027-01-01T16:51:45.806Z"
+			},
+			{
+				"id": 2,
+				"title": "Receipts",
+				"description": "Email receipts",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": ["1"],
+				"priority": "medium",
+				"subtasks": []
+			}
+		],
+		"metadata": {
+			"created": "2027-01-01T16:51:51.863Z",
+			"updated": "2027-01-01T16:51:51.863Z",
+			"description": "Copy of checkout",
+			"copiedFrom": {
+				"tag": "checkout",
+				"date": "2027-01-01T16:51:51.863Z"
+			}
+		}
+	},
+	"sprint-2": {
+		"tasks": [
+			{
+				"id": 1,
+				"title": "Product catalogue",
+				"description": "Bikes and sizes",
+				"details": "",
+				"testStrategy": "",
+				"status": "in-progress",
+				"dependencies": [],
+				"priority": "high",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Model bikes",
+						"description": "Schema",
+						"details": "",
+						"status": "done",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"updatedAt": "2027-01-01T16:51:27.244Z",
+						"parentId": "undefined"
+					},
+					{
+						"id": 2,
+						"title": "Listing page",
+						"description": "Grid",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 1,
+						"parentId": "undefined"
+					}
+				],
+				"updatedAt": "2027-01-01T16:51:27.244Z"
+			},
+			{
+				"id": 2,
+				"title": "Basket",
+				"description": "Basket",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": ["1"],
+				"priority": "medium",
+				"subtasks": [
+					{
+						"id": 1,
+						"title": "Add to basket",
+						"description": "Button",
+						"details": "",
+						"status": "pending",
+						"dependencies": [],
+						"parentTaskId": 2,
+						"parentId": "undefined"
+					}
+				]
+			},
+			{
+				"id": 3,
+				"title": "Search",
+				"description": "Search box",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "low",
+				"subtasks": []
+			},
+			{
+				"id": 4,
+				"title": "Reviews",
+				"description": "Customer reviews",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": []
+			},
+			{
+				"id": 5,
+				"title": "Wishlist",
+				"description": "Save for later",
+				"details": "",
+				"testStrategy": "",
+				"status": "pending",
+				"dependencies": [],
+				"priority": "medium",
+				"subtasks": []
+			}
+		],
+		"metadata": {
+			"created": "2027-01-01T16:51:57.721Z",
+			"updated": "2027-01-01T16:51:57.721Z",
+			"description": "Copied from master"
+		}
+	}
+}

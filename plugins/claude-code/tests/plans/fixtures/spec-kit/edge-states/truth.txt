@@ -1,0 +1,8 @@
+# truth for edge-states. To the tool a task line starts with `- [ ]` (templates/commands/tasks.md:160) and is ticked as `[X]` (templates/commands/implement.md:169,219) or `[x]` (presets/lean/commands/speckit.implement.md:19), all at v1.5.1; `[~]`, `[/]`, `[-]` appear nowhere in the tool, so T004-T007 are not task lines and are absent here on purpose.
+FEATURE specs/001-states  tasks.md: present
+  TITLE Tasks: States
+  pending T001   | phase: Phase 1: Marks the tool writes | sub: None | Unticked, as __SPECKIT_COMMAND_TASKS__ writes every task
+  done    T002   | phase: Phase 1: Marks the tool writes | sub: None | Ticked upper case, as implement.md:169 tells the agent
+  done    T003   | phase: Phase 1: Marks the tool writes | sub: None | Ticked lower case, as presets/lean implement writes
+  pending T008   | phase: Phase 3: Convergence | sub: None | Add the missing guard per FR-003 (missing)
+  TOTAL 4 tasks, 2 done

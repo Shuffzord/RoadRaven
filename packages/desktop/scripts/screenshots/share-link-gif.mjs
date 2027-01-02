@@ -90,7 +90,7 @@ try {
 		"3. Whoever opens the link sees it in their browser, nothing installed";
 	writeFileSync(join(OUT, "viewer.png"), await viewer.screenshot());
 	await show(third, viewer, 2600);
-	const card = viewer.getByRole("treeitem", { name: "Card payments" });
+	const card = viewer.getByRole("treeitem", { name: "Checkout" });
 	await show(third, viewer, 800, await middleOf(card));
 	await card.click();
 	await viewer.waitForTimeout(900);

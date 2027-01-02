@@ -63,7 +63,7 @@ a lot. With notes and checks, and without other tool data:
 
 | Sample | Cards | Link | Without notes |
 |---|---|---|---|
-| A plan of 15 to 20 cards without notes | 15 to 20 | 440 to 540 | the same |
+| A plan of 15 to 20 cards without notes | 15 to 20 | 440 to 570 | the same |
 | [Reading plan](https://shuffzord.github.io/RoadRaven/view/?url=https://github.com/Shuffzord/RoadRaven/blob/master/samples/parenting-roadmap.json) | 55 | 8,200 | 1,500 |
 | [Project](https://shuffzord.github.io/RoadRaven/view/?url=https://github.com/Shuffzord/RoadRaven/blob/master/samples/gsd-roadmap.json) | 152 | 15,500 | 3,500 |
 

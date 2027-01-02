@@ -1,0 +1,8 @@
+[core]
+project_name = "install-a"
+
+[modules.core-tools]
+design_system = ""
+
+[modules.method]
+repo_topology = "monorepo"

@@ -71,14 +71,34 @@ function rollUp(
 	return word(started ? ACTIVE : OPEN);
 }
 
-/** Each reader's files of this repo; a file belongs to the first reader that claims it. */
+/** The files a reader claims by what the files say; the first to claim one has it. */
+function claimedByText(
+	readers: readonly PlanReader[],
+	files: PlanFile[],
+	root?: string,
+): Map<string, PlanReader> {
+	const said = new Map<string, PlanReader>();
+	for (const reader of readers)
+		for (const path of reader.claims?.(files, root) ?? [])
+			if (!said.has(path)) said.set(path, reader);
+	return said;
+}
+
+/**
+ * Each reader's files of this repo; a file belongs to the first reader that
+ * claims it, by what the files say before by its name.
+ */
 export function claimFiles(
 	readers: readonly PlanReader[],
-	paths: readonly string[],
+	files: ReadonlyMap<string, PlanFile>,
+	root?: string,
 ): Map<PlanReader, string[]> {
+	const paths = [...files.keys()].sort();
+	const all = paths.flatMap((p) => files.get(p) ?? []);
+	const said = claimedByText(readers, all, root);
 	const claimed = new Map<PlanReader, string[]>();
-	for (const path of [...paths].sort()) {
-		const reader = readers.find((r) => r.matches(path));
+	for (const path of paths) {
+		const reader = said.get(path) ?? readers.find((r) => r.matches(path));
 		if (!reader) continue;
 		const own = claimed.get(reader);
 		if (own) own.push(path);
@@ -110,28 +130,34 @@ function readGroups(
 	files: PlanFile[],
 	statuses: Map<string, PlanStatus>,
 	problems: PlanProblem[],
+	root?: string,
 ): Group[] {
+	// One-line JSON has to arrive whole, and so has a TOML value, which is one
+	// line however long; every other format is read by lines.
+	const whole = (path: string) => /\.(json|toml)$/.test(path);
 	const byPath = new Map(
-		// One-line JSON has to arrive whole; every other format is read by lines.
 		files.map((f) => [
 			f.path,
-			f.path.endsWith(".json") ? f : { ...f, text: boundLines(f.text) },
+			whole(f.path) ? f : { ...f, text: boundLines(f.text) },
 		]),
 	);
 	for (const f of files)
-		if (!f.path.endsWith(".json") && hasLongLine(f.text))
+		if (!whole(f.path) && hasLongLine(f.text))
 			problems.push({
 				path: f.path,
 				message: "lines over 1,000 characters are cut",
 				notice: true,
 			});
-	const claimed = claimFiles(readers, [...byPath.keys()]);
+	const claimed = claimFiles(readers, byPath, root);
 	const groups: Group[] = [];
 	for (const reader of readers) {
 		const paths = claimed.get(reader);
 		if (!paths) continue;
 		try {
-			const result = reader.read(paths.flatMap((p) => byPath.get(p) ?? []));
+			const result = reader.read(
+				paths.flatMap((p) => byPath.get(p) ?? []),
+				root,
+			);
 			addStatuses(statuses, result.statuses);
 			problems.push(...result.problems);
 			const { format, label } = reader;
@@ -209,10 +235,12 @@ export function buildRoadmap(
 	readers: readonly PlanReader[],
 	files: PlanFile[],
 	previous: PlanRoadmap | null = null,
+	/** The folder the files' paths are in, for the readers that ask. */
+	folder?: string,
 ): { roadmap: PlanRoadmap; problems: PlanProblem[] } {
 	const statuses = new Map<string, PlanStatus>([[OPEN.id, OPEN]]);
 	const problems: PlanProblem[] = [];
-	const groups = readGroups(readers, files, statuses, problems);
+	const groups = readGroups(readers, files, statuses, problems, folder);
 	const top = groups.map((g) => ({
 		...groupNode(g.label, `format:${g.format}`, g.nodes, statuses),
 		source: g.source,
@@ -330,9 +358,10 @@ export function buildKeepingLastGood(
 	files: PlanFile[],
 	previous: PlanRoadmap | null,
 	lastGood: TextMemory,
+	root?: string,
 ): ReturnType<typeof buildRoadmap> {
 	const { restored, damaged, problems } = restoreDamaged(files, lastGood);
-	const first = buildRoadmap(title, readers, restored, previous);
+	const first = buildRoadmap(title, readers, restored, previous, root);
 	problems.push(...first.problems);
 	const broken = new Set(
 		first.problems.filter((p) => !p.notice).map((p) => p.path),
@@ -345,6 +374,6 @@ export function buildKeepingLastGood(
 	const patched = restored.map((f) =>
 		broken.has(f.path) ? { ...f, text: lastGood.get(f.path) ?? f.text } : f,
 	);
-	const again = buildRoadmap(title, readers, patched, previous);
+	const again = buildRoadmap(title, readers, patched, previous, root);
 	return { roadmap: again.roadmap, problems };
 }

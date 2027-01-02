@@ -1,0 +1,91 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Basket"
+description = "Basket work for a shopper."
+verify = "Basket checked on the live shop."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Card payments"
+description = "Card payments work for a shopper."
+verify = "Card payments checked on the live shop."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Apple Pay"
+description = "Apple Pay work for a shopper."
+verify = "Apple Pay checked on the live shop."
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Receipt email"
+description = "Receipt email work for a shopper."
+verify = "Receipt email checked on the live shop."
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Promo codes"
+description = "Promo codes work for a shopper."
+verify = "Promo codes checked on the live shop."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Gift cards"
+description = "Gift cards work for a shopper."
+verify = "Gift cards checked on the live shop."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Saved cards"
+description = "Saved cards work for a shopper."
+verify = "Saved cards checked on the live shop."
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Invoices for companies"
+description = "Invoices for companies work for a shopper."
+verify = "Invoices for companies checked on the live shop."
+after = [2]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 9
+type = "story"
+title = "Refunds"
+description = "Refunds work for a shopper."
+verify = "Refunds checked on the live shop."
+after = [2]
+hitl = false
+risk = "low"
+notes = ["Refund within 14 days only"]

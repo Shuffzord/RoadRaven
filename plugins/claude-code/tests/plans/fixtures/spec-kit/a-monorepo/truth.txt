@@ -1,0 +1,28 @@
+# truth for tree a-monorepo (two projects)
+$ SPECIFY_INIT_DIR=apps/web SPECIFY_FEATURE_NO_PERSIST=1 bash apps/web/.specify/scripts/bash/check-prerequisites.sh --json --paths-only
+PROJECT = apps/web
+CURRENT FEATURE_DIR = apps/web/specs/002-search-box
+$ SPECIFY_INIT_DIR=apps/api SPECIFY_FEATURE_NO_PERSIST=1 bash apps/api/.specify/scripts/bash/check-prerequisites.sh --json --paths-only
+PROJECT = apps/api
+CURRENT FEATURE_DIR = apps/api/specs/001-stock-endpoint
+FEATURE apps/web/specs/001-product-page  tasks.md: present
+  TITLE Tasks: Product page
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the module in src/product/index.ts
+  done    T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add the fixtures in tests/product/fixtures.ts
+  pending T003   | phase: Phase 2: User Story 1 - Product page (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement the handler in src/product/handler.ts
+  pending T004   | phase: Phase 2: User Story 1 - Product page (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Wire the route in src/product/routes.ts
+  TOTAL 4 tasks, 2 done
+FEATURE apps/web/specs/002-search-box  tasks.md: present
+  TITLE Tasks: Search box
+  pending T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the module in src/search/index.ts
+  pending T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add the fixtures in tests/search/fixtures.ts
+  pending T003   | phase: Phase 2: User Story 1 - Search box (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement the handler in src/search/handler.ts
+  pending T004   | phase: Phase 2: User Story 1 - Search box (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Wire the route in src/search/routes.ts
+  TOTAL 4 tasks, 0 done
+FEATURE apps/api/specs/001-stock-endpoint  tasks.md: present
+  TITLE Tasks: Stock endpoint
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the module in src/stock/index.ts
+  pending T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add the fixtures in tests/stock/fixtures.ts
+  pending T003   | phase: Phase 2: User Story 1 - Stock endpoint (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement the handler in src/stock/handler.ts
+  pending T004   | phase: Phase 2: User Story 1 - Stock endpoint (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Wire the route in src/stock/routes.ts
+  TOTAL 4 tasks, 1 done

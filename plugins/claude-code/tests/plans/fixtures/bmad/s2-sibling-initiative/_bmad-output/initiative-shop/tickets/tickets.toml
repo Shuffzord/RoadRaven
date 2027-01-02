@@ -1,0 +1,10 @@
+[[initiative]]
+id = 1
+slug = "initiative-checkout"
+title = "Checkout"
+
+[[initiative]]
+id = 2
+slug = "initiative-payments"
+title = "Payments"
+after = [{ initiative = 1, needs = "the cart total" }]

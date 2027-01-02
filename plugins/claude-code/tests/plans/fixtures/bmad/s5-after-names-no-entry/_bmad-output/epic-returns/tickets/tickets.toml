@@ -1,0 +1,9 @@
+[[entry]]
+id = 2
+type = "story"
+title = "Book a courier"
+description = "A shopper books a pickup."
+verify = "Book a pickup."
+after = [1]
+hitl = false
+risk = "low"

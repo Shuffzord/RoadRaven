@@ -1,0 +1,12 @@
+[[initiative]]
+id = 1
+slug = "initiative-storefront"
+title = "Shoppers buy online"
+description = "A shopper finds and pays for a bike."
+
+[[initiative]]
+id = 2
+slug = "initiative-fulfillment"
+title = "Orders ship themselves"
+description = "A paid order is packed and tracked."
+after = [{ initiative = 1, needs = "the order-paid event" }]

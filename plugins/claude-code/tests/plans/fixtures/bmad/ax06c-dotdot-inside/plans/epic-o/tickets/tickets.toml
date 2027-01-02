@@ -1,0 +1,9 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Story in ax06c-dotdot-inside"
+description = "d"
+verify = "v"
+after = []
+hitl = false
+risk = "low"

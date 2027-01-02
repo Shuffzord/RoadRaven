@@ -1,0 +1,18 @@
+[[epic]]
+id = 1
+slug = "epic-catalogue"
+title = "Catalogue"
+description = "Catalogue."
+
+[[epic]]
+id = 2
+slug = "epic-checkout"
+title = "Checkout"
+description = "Checkout."
+after = [{ epic = 1, needs = "the bike price list" }]
+
+[[epic]]
+id = 3
+slug = "epic-accounts"
+title = "Accounts"
+description = "Accounts."

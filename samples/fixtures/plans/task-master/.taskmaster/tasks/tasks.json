@@ -1,89 +1,236 @@
 {
-	"master": {
-		"tasks": [
-			{
-				"id": 1,
-				"title": "Product catalogue",
-				"status": "done",
-				"subtasks": [
-					{
-						"id": 1,
-						"title": "Model bikes and sizes",
-						"status": "done"
-					},
-					{
-						"id": 2,
-						"title": "Listing page",
-						"status": "done"
-					},
-					{
-						"id": 3,
-						"title": "Size filter",
-						"status": "done"
-					}
-				]
-			},
-			{
-				"id": 2,
-				"title": "Basket",
-				"status": "done",
-				"subtasks": [
-					{
-						"id": 1,
-						"title": "Add a bike to the basket",
-						"status": "done"
-					},
-					{
-						"id": 2,
-						"title": "Keep the basket between visits",
-						"status": "done"
-					}
-				]
-			},
-			{
-				"id": 3,
-				"title": "Card payments",
-				"status": "in-progress",
-				"subtasks": [
-					{
-						"id": 1,
-						"title": "Connect the card provider",
-						"status": "done"
-					},
-					{
-						"id": 2,
-						"title": "Handle a declined card",
-						"status": "in-progress"
-					},
-					{
-						"id": 3,
-						"title": "Email the receipt",
-						"status": "pending"
-					}
-				]
-			},
-			{
-				"id": 4,
-				"title": "Customer accounts",
-				"status": "pending",
-				"subtasks": [
-					{
-						"id": 1,
-						"title": "Sign in by email link",
-						"status": "pending"
-					},
-					{
-						"id": 2,
-						"title": "Show past orders",
-						"status": "pending"
-					}
-				]
-			},
-			{
-				"id": 5,
-				"title": "Spring launch checklist",
-				"status": "pending"
-			}
-		]
-	}
+  "master": {
+    "tasks": [
+      {
+        "id": 1,
+        "title": "Product catalogue",
+        "description": "Bikes, sizes and the listing page",
+        "details": "",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Model bikes and sizes",
+            "description": "Bikes, frame sizes and stock",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 1,
+            "updatedAt": "2027-01-01T17:21:02.094Z",
+            "parentId": "undefined"
+          },
+          {
+            "id": 2,
+            "title": "Listing page",
+            "description": "All bikes, newest first",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 1,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:04.063Z"
+          },
+          {
+            "id": 3,
+            "title": "Size filter",
+            "description": "Show only the bikes in one frame size",
+            "details": "",
+            "status": "done",
+            "dependencies": [
+              "1.2"
+            ],
+            "parentTaskId": 1,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:06.036Z"
+          }
+        ],
+        "updatedAt": "2027-01-01T17:21:06.036Z"
+      },
+      {
+        "id": 2,
+        "title": "Basket",
+        "description": "Add a bike to the basket and keep it between visits",
+        "details": "",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "1"
+        ],
+        "priority": "high",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Add a bike to the basket",
+            "description": "Button on the bike page",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 2,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:08.150Z"
+          },
+          {
+            "id": 2,
+            "title": "Keep the basket between visits",
+            "description": "The basket is still there tomorrow",
+            "details": "",
+            "status": "done",
+            "dependencies": [
+              "2.1"
+            ],
+            "parentTaskId": 2,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:10.157Z"
+          }
+        ],
+        "updatedAt": "2027-01-01T17:21:10.157Z"
+      },
+      {
+        "id": 3,
+        "title": "Card payments",
+        "description": "Take card payments at checkout",
+        "details": "",
+        "testStrategy": "",
+        "status": "in-progress",
+        "dependencies": [
+          "2"
+        ],
+        "priority": "high",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Connect the card provider",
+            "description": "Test account and keys",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 3,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:12.155Z"
+          },
+          {
+            "id": 2,
+            "title": "Handle a declined card",
+            "description": "Say why, keep the basket",
+            "details": "",
+            "status": "in-progress",
+            "dependencies": [
+              "3.1"
+            ],
+            "parentTaskId": 3,
+            "parentId": "undefined",
+            "updatedAt": "2027-01-01T17:21:14.145Z"
+          },
+          {
+            "id": 3,
+            "title": "Email the receipt",
+            "description": "After a payment goes through",
+            "details": "",
+            "status": "pending",
+            "dependencies": [
+              "3.1"
+            ],
+            "parentTaskId": 3,
+            "parentId": "undefined"
+          }
+        ],
+        "updatedAt": "2027-01-01T17:21:14.145Z"
+      },
+      {
+        "id": 4,
+        "title": "Customer accounts",
+        "description": "Sign in and see past orders",
+        "details": "",
+        "testStrategy": "",
+        "status": "pending",
+        "dependencies": [
+          "3"
+        ],
+        "priority": "medium",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Sign in by email link",
+            "description": "No passwords",
+            "details": "",
+            "status": "pending",
+            "dependencies": [],
+            "parentTaskId": 4,
+            "parentId": "undefined"
+          },
+          {
+            "id": 2,
+            "title": "Show past orders",
+            "description": "Newest first",
+            "details": "",
+            "status": "pending",
+            "dependencies": [
+              "4.1"
+            ],
+            "parentTaskId": 4,
+            "parentId": "undefined"
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "title": "Spring launch checklist",
+        "description": "What has to be true before the shop opens",
+        "details": "",
+        "testStrategy": "",
+        "status": "pending",
+        "dependencies": [
+          "3",
+          "4"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      }
+    ],
+    "metadata": {
+      "version": "1.0.0",
+      "lastModified": "2027-01-01T17:21:14.145Z",
+      "taskCount": 5,
+      "completedCount": 2,
+      "tags": [
+        "master"
+      ],
+      "created": "2027-01-01T17:21:16.166Z",
+      "description": "Tasks for master context"
+    }
+  },
+  "summer": {
+    "tasks": [
+      {
+        "id": 1,
+        "title": "Gift vouchers",
+        "description": "Buy a voucher, pay with one",
+        "details": "",
+        "testStrategy": "",
+        "status": "pending",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": 2,
+        "title": "Stock warnings",
+        "description": "Say when a size is nearly sold out",
+        "details": "",
+        "testStrategy": "",
+        "status": "pending",
+        "dependencies": [],
+        "priority": "low",
+        "subtasks": []
+      }
+    ],
+    "metadata": {
+      "created": "2027-01-01T17:21:16.166Z",
+      "updated": "2027-01-01T17:21:22.357Z",
+      "description": "After the spring launch"
+    }
+  }
 }

@@ -1,0 +1,25 @@
+# The initiative's epics. Table order is build order. `id` is permanent, never reused.
+
+[[epic]]
+id = 1
+slug = "epic-catalogue"
+title = "Catalogue"
+description = "A shopper sees the bikes on sale with their prices and narrows them to a frame size."
+covers = ["CAP-1"]
+
+[[epic]]
+id = 2
+slug = "epic-checkout"
+title = "Checkout"
+description = "A shopper fills a basket with bikes and pays for it by card."
+covers = ["CAP-2"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the bike list with prices" }]
+
+[[epic]]
+id = 3
+slug = "epic-accounts"
+title = "Accounts"
+description = "A shopper signs in and sees past orders."
+covers = ["CAP-3"]
+after = [{ epic = 2, needs = "paid orders to show" }]

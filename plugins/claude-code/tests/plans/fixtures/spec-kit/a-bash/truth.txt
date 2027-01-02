@@ -1,0 +1,60 @@
+# truth for tree a-bash — current feature as the tool resolves it, then tasks derived by tools/derive_truth.py
+$ SPECIFY_FEATURE_NO_PERSIST=1 bash .specify/scripts/bash/check-prerequisites.sh --json --paths-only
+CURRENT FEATURE_DIR = specs/002-checkout
+BRANCH = 002-checkout
+$ ls specs/  (feature directories)
+001-bike-catalogue-filters
+002-checkout
+007-customer-accounts
+008-réparations-vélo
+20270101-164452-returns
+FEATURE specs/001-bike-catalogue-filters  tasks.md: present
+  TITLE Tasks: Bike catalogue with filters
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create project structure per implementation plan
+  done    T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Initialize Python project with FastAPI dependencies in pyproject.toml
+  done    T003   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Configure linting and formatting tools in ruff.toml
+  done    T004   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | Setup database schema and migrations framework in src/db/schema.py
+  done    T005   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | [P] Setup API routing and middleware structure in src/api/app.py
+  done    T006   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Tests for User Story 1 (OPTIONAL - only if tests requested) ⚠️ | [P] [US1] Contract test for GET /bikes in tests/contract/test_bikes.py
+  done    T007   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Tests for User Story 1 (OPTIONAL - only if tests requested) ⚠️ | [P] [US1] Integration test for the listing page in tests/integration/test_listing.py
+  done    T008   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create Bike model in src/models/bike.py
+  done    T009   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create Size model in src/models/size.py
+  done    T010   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement CatalogueService in src/services/catalogue.py (depends on T008, T009)
+  done    T011   | phase: Phase 3: User Story 1 - Browse the catalogue (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement GET /bikes in src/api/bikes.py
+  done    T012   | phase: Phase 4: User Story 2 - Filter by frame size (Priority: P2) | sub: Implementation for User Story 2 | [US2] Add the size filter to CatalogueService in src/services/catalogue.py
+  done    T013   | phase: Phase 4: User Story 2 - Filter by frame size (Priority: P2) | sub: Implementation for User Story 2 | [US2] Add the size query parameter to GET /bikes in src/api/bikes.py
+  done    T014   | phase: Phase 5: Polish & Cross-Cutting Concerns | sub: None | [P] Documentation updates in docs/
+  done    T015   | phase: Phase 5: Polish & Cross-Cutting Concerns | sub: None | Run quickstart.md validation
+  TOTAL 15 tasks, 15 done
+FEATURE specs/002-checkout  tasks.md: present
+  TITLE Tasks: Checkout
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the checkout package in src/checkout/__init__.py
+  done    T002   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | [P] Add the payment provider SDK to pyproject.toml
+  done    T003   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | Create the Basket table migration in src/db/migrations/002_basket.py
+  pending T004   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | [P] Configure payment provider keys in src/config.py
+  done    T005   | phase: Phase 3: User Story 1 - Keep a basket (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create Basket model in src/models/basket.py
+  pending T006   | phase: Phase 3: User Story 1 - Keep a basket (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement BasketService in src/services/basket.py (depends on T005)
+  pending T007   | phase: Phase 3: User Story 1 - Keep a basket (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement POST /basket/items in src/api/basket.py
+  pending T008   | phase: Phase 4: User Story 2 - Pay by card (Priority: P2) | sub: Implementation for User Story 2 | [P] [US2] Create Payment model in src/models/payment.py
+  pending T009   | phase: Phase 4: User Story 2 - Pay by card (Priority: P2) | sub: Implementation for User Story 2 | [US2] Implement PaymentService in src/services/payment.py
+  pending T010   | phase: Phase 4: User Story 2 - Pay by card (Priority: P2) | sub: Implementation for User Story 2 | [US2] Email the receipt in src/services/receipt.py
+  pending T011   | phase: Phase 5: Polish & Cross-Cutting Concerns | sub: None | [P] Documentation updates in docs/
+  pending T012   | phase: Phase 5: Polish & Cross-Cutting Concerns | sub: None | Run quickstart.md validation
+  done    T013   | phase: Phase 6: Convergence | sub: None | Reject an empty basket at checkout per FR-004 (missing)
+  pending T014   | phase: Phase 6: Convergence | sub: None | Store the receipt id on the payment per SC-002 (partial)
+  TOTAL 14 tasks, 5 done
+FEATURE specs/007-customer-accounts  tasks.md: present
+  TITLE Tasks: Customer accounts
+  pending T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the accounts package in src/accounts/__init__.py
+  pending T002   | phase: Phase 2: Foundational (Blocking Prerequisites) | sub: None | Create the Customer table migration in src/db/migrations/007_customer.py
+  pending T003   | phase: Phase 3: User Story 1 - Sign in by email link (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create Customer model in src/models/customer.py
+  pending T004   | phase: Phase 3: User Story 1 - Sign in by email link (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement sign-in link in src/services/signin.py
+  pending T005   | phase: Phase 4: User Story 2 - See past orders (Priority: P2) | sub: Implementation for User Story 2 | [US2] Implement GET /account/orders in src/api/account.py
+  TOTAL 5 tasks, 0 done
+FEATURE specs/008-réparations-vélo  tasks.md: ABSENT (no tasks)
+FEATURE specs/20270101-164452-returns  tasks.md: present
+  TITLE Tasks: Handle returns
+  done    T001   | phase: Phase 1: Setup (Shared Infrastructure) | sub: None | Create the returns package in src/returns/__init__.py
+  pending T002   | phase: Phase 2: User Story 1 - Ask for a return (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [P] [US1] Create ReturnRequest model in src/models/return_request.py
+  pending T003   | phase: Phase 2: User Story 1 - Ask for a return (Priority: P1) 🎯 MVP | sub: Implementation for User Story 1 | [US1] Implement POST /returns in src/api/returns.py
+  TOTAL 3 tasks, 1 done

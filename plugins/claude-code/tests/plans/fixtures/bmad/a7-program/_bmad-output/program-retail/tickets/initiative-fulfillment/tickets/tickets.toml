@@ -1,0 +1,19 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Packing list per order"
+description = "The warehouse gets a list per order."
+verify = "A paid order prints a list."
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Tracking link email"
+description = "The shopper gets a tracking link."
+verify = "A shipped order sends the link."
+after = [1]
+hitl = false
+risk = "low"

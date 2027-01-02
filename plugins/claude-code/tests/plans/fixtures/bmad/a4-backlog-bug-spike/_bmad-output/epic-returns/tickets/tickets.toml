@@ -1,0 +1,30 @@
+[[entry]]
+id = 1
+type = "spike"
+title = "Which courier takes bike boxes"
+description = "Find a courier that accepts a boxed bike."
+verify = "A recorded decision names the courier."
+after = []
+hitl = true
+risk = "medium"
+unknown = "Does the budget allow a paid courier account?"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Print a return label"
+description = "A shopper prints a label for a return."
+verify = "A label PDF downloads for a delivered order."
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "bug"
+title = "Return form loses the order number"
+description = "The order number clears when the form reloads."
+verify = "Reloading keeps the order number."
+after = []
+hitl = false
+risk = "high"

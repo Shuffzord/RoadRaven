@@ -1,0 +1,9 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Print a return label"
+description = "A shopper prints a label."
+verify = "Print a label for a test order."
+after = []
+hitl = false
+risk = "low"
