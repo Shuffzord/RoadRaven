@@ -1,12 +1,12 @@
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, sep, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildRoadmap } from "../../src/plans/build";
+import { buildRoadmap, claimFiles } from "../../src/plans/build";
 import { findPlanFiles, readPlanFiles } from "../../src/plans/files";
 import { readers } from "../../src/plans/readers";
-import { bmadReader as reader } from "../../src/plans/readers/bmad";
+import { bmadReader as reader, within } from "../../src/plans/readers/bmad";
 import type { PlanFile, PlanNode } from "../../src/plans/types";
 import answers from "./fixtures/bmad/tool.json";
 
@@ -500,5 +500,112 @@ describe("BMad files written to break the reader", () => {
 		expect(said([EPIC, leaf])).toEqual([
 			"status 'line 0…' is not one of draft, ready-for-dev, in-progress, in-review, built, done, blocked, dropped",
 		]);
+	});
+});
+
+describe("BMad plans found by where a project keeps them", () => {
+	const inTemp = (run: (dir: string) => void) => {
+		const dir = mkdtempSync(join(tmpdir(), "bmad-where-"));
+		try {
+			run(dir);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+	const copy = (name: string, folder: string, to: string) =>
+		cpSync(join(rootOf(name), folder), to, { recursive: true });
+	/** Which readers get files of `root`, and the BMad tickets, as the command reads it. */
+	const shown = (root: string) => {
+		const files = readPlanFiles(root, findPlanFiles(root, readers));
+		const byPath = new Map(files.map((file) => [file.path, file]));
+		const claimed = claimFiles(readers, byPath, root);
+		const own = (claimed.get(reader) ?? []).flatMap(
+			(path) => byPath.get(path) ?? [],
+		);
+		return {
+			groups: [...claimed.keys()].map((r) => r.label),
+			tickets: tickets(reader.read(own, root).nodes),
+		};
+	};
+
+	it("follows an absolute output folder that lies in the folder being read", () => {
+		inTemp((dir) => {
+			const name = "s4-custom-output-folder";
+			const plan = join(dir, "shop/docs/plan");
+			copy(name, "docs/plan", plan);
+			// A checklist's name in the tree: the claim has to follow the folder too.
+			writeFileSync(
+				join(plan, "epic-returns/tickets/todo.md"),
+				"- [ ] Ship it\n",
+			);
+			mkdirSync(join(dir, "shop/_bmad"));
+			writeFileSync(
+				join(dir, "shop/_bmad/config.toml"),
+				`[core]\noutput_folder = ${JSON.stringify(plan)}\n`,
+			);
+			for (const root of [dir, `${dir}${sep}`])
+				expect(shown(root)).toEqual({
+					groups: ["BMAD"],
+					tickets: toolTickets(name),
+				});
+			// From the project's own folder the plan is outside: not followed.
+			copy(name, "docs/plan", join(dir, "other/plan"));
+			writeFileSync(
+				join(dir, "shop/_bmad/config.toml"),
+				`[core]\noutput_folder = ${JSON.stringify(join(dir, "other/plan"))}\n`,
+			);
+			expect(shown(join(dir, "shop")).tickets).toEqual([]);
+		});
+	});
+
+	it("tells a folder in the one being read from one outside it, the platform's way", () => {
+		expect(within("C:\\repo", "C:\\repo\\_bmad-output", win32)).toBe(
+			"_bmad-output",
+		);
+		expect(within("C:\\repo\\", "c:\\Repo\\apps\\shop/plans\\", win32)).toBe(
+			"apps/shop/plans",
+		);
+		expect(within("C:\\repo", "C:\\repo", win32)).toBe("");
+		expect(
+			within("\\\\host\\share\\repo", "\\\\host\\share\\repo\\a", win32),
+		).toBe("a");
+		for (const outside of [
+			"C:\\repository",
+			"C:\\",
+			"D:\\repo\\plans",
+			"C:\\repo\\..\\other",
+		])
+			expect(within("C:\\repo", outside, win32), outside).toBeUndefined();
+		expect(within("/repo/", "/repo/docs/plan", posix)).toBe("docs/plan");
+		expect(within("/repo", "/repo/../repo/plans/", posix)).toBe("plans");
+		for (const outside of ["/repository", "/", "/repo/../other"])
+			expect(within("/repo", outside, posix), outside).toBeUndefined();
+	});
+
+	it("reads a `_bmad-output` folder of a project with no config, wherever it is", () => {
+		inTemp((dir) => {
+			const name = "a3-mid-sprint";
+			copy(name, "_bmad-output", join(dir, "apps/shop/_bmad-output"));
+			expect(shown(dir)).toEqual({
+				groups: ["BMAD"],
+				tickets: toolTickets(name),
+			});
+			// Not a live plan: a copy kept as test data or an example, and what the migration puts away.
+			for (const under of [
+				"apps/shop/tests/fixtures",
+				"examples/shop",
+				"apps/old/archive-v6",
+				"apps/old/.v6-v7-migration-backup-1",
+			])
+				copy(name, "_bmad-output", join(dir, under, "_bmad-output"));
+			// A config that names another folder wins over the `_bmad-output` beside it.
+			copy(name, "_bmad-output", join(dir, "apps/crm/_bmad-output"));
+			mkdirSync(join(dir, "apps/crm/_bmad"));
+			writeFileSync(
+				join(dir, "apps/crm/_bmad/config.toml"),
+				'[core]\noutput_folder = "plans"\n',
+			);
+			expect(shown(dir).tickets).toEqual(toolTickets(name));
+		});
 	});
 });

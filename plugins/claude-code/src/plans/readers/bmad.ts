@@ -3,6 +3,7 @@
  * `tickets/tickets.toml`, leaf files and result files under the plan root.
  * A rule that copies the tool names its lines in the tool's `tickets.py`.
  */
+import { isAbsolute, relative } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 import type {
@@ -925,16 +926,56 @@ function outputFolder(tree: Tree, project: string): string {
 	return output;
 }
 
-/** A project's plan folder among the files read; none where `output_folder` leads out of them. */
-function planRoot(project: string, output: string): string | undefined {
-	const inside = output.replace(/^\{project-root\}[\\/]*/, "");
-	if (inside === output && /^([\\/]|[A-Za-z]:)/.test(output)) return undefined;
+/** How a platform compares paths: `node:path`, or its `win32` or `posix`. */
+interface PathRules {
+	isAbsolute: typeof isAbsolute;
+	relative: typeof relative;
+}
+
+/**
+ * An absolute folder as a path from `root`, compared as the platform compares
+ * paths; none when it is not in `root`.
+ */
+export function within(
+	root: string,
+	folder: string,
+	os: PathRules = { isAbsolute, relative },
+): string | undefined {
+	const to = os.relative(root, folder);
+	if (os.isAbsolute(to) || /^\.\.([\\/]|$)/.test(to)) return undefined;
+	return to
+		.split(/[\\/]+/)
+		.filter(Boolean)
+		.join("/");
+}
+
+/** A folder named from a project's own, `.` and `..` followed; none where it leads out of the files read. */
+function walked(project: string, folder: string): string | undefined {
 	const parts = project.split("/").filter(Boolean);
-	for (const part of inside.split(/[\\/]+/)) {
+	for (const part of folder.split(/[\\/]+/)) {
 		if (part === ".." && parts.pop() === undefined) return undefined;
 		if (part && part !== "." && part !== "..") parts.push(part);
 	}
 	return parts.join("/");
+}
+
+/**
+ * A project's plan folder among the files read; none where `output_folder`
+ * leads out of them. The tool takes an absolute one as it stands
+ * (tickets.py:1457-1458), which can be placed only when `root` says where the
+ * files read are.
+ */
+function planRoot(
+	project: string,
+	output: string,
+	root?: string,
+): string | undefined {
+	const inside = output.replace(/^\{project-root\}[\\/]*/, "");
+	if (inside !== output || !/^([\\/]|[A-Za-z]:)/.test(output))
+		return walked(project, inside);
+	return root !== undefined && isAbsolute(output)
+		? within(root, output)
+		: undefined;
 }
 
 /** What went wrong reading `path`: the tool's reason where it refuses, else the error, cut short. */
@@ -943,25 +984,40 @@ const problemOf = (err: unknown, path: string): PlanProblem =>
 		? { path: err.path, message: err.message }
 		: { path, message: `could not be read: ${brief(String(err))}` };
 
-/**
- * The plan folder of each `_bmad/` found; `_bmad-output` where there is no
- * config file at all.
- */
-function planRoots(tree: Tree, problems: PlanProblem[] = []): string[] {
+/** The folders that hold a `_bmad/` with a config file. */
+function projectsOf(tree: Tree): Set<string> {
 	const projects = new Set<string>();
-	for (const path of tree.text.keys()) {
-		const config = CONFIG_FILE.exec(path);
-		if (config) projects.add(path.slice(0, config.index));
+	for (const file of tree.text.keys()) {
+		const config = CONFIG_FILE.exec(file);
+		if (config) projects.add(file.slice(0, config.index));
 	}
-	if (projects.size === 0) return ["_bmad-output"];
+	return projects;
+}
+
+/**
+ * The plan folder of each `_bmad/` found, then each `_bmad-output` of a folder
+ * with no config file: the installer's folder, so a project's plan where
+ * nothing names another. `root` is the folder the files read are in.
+ */
+function planRoots(
+	tree: Tree,
+	problems: PlanProblem[] = [],
+	root?: string,
+): string[] {
+	const projects = projectsOf(tree);
 	const roots = new Set<string>();
 	for (const project of projects) {
 		try {
-			const root = planRoot(project, outputFolder(tree, project));
-			if (root !== undefined) roots.add(root);
+			const named = planRoot(project, outputFolder(tree, project), root);
+			if (named !== undefined) roots.add(named);
 		} catch (err) {
 			problems.push(problemOf(err, join(project, "_bmad/config.toml")));
 		}
+	}
+	for (const [folder, dirs] of tree.dirs) {
+		const output = join(folder, "_bmad-output");
+		const unnamed = dirs.has("_bmad-output") && !projects.has(folder);
+		if (unnamed && !NOT_LIVE.test(`${output}/`)) roots.add(output);
 	}
 	return [...roots];
 }
@@ -974,20 +1030,19 @@ const UNDER_ROOT =
  * The files of a tree in the folder a project's config names, which their
  * names do not tell: another reader's name for one must not take it out of the tree.
  */
-function claims(files: PlanFile[]): string[] {
+function claims(files: PlanFile[], root?: string): string[] {
 	const configs = files.filter((file) => CONFIG_FILE.test(file.path));
 	if (configs.length === 0) return [];
-	const roots = planRoots(indexOf(configs)).map((root) =>
-		root ? `${root}/` : "",
+	const roots = planRoots(indexOf(configs), [], root).map((dir) =>
+		dir ? `${dir}/` : "",
 	);
-	const inTree = (path: string) =>
+	const inTree = (file: string) =>
 		roots.some(
-			(root) =>
-				path.startsWith(root) && UNDER_ROOT.test(path.slice(root.length)),
+			(dir) => file.startsWith(dir) && UNDER_ROOT.test(file.slice(dir.length)),
 		);
 	return files
 		.map((file) => file.path)
-		.filter((path) => !COPIES.test(path) && inTree(path));
+		.filter((file) => !COPIES.test(file) && inTree(file));
 }
 
 interface Attempt {
@@ -1049,11 +1104,11 @@ function rootNodes(
 const V6_ONLY =
 	"is a BMad 6 plan file. RoadRaven reads the ticket tree of BMad 7: run `bmad migrate` in BMad to convert this plan.";
 
-function read(files: PlanFile[]): PlanResult {
+function read(files: PlanFile[], root?: string): PlanResult {
 	const tree = indexOf(files);
 	const problems: PlanProblem[] = [];
-	const nodes = planRoots(tree, problems).flatMap((root) =>
-		rootNodes(tree, root, problems),
+	const nodes = planRoots(tree, problems, root).flatMap((dir) =>
+		rootNodes(tree, dir, problems),
 	);
 	const v6 = files.find((file) => V6_FILE.test(file.path));
 	if (v6 && nodes.length === 0 && problems.length === 0)
