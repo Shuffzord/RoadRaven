@@ -932,6 +932,8 @@ interface PathRules {
 	relative: typeof relative;
 }
 
+const PLATFORM: PathRules = { isAbsolute, relative };
+
 /**
  * An absolute folder as a path from `root`, compared as the platform compares
  * paths; none when it is not in `root`.
@@ -939,7 +941,7 @@ interface PathRules {
 export function within(
 	root: string,
 	folder: string,
-	os: PathRules = { isAbsolute, relative },
+	os: PathRules = PLATFORM,
 ): string | undefined {
 	const to = os.relative(root, folder);
 	if (os.isAbsolute(to) || /^\.\.([\\/]|$)/.test(to)) return undefined;
@@ -947,6 +949,28 @@ export function within(
 		.split(/[\\/]+/)
 		.filter(Boolean)
 		.join("/");
+}
+
+/**
+ * A folder as the paths read spell it. Where the platform takes `Plans` and
+ * `plans` for one folder, as Windows does, a config may name a folder in
+ * another case than discovery found it in, and the tool opens it all the same.
+ */
+export function spelled(
+	folder: string,
+	dirs: Map<string, Set<string>>,
+	os: PathRules = PLATFORM,
+): string {
+	if (os.relative("A", "a") !== "") return folder;
+	let at = "";
+	for (const part of folder.split("/").filter(Boolean)) {
+		const names = dirs.get(at);
+		const found =
+			names?.has(part) === false &&
+			[...names].find((name) => os.relative(name, part) === "");
+		at = join(at, found || part);
+	}
+	return at;
 }
 
 /** A folder named from a project's own, `.` and `..` followed; none where it leads out of the files read. */
@@ -968,13 +992,14 @@ function walked(project: string, folder: string): string | undefined {
 function planRoot(
 	project: string,
 	output: string,
-	root?: string,
+	root: string | undefined,
+	os: PathRules,
 ): string | undefined {
 	const inside = output.replace(/^\{project-root\}[\\/]*/, "");
 	if (inside !== output || !/^([\\/]|[A-Za-z]:)/.test(output))
 		return walked(project, inside);
-	return root !== undefined && isAbsolute(output)
-		? within(root, output)
+	return root !== undefined && os.isAbsolute(output)
+		? within(root, output, os)
 		: undefined;
 }
 
@@ -994,26 +1019,43 @@ function projectsOf(tree: Tree): Set<string> {
 	return projects;
 }
 
-/**
- * The plan folder of each `_bmad/` found, then each `_bmad-output` of a folder
- * with no config file: the installer's folder, so a project's plan where
- * nothing names another. `root` is the folder the files read are in.
- */
-function planRoots(
+/** Where the files read are, and how their platform compares paths. */
+interface Place {
+	root?: string;
+	os: PathRules;
+}
+
+/** The plan folder that each `_bmad/` found names, spelled as the paths read spell it. */
+function namedRoots(
 	tree: Tree,
-	problems: PlanProblem[] = [],
-	root?: string,
-): string[] {
-	const projects = projectsOf(tree);
+	problems: PlanProblem[],
+	{ root, os }: Place,
+): Set<string> {
 	const roots = new Set<string>();
-	for (const project of projects) {
+	for (const project of projectsOf(tree)) {
 		try {
-			const named = planRoot(project, outputFolder(tree, project), root);
-			if (named !== undefined) roots.add(named);
+			const output = outputFolder(tree, project);
+			const named = planRoot(project, output, root, os);
+			if (named !== undefined) roots.add(spelled(named, tree.dirs, os));
 		} catch (err) {
 			problems.push(problemOf(err, join(project, "_bmad/config.toml")));
 		}
 	}
+	return roots;
+}
+
+/**
+ * The plan folders the configs name, then each `_bmad-output` of a folder
+ * with no config file: the installer's folder, so a project's plan where
+ * nothing names another.
+ */
+function planRoots(
+	tree: Tree,
+	problems: PlanProblem[],
+	place: Place,
+): string[] {
+	const roots = namedRoots(tree, problems, place);
+	const projects = projectsOf(tree);
 	for (const [folder, dirs] of tree.dirs) {
 		const output = join(folder, "_bmad-output");
 		const unnamed = dirs.has("_bmad-output") && !projects.has(folder);
@@ -1030,12 +1072,10 @@ const UNDER_ROOT =
  * The files of a tree in the folder a project's config names, which their
  * names do not tell: another reader's name for one must not take it out of the tree.
  */
-function claims(files: PlanFile[], root?: string): string[] {
-	const configs = files.filter((file) => CONFIG_FILE.test(file.path));
-	if (configs.length === 0) return [];
-	const roots = planRoots(indexOf(configs), [], root).map((dir) =>
-		dir ? `${dir}/` : "",
-	);
+function claims(files: PlanFile[], place: Place): string[] {
+	if (!files.some((file) => CONFIG_FILE.test(file.path))) return [];
+	const named = namedRoots(indexOf(files), [], place);
+	const roots = [...named].map((dir) => (dir ? `${dir}/` : ""));
 	const inTree = (file: string) =>
 		roots.some(
 			(dir) => file.startsWith(dir) && UNDER_ROOT.test(file.slice(dir.length)),
@@ -1104,10 +1144,10 @@ function rootNodes(
 const V6_ONLY =
 	"is a BMad 6 plan file. RoadRaven reads the ticket tree of BMad 7: run `bmad migrate` in BMad to convert this plan.";
 
-function read(files: PlanFile[], root?: string): PlanResult {
+function read(files: PlanFile[], place: Place): PlanResult {
 	const tree = indexOf(files);
 	const problems: PlanProblem[] = [];
-	const nodes = planRoots(tree, problems, root).flatMap((dir) =>
+	const nodes = planRoots(tree, problems, place).flatMap((dir) =>
 		rootNodes(tree, dir, problems),
 	);
 	const v6 = files.find((file) => V6_FILE.test(file.path));
@@ -1116,10 +1156,13 @@ function read(files: PlanFile[], root?: string): PlanResult {
 	return { nodes, statuses: STATUSES, problems };
 }
 
-export const bmadReader: PlanReader = {
+/** The reader under a platform's path rules: the tests give it Windows' on any machine. */
+export const bmadReaderOn = (os: PathRules): PlanReader => ({
 	format: "bmad",
 	label: "BMAD",
 	matches,
-	claims,
-	read,
-};
+	claims: (files, root) => claims(files, { root, os }),
+	read: (files, root) => read(files, { root, os }),
+});
+
+export const bmadReader = bmadReaderOn(PLATFORM);

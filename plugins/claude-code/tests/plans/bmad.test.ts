@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import { buildRoadmap, claimFiles } from "../../src/plans/build";
 import { findPlanFiles, readPlanFiles } from "../../src/plans/files";
 import { readers } from "../../src/plans/readers";
-import { bmadReader as reader, within } from "../../src/plans/readers/bmad";
+import {
+	bmadReaderOn,
+	bmadReader as reader,
+	spelled,
+	within,
+} from "../../src/plans/readers/bmad";
 import type { PlanFile, PlanNode } from "../../src/plans/types";
 import answers from "./fixtures/bmad/tool.json";
 
@@ -608,4 +613,118 @@ describe("BMad plans found by where a project keeps them", () => {
 			expect(shown(dir).tickets).toEqual(toolTickets(name));
 		});
 	});
+
+	/**
+	 * The custom-folder fixture as discovery spells it, its plan under
+	 * `apps/shop/plans`, with one config at the top that names that folder, and
+	 * a checklist's name among the tickets.
+	 */
+	const spelledAs = (output: string): PlanFile[] => {
+		const from = rootOf("s4-custom-output-folder");
+		const plan = filesOf(from, [...readers]).filter((file) =>
+			file.path.startsWith("docs/plan/"),
+		);
+		return [
+			{
+				path: "_bmad/config.toml",
+				text: `[core]\noutput_folder = ${JSON.stringify(output)}\n`,
+			},
+			...plan.map(({ path, text }) => ({
+				path: path.replace("docs/plan/", "apps/shop/plans/"),
+				text,
+			})),
+			{
+				path: "apps/shop/plans/epic-returns/tickets/todo.md",
+				text: "- [ ] Ship it\n",
+			},
+		];
+	};
+	/** Who gets the checklist-named file, and the BMad tickets, under a platform's path rules. */
+	const under = (os: typeof win32, root: string, output: string) => {
+		const bmad = bmadReaderOn(os);
+		const all = readers.map((r) => (r === reader ? bmad : r));
+		const files = spelledAs(output).sort((a, b) => (a.path < b.path ? -1 : 1));
+		const byPath = new Map(files.map((file) => [file.path, file]));
+		const claimed = claimFiles(all, byPath, root);
+		const own = (claimed.get(bmad) ?? []).flatMap(
+			(path) => byPath.get(path) ?? [],
+		);
+		return {
+			groups: [...claimed.keys()].map((r) => r.label),
+			tickets: tickets(bmad.read(own, root).nodes),
+		};
+	};
+	const CASES = ["APPS/shop/plans", "apps/Shop/plans", "apps/shop/PLANS"];
+
+	it.each(
+		CASES,
+	)("on Windows takes %s for the folder discovery found, in every form of the name", (folder) => {
+		const back = folder.replaceAll("/", "\\");
+		for (const output of [
+			`C:\\repo\\${back}`,
+			`c:/REPO/${folder}/`,
+			`{project-root}\\${back}`,
+			`{project-root}/${folder}`,
+			folder,
+			`.\\${back}`,
+		])
+			expect(under(win32, "C:\\repo", output), output).toEqual({
+				groups: ["BMAD"],
+				tickets: toolTickets("s4-custom-output-folder"),
+			});
+	});
+
+	it.each(
+		CASES,
+	)("elsewhere takes %s for another folder than the one found", (folder) => {
+		for (const output of [
+			`/repo/${folder}`,
+			`{project-root}/${folder}`,
+			folder,
+		])
+			expect(under(posix, "/repo", output), output).toEqual({
+				// BMAD keeps the files its names tell; the checklist in the tree is not its.
+				groups: ["BMAD", "Checklists"],
+				tickets: [],
+			});
+		expect(under(posix, "/repo", "/repo/apps/shop/plans").tickets).toEqual(
+			toolTickets("s4-custom-output-folder"),
+		);
+	});
+
+	it("spells a folder as discovery did only where the platform takes both for one", () => {
+		const dirs = new Map([
+			["", new Set(["apps", "Apps2"])],
+			["apps", new Set(["shop"])],
+			["apps/shop", new Set(["plans", "Plans"])],
+		]);
+		expect(spelled("APPS/Shop/PLANS", dirs, win32)).toBe("apps/shop/plans");
+		// The spelling found wins over another that differs only in case.
+		expect(spelled("apps/shop/Plans", dirs, win32)).toBe("apps/shop/Plans");
+		// What discovery did not find stays as written.
+		expect(spelled("APPS/Crm/Plans", dirs, win32)).toBe("apps/Crm/Plans");
+		expect(spelled("", dirs, win32)).toBe("");
+		expect(spelled("APPS/Shop/PLANS", dirs, posix)).toBe("APPS/Shop/PLANS");
+	});
+
+	// Needs a file system that opens `_BMAD-OUTPUT` for `_bmad-output`: Windows.
+	it.skipIf(process.platform !== "win32")(
+		"shows the tickets when the config spells the folder in another case (Windows)",
+		() => {
+			inTemp((dir) => {
+				const name = "s4-custom-output-folder";
+				copy(name, "docs/plan", join(dir, "_bmad-output"));
+				mkdirSync(join(dir, "_bmad"));
+				const config = (output: string) =>
+					writeFileSync(
+						join(dir, "_bmad/config.toml"),
+						`[core]\noutput_folder = ${JSON.stringify(output)}\n`,
+					);
+				config(join(dir, "_bmad-output"));
+				expect(shown(dir).tickets).toEqual(toolTickets(name));
+				config(join(dir, "_BMAD-OUTPUT"));
+				expect(shown(dir).tickets).toEqual(toolTickets(name));
+			});
+		},
+	);
 });
