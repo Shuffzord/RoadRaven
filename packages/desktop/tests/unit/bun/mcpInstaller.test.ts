@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -216,14 +217,27 @@ describe("writeClaudeConfig (file mode + symlinks)", () => {
 		},
 	);
 
-	it("renames through renameWithRetry (Windows refuses EPERM while the old config is held)", () => {
-		const path = join(dir, ".claude.json");
+	it.each([
+		false,
+		true,
+	])("renames through renameWithRetry (linked directory: %s)", (linked) => {
+		const targetDir = join(dir, "configs");
+		mkdirSync(targetDir);
+		const linkDir = join(dir, "linked");
+		if (linked)
+			symlinkSync(
+				targetDir,
+				linkDir,
+				process.platform === "win32" ? "junction" : "dir",
+			);
+		const path = join(linked ? linkDir : targetDir, ".claude.json");
 		writeFileSync(path, "{}");
 		const rename = vi.spyOn(renameModule, "renameWithRetry");
 
 		writeClaudeConfig(path, { a: 1 });
 
-		expect(rename).toHaveBeenCalledWith(`${path}.roadraven-tmp`, path);
+		const target = realpathSync(path);
+		expect(rename).toHaveBeenCalledWith(`${target}.roadraven-tmp`, target);
 		rename.mockRestore();
 	});
 
