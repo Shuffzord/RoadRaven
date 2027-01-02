@@ -302,15 +302,55 @@ function category(
 	return at === 0 || name === DRAFT ? "open" : "active";
 }
 
+const MEANS: Record<Category, string> = {
+	open: "not started",
+	active: "in progress",
+	waiting: "waiting",
+	done: "finished",
+};
+
+/**
+ * The statuses of all the backlogs read together. What a status means is each
+ * project's own matter, so one word that means two things is two statuses,
+ * shown under the same name. The first meaning read keeps the word as its id.
+ */
+class StatusList {
+	private readonly byId = new Map<string, PlanStatus>();
+	private readonly ids = new Map<string, string>();
+
+	id(label: string, category: Category): string {
+		const key = `${category}\n${label}`;
+		const known = this.ids.get(key);
+		if (known !== undefined) return known;
+		let id = label;
+		for (let n = 1; this.byId.has(id); n++)
+			id = `${label} (${MEANS[category]})${n > 1 ? ` ${n}` : ""}`;
+		this.byId.set(id, { id, label, category });
+		this.ids.set(key, id);
+		return id;
+	}
+
+	category(id: string): Category | undefined {
+		return this.byId.get(id)?.category;
+	}
+
+	get all(): PlanStatus[] {
+		return [...this.byId.values()];
+	}
+}
+
 /** The statuses one backlog folder uses, spelled as its config spells them. */
 class Statuses {
 	/** The config's spelling of a status, by its lower-case form. */
 	private readonly spelled = new Map<string, string>();
 	/** Where the config lists a status first. */
 	private readonly place = new Map<string, number>();
+	private readonly ids = new Map<string, string>();
+	/** The config's statuses, in its order. */
+	readonly listed: string[];
 
 	constructor(
-		private readonly all: Map<string, PlanStatus>,
+		private readonly all: StatusList,
 		private readonly order: string[] | undefined,
 	) {
 		(order ?? []).forEach((name, at) => {
@@ -318,16 +358,16 @@ class Statuses {
 			if (!this.spelled.has(lower)) this.spelled.set(lower, name);
 			if (!this.place.has(name)) this.place.set(name, at);
 		});
-		for (const name of order ?? []) this.add(name);
+		this.listed = (order ?? []).map((name) => this.add(name));
 	}
 
 	add(name: string): string {
-		const id = this.spelled.get(name.trim().toLowerCase()) ?? name;
-		if (!this.all.has(id)) {
-			const at = this.place.get(id) ?? -1;
-			const of = category(id, this.order, at);
-			this.all.set(id, { id, label: id, category: of });
-		}
+		const label = this.spelled.get(name.trim().toLowerCase()) ?? name;
+		const known = this.ids.get(label);
+		if (known !== undefined) return known;
+		const at = this.place.get(label) ?? -1;
+		const id = this.all.id(label, category(label, this.order, at));
+		this.ids.set(label, id);
 		return id;
 	}
 
@@ -347,7 +387,7 @@ class Statuses {
 
 	/** A group's status: all done, any started, else open. */
 	rollUp(nodes: PlanNode[]): string {
-		const of = nodes.map((n) => this.all.get(n.status)?.category);
+		const of = nodes.map((n) => this.all.category(n.status));
 		if (of.length > 0 && of.every((c) => c === "done")) return this.done;
 		if (of.some((c) => c === "done" || c === "active"))
 			return this.add(
@@ -502,7 +542,11 @@ const status = (p: Placed) => p.node.status;
  * then any other, and within one by ordinal, priority and id
  * (src/utils/task-sorting.ts:120-150, 196-221).
  */
-function inListOrder(tasks: Placed[], config: Config | undefined): Placed[] {
+function inListOrder(
+	tasks: Placed[],
+	statuses: Statuses,
+	config: Config | undefined,
+): Placed[] {
 	const priorities = config?.priorities ?? DEFAULT_PRIORITIES;
 	const ordinal = ({ meta }: Item) => {
 		const n = Number(str(meta.ordinal) || Number.NaN);
@@ -519,7 +563,7 @@ function inListOrder(tasks: Placed[], config: Config | undefined): Placed[] {
 		return rank(b.item) - rank(a.item) || byId(a.item, b.item);
 	});
 	const section = new Map<string, number>();
-	for (const s of [...(config?.statuses ?? []), ...sorted.map(status)])
+	for (const s of [...statuses.listed, ...sorted.map(status)])
 		if (!section.has(s)) section.set(s, section.size);
 	const at = (p: Placed) => section.get(status(p)) ?? 0;
 	return sorted.sort((a, b) => at(a) - at(b));
@@ -770,7 +814,7 @@ function tree(items: Item[], statuses: Statuses, config?: Config) {
 	);
 	const loose: PlanNode[] = [];
 	for (const [home, tasks] of nest(place("tasks", "completed"), milestones))
-		for (const { node } of inListOrder(tasks, config))
+		for (const { node } of inListOrder(tasks, statuses, config))
 			(home?.children ?? loose).push(node);
 	const drafts = place("drafts").map((p) => p.node);
 	if (drafts.length > 0)
@@ -855,7 +899,7 @@ function read(files: PlanFile[]) {
 		if (own) own.push(file);
 		else entries.set(root, [file]);
 	}
-	const all = new Map<string, PlanStatus>();
+	const all = new StatusList();
 	const groups = inWorkspaceOrder(projectsOf(configs, new Set(entries.keys())))
 		.filter((project) => entries.has(project.folder))
 		.map((project): Group => {
@@ -879,7 +923,7 @@ function read(files: PlanFile[]) {
 					stableKey: `root:${g.project.folder}`,
 					children: g.children,
 				}));
-	return { nodes, statuses: [...all.values()], problems };
+	return { nodes, statuses: all.all, problems };
 }
 
 export const backlogReader: PlanReader = {

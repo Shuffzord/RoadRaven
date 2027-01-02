@@ -41,6 +41,9 @@ const find = (nodes: PlanNode[], title: string): PlanNode | undefined =>
 		.flatMap((n) => [n, find(n.children ?? [], title)])
 		.find((n) => n?.title === title);
 
+/** A line of an outline, one level up. */
+const indentLess = (line: string) => line.slice(2);
+
 const steps = (nodes: PlanNode[], title: string) =>
 	(find(nodes, title)?.children ?? [])
 		.filter((c) => c.type === "step")
@@ -322,6 +325,115 @@ describe("Backlog.md reader", () => {
 		expect(result.nodes).toMatchObject([
 			{ title: "A long title", status: "Doing", stableKey: "TASK-1" },
 		]);
+	});
+
+	describe("two projects that use one status word differently", () => {
+		// Hand-made. The tool's rule holds for each project by itself: the last
+		// entry of its own `statuses` is the finished one
+		// (src/utils/terminal-status.ts:35-45).
+		const project = (dir: string, name: string, statuses: string) => [
+			file(`${dir}/backlog/config.yml`, [
+				`project_name: "${name}"`,
+				`statuses: ${statuses}`,
+			]),
+			file(`${dir}/backlog/milestones/m-0 - launch.md`, [
+				"---",
+				"id: m-0",
+				'title: "Launch"',
+				`creation_key: "${dir}-key"`,
+				"---",
+			]),
+			task(`${dir}/backlog/tasks/task-1 - T.md`, [
+				"id: TASK-1",
+				`title: ${name} task`,
+				"status: Done",
+				"milestone: m-0",
+			]),
+		];
+		/** "Done" is in progress here. */
+		const early = (dir: string) =>
+			project(dir, "Early", '["To Do", "Done", "Verified"]');
+		/** "Done" is finished here. */
+		const plain = (dir: string) =>
+			project(dir, "Plain", '["To Do", "In Progress", "Done"]');
+
+		/** The cards as written, each with its status as shown and what it counts as. */
+		const written = (files: PlanFile[]) => {
+			const { roadmap } = buildRoadmap("t", [backlogReader], files);
+			const of = new Map(roadmap.statusConfig.map((s) => [s.id, s]));
+			type Written = (typeof roadmap.nodes)[number];
+			const lines = (nodes: Written[], depth = 0): string[] =>
+				nodes.flatMap((n) => {
+					const status = of.get(n.status);
+					return [
+						`${"  ".repeat(depth)}${n.title}: ${status?.label} (${status?.category})`,
+						...lines(n.children ?? [], depth + 1),
+					];
+				});
+			// Below the root and the group of the format.
+			return lines(roadmap.nodes[0].children?.[0].children ?? []);
+		};
+
+		const EARLY = [
+			"Early: Done (active)",
+			"  Launch: Done (active)",
+			"    Early task: Done (active)",
+		];
+		const PLAIN = [
+			"Plain: Done (done)",
+			"  Launch: Done (done)",
+			"    Plain task: Done (done)",
+		];
+
+		it("shows a project alone as before, under the status's own name", () => {
+			expect(written(plain("z"))).toEqual(PLAIN.slice(1).map(indentLess));
+			const { statuses } = backlogReader.read(plain("z"));
+			expect(statuses.map((s) => s.id)).toEqual([
+				"To Do",
+				"In Progress",
+				"Done",
+			]);
+		});
+
+		it("keeps each project's meaning, whichever is read first", () => {
+			expect(written([...early("a"), ...plain("z")])).toEqual([
+				...EARLY,
+				...PLAIN,
+			]);
+			expect(written([...plain("a"), ...early("z")])).toEqual([
+				...PLAIN,
+				...EARLY,
+			]);
+		});
+
+		it("keeps each project's meaning under a workspace's milestone", () => {
+			const workspace = [
+				file("backlog/config.yml", [
+					'project_name: "Shop"',
+					"projects:",
+					'  - "./a"',
+					'  - "./z"',
+				]),
+				file("backlog/milestones/m-0 - launch.md", [
+					"---",
+					"id: m-0",
+					'title: "Launch"',
+					"project_milestones:",
+					"  - a::m-0#a-key",
+					"  - z::m-0#z-key",
+					"---",
+				]),
+			];
+			// The workspace's own statuses are the default ones: its milestone
+			// holds a task in progress and a finished one.
+			expect(written([...workspace, ...early("a"), ...plain("z")])).toEqual([
+				"Launch: In Progress (active)",
+				"  [a] Launch: Done (active)",
+				"    Early task: Done (active)",
+				"  [z] Launch: Done (done)",
+				"    Plain task: Done (done)",
+			]);
+		});
 	});
 
 	it("follows a chain of 2,000 parents, and a ring of them", () => {
