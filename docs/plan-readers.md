@@ -147,14 +147,14 @@ Checked against BMad Method 7.3.0 (December 2026).
 `_bmad/config.toml` (or in `config.toml` and `config.user.toml` under
 `_bmad/custom/`, which override it); the installer sets it to `_bmad-output/`.
 The name is taken from the project's folder, or as it stands when it is an
-absolute path in the folder the command is pointed at. Where the config files
-name no folder, the tree is read from the project's own folder, as BMad reads
-it. A `_bmad-output/` folder is read as a plan folder too, wherever it is, when
-the folder it is in has no `_bmad/` config file. Each `program-*`,
-`initiative-*` and `epic-*` folder with its own file
-(`epic-checkout/epic-checkout.md`), the `tickets/tickets.toml` in it, the
-story, bug and spike files and their `-result.md` files beside that, and
-`backlog/`.
+absolute path in the folder the command is pointed at; on Windows it may
+differ from the folder's own name in letter case. Where the config files name
+no folder, the tree is read from the project's own folder, as BMad reads it. A
+`_bmad-output/` folder is read as a plan folder too, wherever it is, when the
+folder it is in has no `_bmad/` config file. Each `program-*`, `initiative-*`
+and `epic-*` folder with its own file (`epic-checkout/epic-checkout.md`), the
+`tickets/tickets.toml` in it, the story, bug and spike files and their
+`-result.md` files beside that, and `backlog/`.
 
 A program holds initiatives, an initiative holds epics, and an epic holds
 tickets: stories, bugs and spikes. They show in the order `tickets.toml` lists
