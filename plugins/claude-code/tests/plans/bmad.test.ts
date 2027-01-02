@@ -7,7 +7,7 @@ import { buildRoadmap } from "../../src/plans/build";
 import { findPlanFiles, readPlanFiles } from "../../src/plans/files";
 import { readers } from "../../src/plans/readers";
 import { bmadReader as reader } from "../../src/plans/readers/bmad";
-import type { PlanNode } from "../../src/plans/types";
+import type { PlanFile, PlanNode } from "../../src/plans/types";
 import answers from "./fixtures/bmad/tool.json";
 
 /**
@@ -365,5 +365,140 @@ describe("BMad files among the other readers", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("BMad files that are not a project's plan", () => {
+	const all = (files: PlanFile[]) => {
+		const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : 1));
+		const { roadmap, problems } = buildRoadmap("t", readers, sorted);
+		return { problems, lines: outline(roadmap.nodes) };
+	};
+	const CHECKLIST = "# Login work\n\n- [x] Design the form\n- [ ] Ship it\n";
+
+	it("leaves out fixture, template and example folders, as the other readers do", () => {
+		const dir = mkdtempSync(join(tmpdir(), "bmad-copies-"));
+		try {
+			for (const under of [
+				"tests/fixtures/bmad",
+				"samples/fixtures/plans/bmad",
+				"examples/shop",
+				"docs/templates/shop",
+			])
+				cpSync(SAMPLE, join(dir, under), { recursive: true });
+			expect(findPlanFiles(dir, [reader])).toEqual([]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves a checklist in an epic-named folder of no BMad project to the checklist reader", () => {
+		const { lines } = all([
+			{ path: "docs/epic-login/epic-login.md", text: CHECKLIST },
+			{ path: "docs/epic-login/tickets/todo.md", text: CHECKLIST },
+		]);
+		expect(lines).toContain(
+			"    docs/epic-login/tickets/todo.md [in-progress]",
+		);
+		expect(lines.filter((line) => line.includes("BMAD"))).toEqual([]);
+	});
+
+	it("keeps every file of a ticket folder where the config names another plan folder", () => {
+		// Not under `_bmad-output/`, so only the project's config says this is BMad's tree.
+		const { lines } = all([
+			...filesOf(rootOf("s4-custom-output-folder"), [...readers]),
+			{ path: "docs/plan/epic-returns/tickets/todo.md", text: CHECKLIST },
+		]);
+		expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
+			"  BMAD [planned]",
+		]);
+	});
+
+	it("never follows an output folder out of the folder being read", () => {
+		const epic = "---\ntype: epic\ntitle: Out\n---\n";
+		const config = (output: string) => ({
+			path: "shop/_bmad/config.toml",
+			text: `[core]\noutput_folder = "${output}"\n`,
+		});
+		const plan = { path: "plans/epic-out/epic-out.md", text: epic };
+		// `shop/../plans` is inside; one more step up is not.
+		expect(outline(reader.read([plan, config("../plans")]).nodes)).toEqual([
+			"Out [planned]",
+		]);
+		expect(reader.read([plan, config("../../plans")]).nodes).toEqual([]);
+		expect(reader.read([plan, config("/plans")]).nodes).toEqual([]);
+	});
+
+	it("names a config file it cannot read, as the tool refuses the project", () => {
+		const { nodes, problems } = reader.read([
+			{ path: "_bmad/config.toml", text: "[core\n" },
+			{ path: "epic-a/epic-a.md", text: "---\ntype: epic\n---\n" },
+		]);
+		expect(nodes).toEqual([]);
+		expect(problems).toEqual([
+			{ path: "_bmad/config.toml", message: "is not valid TOML" },
+		]);
+	});
+});
+
+describe("BMad files written to break the reader", () => {
+	const EPIC = {
+		path: "_bmad-output/epic-e/epic-e.md",
+		text: "---\ntype: epic\ntitle: E\n---\n",
+	};
+	const entries = (rows: string[]) => ({
+		path: "_bmad-output/epic-e/tickets/tickets.toml",
+		text: rows.join("\n"),
+	});
+	const entry = (id: number, after: number[]) =>
+		`[[entry]]\nid = ${id}\ntype = "story"\ntitle = "S${id}"\nafter = [${after}]\n`;
+	const MANY = 52_000;
+
+	it("reads a chain of 52,000 tickets that each wait for the next one", () => {
+		const rows = Array.from({ length: MANY }, (_, i) =>
+			entry(i + 1, i + 1 < MANY ? [i + 2] : []),
+		);
+		const { nodes, problems } = reader.read([EPIC, entries(rows)]);
+		expect(problems).toEqual([]);
+		expect(nodes[0].children).toHaveLength(MANY);
+	}, 20_000);
+
+	it("refuses a ring of 52,000 tickets in a short line, and keeps the other project's cards", () => {
+		const rows = Array.from({ length: MANY }, (_, i) =>
+			entry(i + 1, [i || MANY]),
+		);
+		const other = [
+			{
+				path: "_bmad/config.toml",
+				text: '[core]\noutput_folder = "_bmad-output"\n',
+			},
+			{ path: "b/_bmad/config.toml", text: "[core]\n" },
+			{ path: "b/epic-b/epic-b.md", text: "---\ntype: epic\ntitle: B\n---\n" },
+		];
+		const { nodes, problems } = reader.read([EPIC, entries(rows), ...other]);
+		expect(outline(nodes)).toEqual(["B [planned]"]);
+		expect(problems).toHaveLength(1);
+		expect(problems[0].message).toMatch(/^cycle through epic-e\/1 -> /);
+		expect(problems[0].message.length).toBeLessThan(300);
+	}, 20_000);
+
+	it("cuts a value of the file that a message quotes", () => {
+		const long = "SECRETISH".repeat(20_000);
+		const typed = entries([
+			`[[entry]]\nid = 1\ntype = "${long}"\ntitle = "S"\n`,
+		]);
+		const lines = Array.from({ length: 2_000 }, (_, i) => `  line ${i}`);
+		const leaf = {
+			path: "_bmad-output/epic-e/tickets/story-a.md",
+			text: `---\nid: 1\ntype: story\nstatus: |\n${lines.join("\n")}\n---\n`,
+		};
+		const said = (files: PlanFile[]) =>
+			reader.read(files).problems.map((p) => p.message);
+		expect(said([EPIC, typed])).toEqual([
+			`entry 1 type '${long.slice(0, 60)}…' is not one of story, spike, bug`,
+		]);
+		expect(said([EPIC, leaf])).toEqual([
+			"status 'line 0…' is not one of draft, ready-for-dev, in-progress, in-review, built, done, blocked, dropped",
+		]);
 	});
 });

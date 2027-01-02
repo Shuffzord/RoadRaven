@@ -1,0 +1,9 @@
+[core]
+project_name = "install-a"
+output_folder = "docs/../plans"
+
+[modules.core-tools]
+design_system = ""
+
+[modules.method]
+repo_topology = "monorepo"

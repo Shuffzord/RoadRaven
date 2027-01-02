@@ -143,12 +143,14 @@ requirements and research.
 
 Checked against BMad Method 7.3.0 (December 2026).
 
-**Read:** BMad 7's ticket tree, in `_bmad-output/` or the folder that
-`output_folder` names in `_bmad/config.toml` (or in `config.toml` and
-`config.user.toml` under `_bmad/custom/`, which override it). Each `program-*`,
-`initiative-*` and `epic-*` folder with its own file
-(`epic-checkout/epic-checkout.md`), the `tickets/tickets.toml` in it, the
-story, bug and spike files and their `-result.md` files beside that, and
+**Read:** BMad 7's ticket tree, in the folder that `output_folder` names in
+`_bmad/config.toml` (or in `config.toml` and `config.user.toml` under
+`_bmad/custom/`, which override it); the installer sets it to `_bmad-output/`.
+Where the config files name no folder, the tree is read from the project's own
+folder, as BMad reads it, and where there is no `_bmad/` folder, from
+`_bmad-output/`. Each `program-*`, `initiative-*` and `epic-*` folder with its
+own file (`epic-checkout/epic-checkout.md`), the `tickets/tickets.toml` in it,
+the story, bug and spike files and their `-result.md` files beside that, and
 `backlog/`.
 
 A program holds initiatives, an initiative holds epics, and an epic holds
@@ -168,9 +170,40 @@ names. When the file names none, BMad shows none; RoadRaven then shows done
 when every card under it is closed, in progress when any has started, and
 planned otherwise.
 
-Where `tickets.py` refuses a folder, for example two rows with one id or a
-ticket that waits for a number no row has, no cards are shown for it and the
-command gives BMad's reason.
+`tickets.py` refuses a tree it cannot read. RoadRaven follows the refusals
+below: the top-level program, initiative or epic that holds the fault, or the
+backlog, shows no cards, and the command gives the reason, in BMad's words
+where it has them. A value quoted from a file is cut to 60 characters, and a
+long ring to its first and last tickets.
+
+- `tickets.toml`: not valid TOML, two kinds of table in one file, a `next_id`
+  that is not a whole number, a program that lists epics or tickets.
+- A row of it: no `id` that is a whole number or letters and digits, an `id`
+  that another row has, an epic or initiative without a `slug` or with one that
+  another row has, a `type` that is not story, spike or bug.
+- A row's lists: `covers`, `after`, `references`, `notes`, `okrs`,
+  `invariants` or `context` that is not a list, a ticket's `after` item that is
+  neither a whole number nor text in quotes, an epic's or initiative's `after`
+  item that is not a table naming one.
+- A ticket file or a result file: front matter that is not valid YAML. A
+  ticket file also: front matter that does not close, a `status` or
+  `tracker_status` that is not one of BMad's words, an `after` that is not a
+  list.
+- The file of an epic, initiative or program: front matter that is not valid
+  YAML, a `type` that is none of those three, a `status` that is not one of
+  BMad's words.
+- Two ticket files with one id, and two result files for one ticket.
+- A plain number in `after` that no ticket of the same folder has, and tickets
+  of one folder that wait for each other in a ring.
+- Tickets that lie beside the epic's file instead of in its `tickets/` folder,
+  the earlier layout that `bmad migrate` moves, and an initiative nested in
+  itself.
+- A config file under `_bmad/` that is not valid TOML: nothing of that project
+  is shown.
+
+Any other tree that BMad refuses is still shown as written. Two of those are
+known: one `tracker_id` on two tickets, and tickets of different epics that
+wait for each other in a ring.
 
 **BMad 6:** a project whose plan is still in `sprint-status.yaml`, `epics.md`
 and story files shows no BMAD cards. The command says once that RoadRaven reads
@@ -178,7 +211,12 @@ the ticket tree of BMad 7 and that `bmad migrate` converts the plan. After the
 migration, its `archive-v6/` and `.v6-v7-migration-backup-*` folders are not
 read.
 
-**Not read:** an output folder outside the project. Every top-level program,
+**Not read:** an output folder outside the folder the command is pointed at,
+and any folder named `fixtures`, `testdata`, `templates`, `examples`, `vendor`
+or `node_modules`. Outside the plan folder a file is BMad's only by a name BMad
+gives it (`tickets.toml`, a `story-`, `bug-` or `spike-` file, the file named
+after its `epic-*`, `initiative-*` or `program-*` folder), so a checklist in a
+folder that merely has such a name stays a checklist. Every top-level program,
 initiative and epic is shown, not only the active initiative. Apart from a
 plain number, which names a ticket of the same folder, what a ticket depends on
 is shown as written and not checked, so a tree that BMad refuses for such a
